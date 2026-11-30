@@ -167,4 +167,22 @@ export class XnlcVersionService {
 
     await this.downloadVanilla(mcVersion, onProgress);
   }
+
+  /**
+   * sha1 актуальной метадаты версии из манифеста Mojang. null — сети нет или
+   * версия вне манифеста, тогда сверять профиль нечем.
+   */
+  async getVersionMetadataSha1(mcVersion: string): Promise<string | null> {
+    const entry = await this.metaClient.getVersionEntry(mcVersion).catch(() => undefined);
+    return entry?.sha1 ?? null;
+  }
+
+  /**
+   * Обновляет манифест версий перед запуском, чтобы правки Mojang (например,
+   * замена уязвимой библиотеки) доходили до установленной сборки сразу.
+   * false — сети нет, остальные проверки при запуске сеть не трогают.
+   */
+  async revalidateVersionManifest(): Promise<boolean> {
+    return this.metaClient.revalidateManifest();
+  }
 }

@@ -210,6 +210,19 @@ export class Xnlc {
     return this.loaderService.installLoader(mcVersion, loaderType, loaderVersion, onProgress);
   }
 
+  /**
+   * Подбирает совместимую версию загрузчика под версию Minecraft: сохранённая
+   * версия Forge/NeoForge/LiteLoader от прежней версии иначе ломает установку.
+   */
+  async resolveLoaderSelection(selection: VersionSelection): Promise<VersionSelection> {
+    return this.loaderService.resolveSelection(selection);
+  }
+
+  /** То же, но с отчётом о замене версии загрузчика. */
+  async resolveLoaderSelectionWithReport(selection: VersionSelection) {
+    return this.loaderService.resolveSelectionWithReport(selection);
+  }
+
   // ---------- Launch (→ LaunchPipeline) ----------
 
   async launch(

@@ -20,7 +20,37 @@ import {
   getRequiredJavaVersion as resolveJavaVersion,
 } from "../utils/index.js";
 import { VersionResolver } from "../core/version-resolver.js";
+import { getLoaderMetaClient } from "../core/loader-meta-client-singleton.js";
 import { compareVersionParts } from "./shared-helpers.js";
+
+/**
+ * Результат разрешения выбора загрузчика. `loaderVersionChanged` нужен
+ * вызывающей стороне, чтобы сохранить подобранную версию в сборку: иначе в БД
+ * остаётся несовместимая версия от прежней версии Minecraft.
+ */
+export interface LoaderSelectionResolution {
+  selection: VersionSelection;
+  loaderVersionChanged: boolean;
+  previousLoaderVersion?: string;
+}
+
+export interface LoaderSelectionOptions {
+  /**
+   * Не ходить в сеть за индексами Prism. Нужно, когда проверка манифеста
+   * Mojang уже показала, что интернета нет: запуск не должен ждать таймауты.
+   */
+  skipNetworkChecks?: boolean;
+}
+
+/** Компонент Prism meta, которым представлен загрузчик. */
+const LOADER_META_UID: Partial<Record<LoaderType, string>> = {
+  forge: "net.minecraftforge",
+  neoforge: "net.neoforged",
+  liteloader: "com.mumfrey.liteloader",
+  fabric: "net.fabricmc.fabric-loader",
+  "fabric-legacy": "net.fabricmc.fabric-loader",
+  quilt: "org.quiltmc.quilt-loader",
+};
 
 export class XnlcLoaderService {
   setInstallerJava(javaPath: string): void {
@@ -149,24 +179,143 @@ export class XnlcLoaderService {
 
   // ---------- Version Resolution ----------
 
-  async resolveSelection(selection: VersionSelection): Promise<VersionSelection> {
+  async resolveSelection(
+    selection: VersionSelection,
+    options: LoaderSelectionOptions = {},
+  ): Promise<VersionSelection> {
+    return (await this.resolveSelectionWithReport(selection, options)).selection;
+  }
+
+  /**
+   * Разрешает выбор и сообщает, пришлось ли заменить версию загрузчика.
+   *
+   * При смене версии Minecraft в UI меняется только `version`, а `loaderVersion`
+   * остаётся от прежней версии. Для Forge/NeoForge/LiteLoader это отказ
+   * установки («requires Minecraft …»), для Fabric/Quilt — профиль на
+   * несуществующем intermediary.
+   */
+  async resolveSelectionWithReport(
+    selection: VersionSelection,
+    options: LoaderSelectionOptions = {},
+  ): Promise<LoaderSelectionResolution> {
     const loaderType = selection.loaderType ?? "vanilla";
     if (loaderType === "vanilla" || loaderType === "custom") {
-      return { ...selection, loaderType };
+      return { selection: { ...selection, loaderType }, loaderVersionChanged: false };
     }
 
-    if (selection.loaderVersion) {
-      return this.normalizeExplicitLoaderSelection({
-        ...selection,
-        loaderType,
-      });
+    const requestedVersion = (selection.loaderVersion ?? "").trim();
+    if (!requestedVersion) {
+      const fallback = await this.resolveDefaultLoaderVersion(selection.mcVersion, loaderType);
+      return {
+        selection: { ...selection, loaderType, loaderVersion: fallback },
+        loaderVersionChanged: false,
+      };
     }
 
-    return {
-      ...selection,
+    if (await this.isLoaderVersionCompatible(loaderType, requestedVersion, selection.mcVersion, options)) {
+      const normalized = await this.normalizeExplicitLoaderSelection({ ...selection, loaderType });
+      const changed = (normalized.loaderVersion ?? "") !== requestedVersion;
+      return {
+        selection: normalized,
+        loaderVersionChanged: changed,
+        previousLoaderVersion: changed ? requestedVersion : undefined,
+      };
+    }
+
+    const fallback = await this.tryResolveFallbackLoaderVersion(
       loaderType,
-      loaderVersion: await this.resolveDefaultLoaderVersion(selection.mcVersion, loaderType),
+      requestedVersion,
+      selection.mcVersion,
+    );
+    if (!fallback) {
+      return { selection: { ...selection, loaderType }, loaderVersionChanged: false };
+    }
+    console.log(
+      `[LoaderService] ${loaderType} ${requestedVersion} несовместим с Minecraft ${selection.mcVersion}; использую ${fallback}`,
+    );
+    return {
+      selection: { ...selection, loaderType, loaderVersion: fallback },
+      loaderVersionChanged: true,
+      previousLoaderVersion: requestedVersion,
     };
+  }
+
+  /**
+   * Совместима ли конкретная версия загрузчика с версией Minecraft.
+   *
+   * Если индекс компонента недоступен (офлайн), возвращаем true: блокировать
+   * запуск уже установленной сборки из-за сети нельзя.
+   */
+  async isLoaderVersionCompatible(
+    loaderType: LoaderType,
+    loaderVersion: string,
+    mcVersion: string,
+    options: LoaderSelectionOptions = {},
+  ): Promise<boolean> {
+    if (loaderType === "optifine") {
+      const parsed = parseOptifineFilename(loaderVersion);
+      return parsed ? parsed.mcVersion === mcVersion : true;
+    }
+
+    if (options.skipNetworkChecks) return true;
+
+    const uid = LOADER_META_UID[loaderType];
+    if (!uid) return true;
+
+    // Fabric и Quilt не привязаны к версии MC: их зависимость — intermediary,
+    // который существует отдельной версией на каждую версию Minecraft. Для
+    // fabric-legacy проверка версии по индексу Prism не годится: её версии
+    // приходят из Fabric API.
+    if (uid === "net.fabricmc.fabric-loader" || uid === "org.quiltmc.quilt-loader") {
+      if (loaderType !== "fabric-legacy") {
+        const loaderIndex = await this.tryGetComponentIndex(uid);
+        // Индекс недоступен — сеть не должна блокировать уже установленную сборку.
+        if (!loaderIndex) return true;
+        if (!loaderIndex.versions.some((entry) => entry.version === loaderVersion)) {
+          return false;
+        }
+      }
+      const intermediary = await this.tryGetComponentIndex("net.fabricmc.intermediary");
+      if (!intermediary) return true;
+      return intermediary.versions.some((entry) => entry.version === mcVersion);
+    }
+
+    const index = await this.tryGetComponentIndex(uid);
+    if (!index) return true;
+
+    const entry = index.versions.find((candidate) => candidate.version === loaderVersion);
+    if (!entry) return false;
+
+    const requiredMinecraft = entry.requires?.find((requirement) => requirement.uid === "net.minecraft")?.equals;
+    return !requiredMinecraft || requiredMinecraft === mcVersion;
+  }
+
+  private async tryGetComponentIndex(uid: string) {
+    try {
+      // Короткий таймаут и без повторов: проверка не должна задерживать запуск.
+      return await getLoaderMetaClient().getIndex(uid, { timeoutMs: 4_000, retries: 0 });
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Подбор совместимой версии для замены несовместимой. null — подобрать не
+   * удалось (нет версий или нет сети); тогда лучше оставить выбор пользователя.
+   */
+  private async tryResolveFallbackLoaderVersion(
+    loaderType: LoaderType,
+    requestedVersion: string,
+    mcVersion: string,
+  ): Promise<string | null> {
+    try {
+      return (await this.resolveDefaultLoaderVersion(mcVersion, loaderType)) || null;
+    } catch (error) {
+      console.warn(
+        `[LoaderService] Не удалось подобрать ${loaderType} для Minecraft ${mcVersion}, оставляю ${requestedVersion}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return null;
+    }
   }
 
   private async normalizeExplicitLoaderSelection(selection: VersionSelection): Promise<VersionSelection> {
@@ -192,6 +341,13 @@ export class XnlcLoaderService {
     loaderType: LoaderType,
   ): Promise<string> {
     switch (loaderType) {
+      case "forge": {
+        const recommended = await this.getForgeRecommended(mcVersion);
+        if (recommended) return recommended;
+        const versions = await this.getForgeVersions(mcVersion);
+        if (versions[0]) return versions[0];
+        break;
+      }
       case "neoforge": {
         const recommended = await this.getNeoForgeRecommended(mcVersion);
         if (recommended) return recommended;

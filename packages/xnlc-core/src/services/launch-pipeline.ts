@@ -85,7 +85,15 @@ export class XnlcLaunchPipeline {
       gameArgs: config.gameArgs?.length ?? 0,
     })}`);
 
-    const resolvedSelection = await this.loaderService.resolveSelection(selection);
+    // Свежий манифест до разрешения версии: Mojang правит sha1 метадаты, когда
+    // обновляет библиотеку уже выпущенной версии. Суточный кэш манифеста иначе
+    // откладывал бы такое обновление до следующего дня. Если сети нет, проверка
+    // Prism-индексов ниже пропускается, чтобы не ждать второй таймаут.
+    const manifestAvailable = await this.versionService.revalidateVersionManifest();
+
+    const resolvedSelection = await this.loaderService.resolveSelection(selection, {
+      skipNetworkChecks: !manifestAvailable,
+    });
     const { loaderType, customVersionPath } = resolvedSelection;
     let javaRuntime: Awaited<ReturnType<JavaManager["findOrDownloadJava"]>> | null = null;
 
@@ -262,6 +270,18 @@ export class XnlcLaunchPipeline {
     if (PROFILE_BUILDER_LOADERS.has(loaderType) && (current.xnlcProfileRevision ?? 0) < PROFILE_REVISION) {
       await this.loaderService.installLoader(mcVersion, loaderType, loaderVersion, onProgress);
       return;
+    }
+
+    // Профиль собран из устаревшей метадаты Minecraft: Forge/NeoForge/OptiFine
+    // копируют библиотеки базовой версии к себе, поэтому новый version.json сам
+    // до них не дойдёт — пересобираем из свежей метадаты.
+    if (current.xnlcBaseMetaSha1) {
+      const actualSha1 = await this.versionService.getVersionMetadataSha1(mcVersion);
+      if (actualSha1 && actualSha1 !== current.xnlcBaseMetaSha1) {
+        console.log(`[Launch] Метадата Minecraft ${mcVersion} изменилась — пересобираю профиль ${current.id}`);
+        await this.loaderService.installLoader(mcVersion, loaderType, loaderVersion, onProgress);
+        return;
+      }
     }
 
     if (loaderType === "optifine" && this.shouldRepairOptifineProfile(current)) {

@@ -9,7 +9,7 @@ import { URLS } from "../constants/urls.js";
 import { rewriteMinecraftUrl } from "@xnlc/urls/minecraft";
 import type { LoaderMetaClient } from "./loader-meta-client.js";
 import { getLoaderMetaClient } from "./loader-meta-client-singleton.js";
-import { withRetry } from "../retry.js";
+import { withRetry, fetchWithTimeout } from "../retry.js";
 import * as path from "path";
 import * as fs from "fs/promises";
 import { libraryNameToPath } from "../utils/index.js";
@@ -23,6 +23,10 @@ declare const fetch: typeof globalThis.fetch;
 // re-downloaded on every app start. Directory is provided by the host app via
 // the XNLC_META_CACHE_DIR env var (set by the Electron main process).
 const MANIFEST_TTL_MS = 24 * 60 * 60 * 1000;
+/** Таймаут обычного запроса манифеста (списки версий в UI). */
+const MANIFEST_TIMEOUT_MS = 10_000;
+/** Таймаут скачивания version.json: он крупнее индекса, но не безграничный. */
+const VERSION_JSON_TIMEOUT_MS = 15_000;
 
 function getManifestCacheFile(): string | null {
   const dir = process.env.XNLC_META_CACHE_DIR;
@@ -44,6 +48,7 @@ async function persistManifest(data: MojangVersionManifest): Promise<void> {
 interface CachedManifest {
   data: MojangVersionManifest;
   fresh: boolean;
+  ageMs: number;
 }
 
 async function loadCachedManifest(): Promise<CachedManifest | null> {
@@ -52,10 +57,25 @@ async function loadCachedManifest(): Promise<CachedManifest | null> {
   try {
     const stat = await fs.stat(file);
     const data = JSON.parse(await fs.readFile(file, "utf-8")) as MojangVersionManifest;
-    return { data, fresh: Date.now() - stat.mtimeMs <= MANIFEST_TTL_MS };
+    const ageMs = Date.now() - stat.mtimeMs;
+    return { data, fresh: ageMs <= MANIFEST_TTL_MS, ageMs };
   } catch {
     return null;
   }
+}
+
+/** Не перекачивать манифест перед запуском, если он моложе этого окна. */
+const MANIFEST_REVALIDATE_MS = 10 * 60 * 1000;
+/** Таймаут обновления манифеста перед запуском: сеть не должна задерживать игру. */
+const MANIFEST_REVALIDATE_TIMEOUT_MS = 5_000;
+
+export interface FetchManifestOptions {
+  /** Игнорировать память и диск и скачать манифест заново. */
+  forceRefresh?: boolean;
+  /** Таймаут HTTP-запроса; без него сетевой сбой может висеть минутами. */
+  timeoutMs?: number;
+  /** Число повторов; для обновления перед запуском лучше 0. */
+  retries?: number;
 }
 
 export class MetaClient {
@@ -67,17 +87,24 @@ export class MetaClient {
     this.loaderClient = getLoaderMetaClient();
   }
 
-  async fetchManifest(): Promise<MojangVersionManifest> {
-    if (this.manifestCache) return this.manifestCache;
+  async fetchManifest(options: FetchManifestOptions = {}): Promise<MojangVersionManifest> {
+    if (!options.forceRefresh && this.manifestCache) return this.manifestCache;
 
     const cached = await loadCachedManifest();
-    if (cached?.fresh) {
+    if (!options.forceRefresh && cached?.fresh) {
       this.manifestCache = withCombatVersions(cached.data);
       return this.manifestCache;
     }
 
     try {
-      const res = await withRetry(async () => fetch(URLS.official.mojang.versionManifestV2));
+      const res = await withRetry(
+        () => fetchWithTimeout(
+          URLS.official.mojang.versionManifestV2,
+          undefined,
+          options.timeoutMs ?? MANIFEST_TIMEOUT_MS,
+        ),
+        { retries: options.retries },
+      );
       if (!res.ok) {
         throw new Error(`Failed to fetch version manifest: ${res.status} ${res.statusText}`);
       }
@@ -89,7 +116,9 @@ export class MetaClient {
     } catch (err) {
       // Network is unavailable but we have an older cached manifest — use it
       // as a fallback so installed versions can still be shown and launched offline.
-      if (cached?.data) {
+      // При forceRefresh вызывающий сам решает, что делать с ошибкой: по ней
+      // определяется, есть ли сеть, и нужно ли пропускать остальные проверки.
+      if (!options.forceRefresh && cached?.data) {
         console.warn("[MetaClient] Network unavailable — using stale cached version manifest");
         this.manifestCache = withCombatVersions(cached.data);
         return this.manifestCache;
@@ -98,49 +127,103 @@ export class MetaClient {
     }
   }
 
+  /**
+   * Обновляет манифест перед запуском, не дожидаясь суточного TTL дискового
+   * кэша. Mojang меняет sha1 метадаты, когда обновляет библиотеку уже
+   * выпущенной версии, и установленная сборка должна подхватить это при
+   * ближайшем запуске. Ошибки сети не пробрасываются.
+   *
+   * Возвращает false, если сеть недоступна: тогда остальные проверки при
+   * запуске не должны снова ходить в сеть.
+   */
+  async revalidateManifest(options: { minAgeMs?: number; timeoutMs?: number } = {}): Promise<boolean> {
+    const cached = await loadCachedManifest();
+    const minAgeMs = options.minAgeMs ?? MANIFEST_REVALIDATE_MS;
+    if (cached && cached.ageMs < minAgeMs) return true;
+
+    try {
+      await this.fetchManifest({
+        forceRefresh: true,
+        timeoutMs: options.timeoutMs ?? MANIFEST_REVALIDATE_TIMEOUT_MS,
+        retries: 0,
+      });
+      return true;
+    } catch (error) {
+      console.warn(`[MetaClient] Не удалось обновить манифест версий: ${errorMessage(error)}`);
+      return false;
+    }
+  }
+
   async getVersionEntry(versionId: string): Promise<MojangVersionEntry | undefined> {
     const manifest = await this.fetchManifest();
     return manifest.versions.find((v) => v.id === versionId);
   }
 
+  /** Запись манифеста или null, если манифест недоступен (офлайн). */
+  private async tryGetVersionEntry(versionId: string): Promise<MojangVersionEntry | null> {
+    try {
+      return (await this.getVersionEntry(versionId)) ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Возвращает метадату версии.
+   *
+   * Установленный `versions/<id>/<id>.json` больше не считается истиной в
+   * последней инстанции: он сверяется с sha1 из манифеста через маркер
+   * `xnlcSourceSha1`, и при расхождении скачивается заново. Без этой сверки
+   * лаунчер продолжал запускать старый набор библиотек после того, как Mojang
+   * обновил метадату версии.
+   */
   async fetchVersionJson(versionId: string): Promise<VersionJson> {
     if (this.cache.has(versionId)) {
       return this.cache.get(versionId)!;
     }
 
-    const installedJson = await this.readInstalledVersionJson(versionId);
-    if (installedJson) {
-      this.normalizeLegacyVersion(installedJson, versionId);
-      this.cache.set(versionId, installedJson);
-      return installedJson;
+    const installed = await this.readInstalledVersionJson(versionId);
+    const entry = await this.tryGetVersionEntry(versionId);
+
+    // Версия вне манифеста (combat snapshot, локальный профиль) — обновлять
+    // нечем; берём установленное. Для версии из манифеста сравниваем маркер.
+    if (installed && (!entry || installed.xnlcSourceSha1 === entry.sha1)) {
+      this.normalizeLegacyVersion(installed, versionId);
+      this.cache.set(versionId, installed);
+      return installed;
     }
 
-    if (isCombatVersion(versionId)) {
-      const data = await this.fetchCombatVersion(versionId);
-      this.normalizeLegacyVersion(data, versionId);
-      this.cache.set(versionId, data);
-      return data;
-    }
-
-    const entry = await this.getVersionEntry(versionId);
     if (!entry) {
+      if (isCombatVersion(versionId)) {
+        const data = await this.fetchCombatVersion(versionId);
+        this.normalizeLegacyVersion(data, versionId);
+        this.cache.set(versionId, data);
+        return data;
+      }
       throw new Error(`Version "${versionId}" not found in manifest`);
     }
 
     let data: VersionJson;
     try {
-      const res = await withRetry(async () => fetch(rewriteMinecraftUrl(entry.url)));
+      const res = await withRetry(
+        () => fetchWithTimeout(rewriteMinecraftUrl(entry.url), undefined, VERSION_JSON_TIMEOUT_MS),
+        { retries: 1 },
+      );
       if (!res.ok) {
         throw new Error(`Failed to fetch version JSON for "${versionId}": ${res.status} ${res.statusText}`);
       }
       data = (await res.json()) as VersionJson;
+      data.xnlcSourceSha1 = entry.sha1;
     } catch (err) {
       // Offline: fall back to the locally installed version JSON, if present,
       // so already-downloaded versions can still be launched without a network.
-      const fallback = await this.readInstalledVersionJson(versionId);
-      if (fallback) {
-        this.cache.set(versionId, fallback);
-        return fallback;
+      if (installed) {
+        console.warn(
+          `[MetaClient] Не удалось обновить метадату ${versionId}, использую установленную: ${errorMessage(err)}`,
+        );
+        this.normalizeLegacyVersion(installed, versionId);
+        this.cache.set(versionId, installed);
+        return installed;
       }
       throw err;
     }
@@ -209,6 +292,7 @@ export class MetaClient {
 
     this.normalizeLegacyVersion(data, versionId);
     this.cache.set(versionId, data);
+    await this.persistInstalledVersionJson(versionId, data);
     return data;
   }
 
@@ -280,14 +364,35 @@ export class MetaClient {
     return manifest.latest.snapshot;
   }
 
-  private async readInstalledVersionJson(versionId: string): Promise<VersionJson | null> {
+  private installedVersionFile(versionId: string): string | null {
     const root = this.resourceDir ?? process.env.XNLC_GAME_DIR;
     if (!root) return null;
-    const file = path.join(root, "versions", versionId, `${versionId}.json`);
+    return path.join(root, "versions", versionId, `${versionId}.json`);
+  }
+
+  private async readInstalledVersionJson(versionId: string): Promise<VersionJson | null> {
+    const file = this.installedVersionFile(versionId);
+    if (!file) return null;
     try {
       return JSON.parse(await fs.readFile(file, "utf-8")) as VersionJson;
     } catch {
       return null;
+    }
+  }
+
+  /**
+   * Перезаписывает установленный JSON свежей метадатой. Иначе
+   * `ensureBaseVanillaInstalled` писал бы обратно тот же устаревший файл,
+   * который только что прочитал.
+   */
+  private async persistInstalledVersionJson(versionId: string, data: VersionJson): Promise<void> {
+    const file = this.installedVersionFile(versionId);
+    if (!file) return;
+    try {
+      await fs.mkdir(path.dirname(file), { recursive: true });
+      await fs.writeFile(file, JSON.stringify(data, null, 2), "utf-8");
+    } catch (error) {
+      console.warn(`[MetaClient] Не удалось сохранить метадату ${versionId}: ${errorMessage(error)}`);
     }
   }
 
@@ -305,4 +410,8 @@ export class MetaClient {
     this.cache.clear();
     this.manifestCache = null;
   }
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }

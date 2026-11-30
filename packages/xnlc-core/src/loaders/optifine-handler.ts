@@ -359,6 +359,9 @@ export class OptifineHandler implements ILoaderHandler {
       jar: id,
       xnlcJarIsOverlay: true,
       xnlcProfileRevision: PROFILE_REVISION,
+      // Профиль содержит копию библиотек базовой версии (`...vanilla`), поэтому
+      // без маркера обновление метадаты Minecraft до него не доходило бы.
+      xnlcBaseMetaSha1: vanilla.xnlcSourceSha1,
       type: "release",
       javaVersion: isLegacy
         ? { component: "jre-legacy", majorVersion: 8 }

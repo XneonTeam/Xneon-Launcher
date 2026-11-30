@@ -161,6 +161,14 @@ export interface VersionJson {
   complianceLevel?: number;
   releaseType?: string;
   xnlcBaseVersion?: string;
+  /**
+   * sha1 исходного JSON из манифеста Mojang. Позволяет понять, что установленная
+   * метадата устарела: файл обогащается данными Prism, поэтому сравнивать его
+   * с манифестом побайтово нельзя.
+   */
+  xnlcSourceSha1?: string;
+  /** sha1 метадаты Minecraft, на которой собран профиль загрузчика. */
+  xnlcBaseMetaSha1?: string;
   [key: string]: unknown;
 }
 

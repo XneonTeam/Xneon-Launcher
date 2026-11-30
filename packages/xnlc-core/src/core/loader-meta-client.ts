@@ -5,27 +5,43 @@
 
 import { URLS } from "../constants/urls.js";
 import { LoaderMetaIndex, LoaderMetaVersion } from "../types/index.js";
-import { withRetry } from "../retry.js";
+import { fetchWithTimeout, withRetry } from "../retry.js";
 
-declare const fetch: typeof globalThis.fetch;
+/** Таймаут одного запроса к Prism meta, чтобы офлайн не вешал запуск. */
+const DEFAULT_TIMEOUT_MS = 10_000;
+
+export interface LoaderMetaRequestOptions {
+  /** Таймаут HTTP-запроса; 0 — без таймаута. */
+  timeoutMs?: number;
+  /** Число повторов; для проверок при запуске лучше 0. */
+  retries?: number;
+}
 
 export class LoaderMetaClient {
   private get baseUrl(): string { return URLS.official.loader.meta; }
 
-  async getIndex(uid: string): Promise<LoaderMetaIndex> {
+  async getIndex(uid: string, options: LoaderMetaRequestOptions = {}): Promise<LoaderMetaIndex> {
     return withRetry(async () => {
-      const res = await fetch(`${this.baseUrl}/${uid}/index.json`);
+      const res = await fetchWithTimeout(
+        `${this.baseUrl}/${uid}/index.json`,
+        undefined,
+        options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+      );
       if (!res.ok) throw new Error(`Failed to fetch component index for ${uid}: ${res.status}`);
       return res.json() as Promise<LoaderMetaIndex>;
-    });
+    }, { retries: options.retries });
   }
 
-  async getVersion(uid: string, version: string): Promise<LoaderMetaVersion> {
+  async getVersion(uid: string, version: string, options: LoaderMetaRequestOptions = {}): Promise<LoaderMetaVersion> {
     return withRetry(async () => {
-      const res = await fetch(`${this.baseUrl}/${uid}/${version}.json`);
+      const res = await fetchWithTimeout(
+        `${this.baseUrl}/${uid}/${version}.json`,
+        undefined,
+        options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+      );
       if (!res.ok) throw new Error(`Failed to fetch component version ${uid}:${version}: ${res.status}`);
       return res.json() as Promise<LoaderMetaVersion>;
-    });
+    }, { retries: options.retries });
   }
 
   async resolveLwjgl3Version(mcVersion: string): Promise<string | null> {

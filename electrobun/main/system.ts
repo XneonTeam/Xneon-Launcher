@@ -21,6 +21,7 @@ import {
   sendImportProgress,
 } from "./builds/helpers"
 import { fetchWithRetry } from "@xnlc/core/retry"
+import type { LoaderType, VersionSelection } from "@xnlc/core"
 import type { LauncherNewsEntry } from "@xnlc/types"
 import { SERVICE_URLS } from "@xnlc/urls"
 
@@ -28,6 +29,42 @@ const MOJANG_BASE = SERVICE_URLS.minecraftNews
 
 /** Адрес ленты новостей лаунчера по умолчанию, переопределяется XNLC_NEWS_URL. */
 const DEFAULT_LAUNCHER_NEWS_URL = SERVICE_URLS.launcherNews
+
+/**
+ * Смена версии Minecraft делает сохранённую версию загрузчика несовместимой:
+ * Forge/NeoForge/LiteLoader привязаны к точной версии MC. Подбираем совместимую
+ * сразу при записи сборки, иначе первый запуск падает на «requires Minecraft …».
+ */
+async function resolveCompatibleLoaderVersion(
+  previous: { version?: string | null; modLoader?: string | null; loaderVersion?: string | null },
+  fields: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const mcVersion = (typeof fields.version === "string" ? fields.version : previous.version ?? "").trim()
+  const modLoader = (typeof fields.modLoader === "string" ? fields.modLoader : previous.modLoader ?? "").trim()
+  const requested = ("loaderVersion" in fields ? fields.loaderVersion : previous.loaderVersion)
+  if (!mcVersion || !modLoader || typeof requested !== "string" || !requested.trim()) return fields
+  if (modLoader === "vanilla" || modLoader === "custom") return fields
+
+  try {
+    const { getHandler } = await import("./minecraft-core")
+    const handler = await getHandler()
+    const resolved = await handler.resolveLoaderSelection({
+      mcVersion,
+      loaderType: modLoader as LoaderType,
+      loaderVersion: requested,
+    } as VersionSelection)
+    if (resolved.loaderVersion && resolved.loaderVersion !== requested) {
+      console.log(
+        `[Builds] ${modLoader} ${requested} несовместим с Minecraft ${mcVersion} — сохраняю ${resolved.loaderVersion}`,
+      )
+      return { ...fields, loaderVersion: resolved.loaderVersion }
+    }
+  } catch (error) {
+    // Сеть недоступна — оставляем выбор пользователя: core сверит его при запуске.
+    console.warn(`[Builds] Не удалось подобрать версию ${modLoader} для Minecraft ${mcVersion}:`, error)
+  }
+  return fields
+}
 
 function resolveImageUrl(url: string | undefined): string | undefined {
   if (!url) return undefined
@@ -180,6 +217,13 @@ export function registerSystemHandlers() {
     const previous = selectionChange
       ? await dbHelpers.findBuildById(buildId)
       : null
+    // Только при реальной смене версии MC или типа загрузчика: иначе каждый
+    // автосейв сборки дёргал бы индекс компонентов без причины.
+    const mcVersionChanged = typeof fields.version === "string" && fields.version !== previous?.version
+    const loaderTypeChanged = typeof fields.modLoader === "string" && fields.modLoader !== previous?.modLoader
+    if (previous && (mcVersionChanged || loaderTypeChanged)) {
+      fields = await resolveCompatibleLoaderVersion(previous, fields)
+    }
     assertBuildMetadataIdle(buildId, fields)
     await dbHelpers.updateBuildFields(buildId, fields as Parameters<typeof dbHelpers.updateBuildFields>[1])
 

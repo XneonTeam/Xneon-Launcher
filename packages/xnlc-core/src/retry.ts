@@ -40,3 +40,18 @@ export async function withRetry<T>(fn: () => Promise<T>, options: RetryOptions =
 export function fetchWithRetry(input: string | URL, init?: RequestInit, options: RetryOptions = {}): Promise<Response> {
   return withRetry(async () => fetch(input, init), options)
 }
+
+/**
+ * fetch с жёстким таймаутом. Нужен для проверок при запуске: без него
+ * недоступная сеть может держать запуск десятки секунд.
+ */
+export async function fetchWithTimeout(input: string | URL, init?: RequestInit, timeoutMs?: number): Promise<Response> {
+  if (!timeoutMs || timeoutMs <= 0) return fetch(input, init)
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    return await fetch(input, { ...(init ?? {}), signal: controller.signal })
+  } finally {
+    clearTimeout(timer)
+  }
+}

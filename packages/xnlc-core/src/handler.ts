@@ -5,7 +5,7 @@
 // ============================================================
 
 import { Xnlc } from './xnlc.js';
-import type { LoaderType, LaunchAuth } from './types/index.js';
+import type { LoaderType, LaunchAuth, VersionSelection } from './types/index.js';
 import { getDefaultMinecraftRootFromEnv } from './launch-utils.js';
 
 // Simple ask function for interactive mode
@@ -108,6 +108,15 @@ export class XnlcHandler {
 
   async getForgeRecommended(mcVersion: string): Promise<string | undefined> {
     return this.xnlc.getForgeRecommended(mcVersion);
+  }
+
+  /**
+   * Подбирает совместимую версию загрузчика под версию Minecraft. Используется
+   * при смене версии MC: сохранённая версия Forge/NeoForge от прежней версии
+   * иначе ломает установку.
+   */
+  async resolveLoaderSelection(selection: VersionSelection): Promise<VersionSelection> {
+    return this.xnlc.resolveLoaderSelection(selection);
   }
 
   // ============ Fabric ============

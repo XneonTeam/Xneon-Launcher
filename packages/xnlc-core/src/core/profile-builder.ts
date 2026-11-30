@@ -14,8 +14,12 @@ interface GradleParts {
  * пересобираются: иначе в кэше остаётся сломанный набор библиотек — как было с
  * JNA для Forge на Windows. Поднимать значение нужно только при изменении
  * логики сборки профиля.
+ *
+ * 8 — профиль помнит sha1 базовой метадаты Minecraft (`xnlcBaseMetaSha1`),
+ * поэтому обновление version.json больше не теряется в скопированных
+ * библиотеках Forge/NeoForge/OptiFine.
  */
-export const PROFILE_REVISION = 7;
+export const PROFILE_REVISION = 8;
 
 function parseGradleSpecifier(name: string): GradleParts | null {
   const normalized = name.replace(/@[^:]+$/, "");
@@ -51,13 +55,18 @@ export class ProfileBuilder {
   private javaVersion?: VersionJson["javaVersion"];
   private gameArgs: Array<string | any> = [];
   private jvmArgs: Array<string | any> = [];
+  /** sha1 метадаты Minecraft, на которой собран профиль. */
+  private baseMetaSha1?: string;
 
-  setMinecraftBase(baseJson: Partial<Pick<VersionJson, "downloads" | "assetIndex" | "assets" | "javaVersion" | "type">>): void {
+  setMinecraftBase(baseJson: Partial<Pick<VersionJson, "downloads" | "assetIndex" | "assets" | "javaVersion" | "type">> & {
+    xnlcSourceSha1?: string;
+  }): void {
     if (baseJson.downloads) this.downloads = baseJson.downloads;
     if (baseJson.assetIndex) this.assetIndex = baseJson.assetIndex;
     if (baseJson.assets) this.assets = baseJson.assets;
     if (baseJson.javaVersion) this.javaVersion = baseJson.javaVersion;
     if (baseJson.type) this.versionType = baseJson.type;
+    if (baseJson.xnlcSourceSha1) this.baseMetaSha1 = baseJson.xnlcSourceSha1;
   }
 
   applyComponent(component: ComponentData): void {
@@ -191,6 +200,7 @@ export class ProfileBuilder {
     if (this.assetIndex) versionJson.assetIndex = this.assetIndex;
     if (this.assets) versionJson.assets = this.assets;
     if (this.javaVersion) versionJson.javaVersion = this.javaVersion;
+    if (this.baseMetaSha1) versionJson.xnlcBaseMetaSha1 = this.baseMetaSha1;
 
     return versionJson;
   }
