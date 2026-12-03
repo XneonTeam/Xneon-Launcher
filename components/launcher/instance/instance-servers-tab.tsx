@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils"
 import { parseMotd } from "@/lib/minecraft-motd"
 import { ModalLayer } from "@/components/ui/modal-layer"
 import { ModalTitleIcon } from "@/components/ui/modal-title-icon"
+import { DeleteButton } from "@/components/ui/delete-button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { IconChevronDown, IconChevronUp, IconCircleX, IconPlugConnected, IconPlus, IconPencil, IconRefresh, IconSearch, IconServer, IconStar, IconTrash, IconX, IconLoader2 } from "@tabler/icons-react"
@@ -374,12 +375,10 @@ export function InstanceServersTab({ build, updateBuild }: InstanceServersTabPro
               {t("servers.connect")}
             </button>
           )}
-          <button data-ui="instance-instance-servers-tab-button-5"
+          <DeleteButton data-ui="instance-instance-servers-tab-button-5"
+            size="sm"
             onClick={() => setServers((prev) => prev.filter((p) => p.ip !== server.ip))}
-            className="p-2 rounded-lg border border-border bg-muted/60 hover:bg-destructive/20 text-muted-foreground hover:text-destructive transition-colors"
-          >
-            <IconTrash className="w-4 h-4" />
-          </button>
+          />
         </div>
       </div>
     )

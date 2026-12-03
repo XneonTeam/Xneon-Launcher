@@ -13,6 +13,7 @@ import {
 import { cn } from "@/lib/utils"
 import { ExportCategoriesDialog } from "../export-categories-dialog"
 import { FloatingContextMenu } from "@/components/ui/floating-context-menu"
+import { DeleteButton } from "@/components/ui/delete-button"
 import { ModalLayer } from "@/components/ui/modal-layer"
 import { InstanceExportModal } from "./instance-export-modal"
 import { LoaderIcon, loaderLabel } from "./loader-icon"
@@ -359,11 +360,7 @@ export const InstanceList = memo(function InstanceList({
                         className="p-1.5 rounded-md border border-border bg-muted/60 hover:bg-muted text-muted-foreground hover:text-foreground transition-colors">
                         <IconPencil className="w-3.5 h-3.5" />
                       </button>
-                      <button data-ui="instance-instance-list-button-6" type="button" title={t("instanceList.deleteGroup")}
-                        onClick={() => onDeleteGroup(groupKey)}
-                        className="p-1.5 rounded-md border border-border bg-muted/60 hover:bg-destructive/15 text-muted-foreground hover:text-destructive transition-colors">
-                        <IconTrash className="w-3.5 h-3.5" strokeWidth={1.75} />
-                      </button>
+                      <DeleteButton data-ui="instance-instance-list-button-6" size="xs" title={t("instanceList.deleteGroup")} onClick={() => onDeleteGroup(groupKey)} />
                     </div>
                   )}
                 </div>
@@ -600,7 +597,7 @@ export const InstanceList = memo(function InstanceList({
             <IconPencil className="w-4 h-4 text-muted-foreground" />
             {t("instanceList.rename")}
           </button>
-          <button data-ui="instance-instance-list-button-15" type="button" className="flex items-center gap-2 w-full px-3 py-2 text-sm rounded-lg hover:bg-destructive/15 text-destructive"
+          <button data-ui="instance-instance-list-button-15" type="button" className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-foreground transition-colors hover:bg-muted"
             onClick={() => { onDeleteGroup(groupContextMenu.group); setGroupContextMenu(null) }}>
             <IconTrash className="w-4 h-4" strokeWidth={1.75} />
             {t("instanceList.deleteGroup")}
@@ -651,7 +648,7 @@ export const InstanceList = memo(function InstanceList({
             {t("categoryMenu.title")}
           </button>
           <div data-ui="instance-instance-list-div-40" className="mx-2 my-1 border-t border-border" />
-          <button data-ui="instance-instance-list-button-22" type="button" className="flex items-center gap-2 w-full px-3 py-2 text-sm rounded-lg hover:bg-destructive/15 text-destructive"
+          <button data-ui="instance-instance-list-button-22" type="button" className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-foreground transition-colors hover:bg-muted"
             onClick={() => { void handleTrash(buildContextMenu.id); setBuildContextMenu(null) }}>
             <IconTrash className="w-4 h-4" />
             {t("instanceList.toTrash")}

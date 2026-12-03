@@ -129,7 +129,7 @@ export function CategoryAssignModal({
       </button>
       <button data-ui="category-assign-modal-button-3" type="button" title={t("categoryMenu.delete")}
         onClick={() => onDelete(group)}
-        className={cn(className, "hover:bg-destructive/15 hover:text-destructive")}>
+        className={cn(className, "hover:bg-muted hover:text-foreground")}>
         <IconTrash className={iconClass} />
       </button>
     </>

@@ -1,5 +1,6 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
 import { ModalTitleIcon } from "@/components/ui/modal-title-icon"
+import { DeleteButton } from "@/components/ui/delete-button"
 import { IconCheck } from "@tabler/icons-react"
 import { IconX as LauncherCancelIcon } from "@tabler/icons-react"
 import { CONTENT_ENTER_DELAYED, useContentEnter } from "./content-motion"
@@ -469,7 +470,7 @@ export function ServersPage({ onSelectServer, rootResetToken }: ServersPageProps
                 </button>
               </div>
               <div data-ui="servers-page-div-11" className="w-px h-6 bg-border mx-1" />
-              <button type="button" onClick={() => setShowRemoteJoin(true)} className="flex items-center gap-2 rounded-xl border border-border bg-muted/30 px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted"><IconServer className="h-4 w-4 text-primary" />{t("remoteServer.joinTitle")}</button>
+              <button type="button" onClick={() => setShowRemoteJoin(true)} className="flex items-center gap-2 rounded-xl border border-border bg-muted/30 px-3 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"><IconServer className="h-4 w-4 text-primary" />{t("remoteServer.joinTitle")}</button>
               <button data-ui="servers-page-button-7"
                 onClick={() => setShowCreate(true)}
                 className="flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 transition-colors text-sm font-medium shadow-[0_0_15px_var(--glow-primary)] active:scale-[0.98]"
@@ -621,11 +622,9 @@ export function ServersPage({ onSelectServer, rootResetToken }: ServersPageProps
                             className="p-1.5 rounded-md border border-border bg-muted/60 hover:bg-muted text-muted-foreground hover:text-foreground transition-colors">
                             <IconPencil className="w-3.5 h-3.5" />
                           </button>
-                          <button data-ui="servers-page-button-11" type="button" title={t("servers.deleteGroup", "Удалить категорию")}
+                          <DeleteButton data-ui="servers-page-button-11" size="xs" title={t("servers.deleteGroup", "Удалить категорию")}
                             onClick={() => void deleteGroup(groupKey)}
-                            className="p-1.5 rounded-md border border-border bg-muted/60 hover:bg-destructive/15 text-muted-foreground hover:text-destructive transition-colors">
-                            <IconTrash className="w-3.5 h-3.5" />
-                          </button>
+                          />
                         </div>
                       )}
                     </div>
@@ -698,7 +697,7 @@ export function ServersPage({ onSelectServer, rootResetToken }: ServersPageProps
           </button>
           <button data-ui="servers-page-button-14" type="button"
             onClick={() => { void deleteGroup(groupMenu.name); setGroupMenu(null) }}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm text-destructive hover:bg-destructive/10">
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm text-foreground transition-colors hover:bg-muted">
             <IconTrash className="w-4 h-4" />
             {t("servers.deleteGroup", "Удалить категорию")}
           </button>

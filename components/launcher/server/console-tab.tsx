@@ -2,10 +2,11 @@ import { CONTENT_ENTER_DELAYED } from "../content-motion"
 import { SERVICE_URLS } from "@xnlc/urls"
 import { useEffect, useRef, useState, useCallback } from "react"
 import { useTranslation } from "react-i18next"
-import { IconSend, IconTrash, IconTerminal2, IconCopy, IconCheck, IconShare, IconBrain, IconArrowDown, IconLoader2 } from "@tabler/icons-react"
+import { IconSend, IconTerminal2, IconCopy, IconCheck, IconShare, IconBrain, IconArrowDown, IconLoader2, IconAlertTriangle } from "@tabler/icons-react"
 import { cn } from "@/lib/utils"
 import { parseAnsi, hasAnsiCodes, stripAnsi } from "@/lib/ansi"
 import { openAgentWithLog } from "@/components/launcher/agent/store"
+import { DeleteButton } from "@/components/ui/delete-button"
 
 interface ConsoleTabProps {
   serverId: string
@@ -155,7 +156,7 @@ export function ConsoleTab({ serverId, serverName, logs, isRunning, command, onC
               : shareState === "done"
               ? <><IconCheck className="w-3.5 h-3.5 text-success" />{t("logs.copied")}</>
               : shareState === "error"
-              ? <><IconTrash className="w-3.5 h-3.5" />{t("logs.shareError")}</>
+              ? <><IconAlertTriangle className="w-3.5 h-3.5" />{t("logs.shareError")}</>
               : <><IconShare className="w-3.5 h-3.5" />{t("logs.share")}</>}
           </button>
 
@@ -169,13 +170,7 @@ export function ConsoleTab({ serverId, serverName, logs, isRunning, command, onC
             </button>
           )}
 
-          <button data-ui="server-console-tab-button-4"
-            type="button"
-            onClick={onClearLogs}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-muted/50 hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors"
-          >
-            <IconTrash className="w-3.5 h-3.5" />{t("logs.clear")}
-          </button>
+          <DeleteButton data-ui="server-console-tab-button-4" size="xs" label={t("logs.clear")} onClick={onClearLogs} />
         </div>
       </div>
 

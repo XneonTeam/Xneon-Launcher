@@ -18,6 +18,7 @@ import { useAlertDialog } from "@/lib/use-alert-dialog"
 import { ActionConfirmDialog } from "@/components/launcher/instance/action-confirm-dialog"
 import { ModalLayer } from "@/components/ui/modal-layer"
 import { ModalTitleIcon } from "@/components/ui/modal-title-icon"
+import { DeleteButton } from "@/components/ui/delete-button"
 import { ThemeCompactPreview } from "../settings/theme-preview"
 import { parseThemes } from "../settings/theme-model"
 import type { Theme } from "../settings/types"
@@ -541,11 +542,9 @@ export function CloudFileBrowser({ providerId, pendingThemeId, onPendingThemeHan
 title={t("cloud.download")}>
                       {importingTheme === file.id ? <IconLoader2 className="h-4 w-4 animate-spin" /> : <IconDownload className="w-4 h-4" />}
                     </button>
-                    <button data-ui="cloud-cloud-file-browser-button-8" onClick={(e) => { e.stopPropagation(); handleDelete(file) }}
-                      className="p-1.5 rounded-lg border border-border bg-muted/60 hover:bg-destructive/15 text-muted-foreground hover:text-destructive transition-colors"
-                      title={t("cloud.delete")}>
-                      <IconTrash className="w-4 h-4" />
-                    </button>
+                    <DeleteButton data-ui="cloud-cloud-file-browser-button-8" onClick={(e) => { e.stopPropagation(); handleDelete(file) }}
+                      size="sm"
+                      title={t("cloud.delete")} />
                   </div>
                 )}
               </div>

@@ -4,6 +4,7 @@ import type { TFunction } from "i18next"
 import { IconAlertTriangle, IconCheck, IconLoader2, IconPencil, IconPlus, IconTrash, IconUpload, IconTerminal2, IconWorld, IconX as LauncherCancelIcon } from "@tabler/icons-react"
 import type { AgentMcpServerConfig, AgentMcpServerState } from "@xnlc/types"
 import { SettingsSwitch } from "./settings-switch"
+import { DeleteButton } from "@/components/ui/delete-button"
 import { ShareModal, ShareButton, shareInput, shareTextarea } from "../instance/shared/share-ui"
 
 function McpIcon() {
@@ -26,7 +27,6 @@ const textareaClass = `${shareTextarea} min-w-0`
 const buttonBase = "inline-flex items-center justify-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
 const buttonClass = `${buttonBase} border-border bg-muted text-foreground enabled:hover:bg-muted/80`
 const iconButtonClass = "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border bg-muted text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
-const deleteButtonClass = "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-primary/10 px-3 py-1.5 text-xs font-medium text-primary transition-colors hover:bg-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
 
 function editorFromState(server: AgentMcpServerState): Editor {
   return { id: server.name, config: { name: server.name, command: server.command, args: server.args, env: server.env, url: server.url, headers: server.headers, enabled: server.enabled }, state: server, dirty: false }
@@ -72,8 +72,8 @@ function McpKeyValueFields({ kind, value, onChange }: {
         <span className="text-[11px] font-medium text-muted-foreground">{t("ai.mcp.envValue")}</span>
         <input className={inputClass} type="password" autoComplete="new-password" spellCheck={false} value={current} onChange={event => setRow(key, key, event.target.value)} placeholder={t("ai.mcp.envValue")} />
       </label>
-      <button type="button" className={`${deleteButtonClass} justify-self-end`} aria-label={t(kind === "env" ? "ai.mcp.removeEnvironment" : "ai.mcp.removeHeader")} title={t(kind === "env" ? "ai.mcp.removeEnvironment" : "ai.mcp.removeHeader")}
-        onClick={() => onChange(Object.fromEntries(rows.filter(([name]) => name !== key)))}><IconTrash size={16} strokeWidth={1.75} aria-hidden="true" /></button>
+      <DeleteButton size="sm" className="justify-self-end" aria-label={t(kind === "env" ? "ai.mcp.removeEnvironment" : "ai.mcp.removeHeader")} title={t(kind === "env" ? "ai.mcp.removeEnvironment" : "ai.mcp.removeHeader")}
+        onClick={() => onChange(Object.fromEntries(rows.filter(([name]) => name !== key)))} />
     </div>)}</div>}
     <ShareButton secondary onClick={() => {
       const base = kind === "env" ? "NEW_VARIABLE" : "New-Header"
@@ -273,7 +273,7 @@ export function SettingsAiMcp() {
               label={`${t("ai.mcp.enabled")}: ${config.name}`} onCheckedChange={enabled => { void connect(editor, enabled) }} />
           </div>
           <button type="button" className={iconButtonClass} disabled={busy !== null} aria-label={t("ai.mcp.editServer")} title={t("ai.mcp.editServer")} onClick={() => editServer(editor)}><IconPencil size={16} strokeWidth={1.75} aria-hidden="true" /></button>
-          <button type="button" className={deleteButtonClass} disabled={busy !== null} aria-label={t("ai.mcp.remove", { name: config.name })} title={t("ai.mcp.remove", { name: config.name })} onClick={() => void remove(editor)}><IconTrash size={16} strokeWidth={1.75} aria-hidden="true" /></button>
+          <DeleteButton size="sm" disabled={busy !== null} aria-label={t("ai.mcp.remove", { name: config.name })} title={t("ai.mcp.remove", { name: config.name })} onClick={() => void remove(editor)} />
         </div>
       </article>
     })}</div>}

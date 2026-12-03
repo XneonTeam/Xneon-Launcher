@@ -4,8 +4,9 @@ import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useSta
 import { cn } from "@/lib/utils"
 import { useLaunchLogs, type LogEntry, type LogLevel } from "@/src/LaunchLogsContext"
 import { useTranslation } from "react-i18next"
-import { IconFileText, IconCopy, IconCheck, IconTrash, IconSearch, IconArrowDown, IconShare, IconDeviceGamepad2, IconBug, IconAlertTriangle, IconCircleX, IconTerminal2, IconBrain, IconLoader2 } from "@tabler/icons-react"
+import { IconFileText, IconCopy, IconCheck, IconSearch, IconArrowDown, IconShare, IconDeviceGamepad2, IconBug, IconAlertTriangle, IconCircleX, IconTerminal2, IconBrain, IconLoader2 } from "@tabler/icons-react"
 import { openAgentWithLog } from "./agent/store"
+import { DeleteButton } from "@/components/ui/delete-button"
 import { stripAnsi } from "@/lib/ansi"
 
 // --- Syntax Highlight Patterns for Minecraft Logs ---
@@ -465,14 +466,11 @@ export function LogsPage({ focus }: { focus?: { crash: boolean; at: number } | n
           <button data-ui="logs-page-button-2" type="button" disabled={shareState === "loading" || logs.length === 0} onClick={() => void handleShare()} className={shareCls}>
             {shareState === "loading" ? <><IconLoader2 className="w-4 h-4 text-primary animate-spin" />{t("logs.uploading")}</>
               : shareState === "done" ? <><IconCheck className="w-4 h-4 text-success" />{t("logs.copied")}</>
-              : shareState === "error" ? <><IconTrash className="w-4 h-4" />{t("logs.shareError")}</>
+              : shareState === "error" ? <><IconAlertTriangle className="w-4 h-4" />{t("logs.shareError")}</>
               : <><IconShare className="w-4 h-4" />{t("logs.share")}</>}
           </button>
 
-          <button data-ui="logs-page-button-3" type="button" onClick={clearLogs}
-            className="flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-medium bg-muted/50 hover:bg-destructive/20 text-muted-foreground hover:text-destructive transition-colors">
-            <IconTrash className="w-4 h-4" />{t("logs.clear")}
-          </button>
+          <DeleteButton data-ui="logs-page-button-3" size="md" label={t("logs.clear")} onClick={clearLogs} />
 
           {logs.length > 0 && (
             <button data-ui="logs-page-button-4" type="button" onClick={() => void openAgentWithLog(logs.map(entry => stripAnsi(entry.text)).join("\n"))}

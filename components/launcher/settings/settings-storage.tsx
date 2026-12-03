@@ -10,6 +10,7 @@ import {
 import { cn } from "@/lib/utils"
 import { formatBytes } from "@/lib/format"
 import { LoaderIcon } from "@/components/launcher/instance/loader-icon"
+import { DeleteButton } from "@/components/ui/delete-button"
 import { EntityIcon } from "@/components/launcher/instance/entity-icon"
 import { fsErrorMessage } from "@/lib/fs-errors"
 import type { BuildStorageEntry, ServerStorageEntry, StorageScanResult } from "@xnlc/types"
@@ -48,18 +49,14 @@ function CleanButton({ label, size, disabled, onClean }: {
   disabled: boolean
   onClean: () => void
 }) {
-  const { t } = useTranslation()
   return (
-    <button data-ui="settings-settings-storage-button-1" data-component="clean-button"
-      type="button"
-      disabled={disabled || size <= 0}
+    <DeleteButton data-ui="settings-settings-storage-button-1" data-component="clean-button"
+      size="xs"
+      disabled={size <= 0}
+      busy={disabled}
+      label={`${label} · ${formatBytes(size)}`}
       onClick={onClean}
-      className="flex items-center gap-1 rounded-lg border border-border bg-card px-2 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive hover:border-destructive/40 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-card disabled:hover:text-muted-foreground disabled:hover:border-border"
-    >
-      <IconTrash className="h-3 w-3" strokeWidth={1.75} />
-      {label} · {formatBytes(size)}
-      {disabled && <span data-ui="settings-settings-storage-span-1" className="sr-only">{t("storage.cleaning")}</span>}
-    </button>
+    />
   )
 }
 
@@ -417,15 +414,12 @@ export function SettingsStorage() {
                   <IconTrash className="h-4 w-4" strokeWidth={1.75} />
                   {t("storage.trashBin")} · {formatBytes(scan.trash.size)}
                 </div>
-                <button data-ui="settings-settings-storage-button-9"
-                  type="button"
+                <DeleteButton data-ui="settings-settings-storage-button-9"
+                  size="sm"
+                  label={t("storage.cleanTrash")}
                   disabled={cleaning}
                   onClick={() => void handleCleanTrash()}
-                  className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:border-destructive/40 hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
-                >
-                  <IconTrash className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  {t("storage.cleanTrash")}
-                </button>
+                />
               </div>
             )}
 
@@ -477,15 +471,12 @@ export function SettingsStorage() {
                         )}
                       </div>
                       <span data-ui="settings-settings-storage-span-16" className="shrink-0 text-sm font-medium text-foreground">{formatBytes(runtime.size)}</span>
-                      <button data-ui="settings-settings-storage-button-10"
-                        type="button"
+                      <DeleteButton data-ui="settings-settings-storage-button-10"
+                        size="xs"
                         disabled={cleaning}
                         onClick={() => void handleDeleteRuntime(runtime.path)}
-                        className="shrink-0 rounded-lg border border-border bg-card p-1.5 text-muted-foreground transition-colors hover:border-destructive/40 hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
                         title={t("storage.deleteRuntime")}
-                      >
-                        <IconTrash className="h-3.5 w-3.5" strokeWidth={1.75} />
-                      </button>
+                      />
                     </div>
                   ))}
                 </div>

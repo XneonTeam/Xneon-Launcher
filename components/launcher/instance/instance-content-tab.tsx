@@ -17,6 +17,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Spinner } from "./spinner"
 import { ModalLayer } from "@/components/ui/modal-layer"
 import { ModalTitleIcon } from "@/components/ui/modal-title-icon"
+import { DeleteButton } from "@/components/ui/delete-button"
 import { Pagination } from "./pagination"
 import { MODS_PER_PAGE } from "./constants"
 import { contentProjectKey, formatDownloads, isInstalledVersion, matchesBuildVersion } from "./utils"
@@ -717,8 +718,8 @@ export const InstanceContentTab = memo(function InstanceContentTab({
                       >
                         <IconRefresh className="h-4 w-4" strokeWidth={1.75} />
                       </button>
-                      <button data-ui="instance-instance-content-tab-button-7"
-                        type="button"
+                      <DeleteButton data-ui="instance-instance-content-tab-button-7"
+                        size="sm"
                         disabled={batchBusy || removingSlug !== null}
                         onClick={() => {
                           setRemovingSlug(item.slug)
@@ -726,12 +727,8 @@ export const InstanceContentTab = memo(function InstanceContentTab({
                             if (!removed) pushNotification({ kind: "error", source: "install", title: t("common.errorTitle"), message: t("addon.batch.deleteFailed", { name: item.name }) })
                           }).finally(() => setRemovingSlug(null))
                         }}
-                        className="rounded-lg border border-border p-2 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:cursor-not-allowed disabled:opacity-60"
-                        aria-label={t("common.delete")}
                         title={t("common.delete")}
-                      >
-                        <IconTrash className="h-4 w-4" strokeWidth={1.75} />
-                      </button>
+                      />
                     </div>
                   </div>
                 </div>
@@ -756,11 +753,10 @@ export const InstanceContentTab = memo(function InstanceContentTab({
                       {batchToggling ? <IconLoader2 className="size-4 shrink-0 animate-spin text-primary" /> : <IconPower className="size-4 shrink-0 text-primary" />}
                       <span>{t(selectedHaveEnabled ? "addon.batch.disable" : "addon.batch.enable")}</span>
                     </button>
-                    <button type="button" disabled={batchBusy || removingSlug !== null} onClick={() => setDeleteConfirmation(installedItems.filter(item => selectedInstalled.has(item.id)))}
-                      className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-destructive/30 bg-destructive/10 px-2 py-2 text-xs font-medium text-destructive transition-colors hover:bg-destructive/20 disabled:opacity-50">
-                      {batchRemoving ? <IconLoader2 className="size-4 shrink-0 animate-spin" /> : <IconTrash className="size-4 shrink-0" />}
-                      <span>{t("addon.batch.delete")}</span>
-                    </button>
+                    <DeleteButton size="md" className="w-full text-xs" label={t("addon.batch.delete")}
+                      busy={batchRemoving}
+                      disabled={batchBusy || removingSlug !== null}
+                      onClick={() => setDeleteConfirmation(installedItems.filter(item => selectedInstalled.has(item.id)))} />
                   </div>
                 )}
               </div>
@@ -1087,9 +1083,7 @@ export const InstanceContentTab = memo(function InstanceContentTab({
             <button type="button" autoFocus onClick={() => setDeleteConfirmation([])} className="flex items-center gap-2 rounded-xl border border-border bg-muted px-4 py-2 text-sm font-medium text-foreground hover:bg-muted/80">
               <IconX className="h-4 w-4" strokeWidth={1.75} />{t("common.cancel")}
             </button>
-            <button type="button" onClick={() => void removeSelected(deleteConfirmation)} className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90">
-              <IconTrash className="h-4 w-4" strokeWidth={1.75} />{t("addon.batch.delete")}
-            </button>
+            <DeleteButton variant="solid" size="md" label={t("addon.batch.delete")} onClick={() => void removeSelected(deleteConfirmation)} />
           </div>
         </DialogContent>
       </Dialog>

@@ -1,4 +1,5 @@
 import { ColorInput } from "@/components/ui/color-input"
+import { DeleteButton } from "@/components/ui/delete-button"
 import { IconX as LauncherCancelIcon } from "@tabler/icons-react"
 import Editor from "react-simple-code-editor"
 import Prism from "prismjs"
@@ -18,7 +19,6 @@ import {
   IconPhoto,
   IconRefresh,
   IconSparkles,
-  IconTrash,
   IconTypography,
   IconVideo,
   IconX,
@@ -728,9 +728,7 @@ export function ThemeEditor({ initialTheme, isNew, themes, onSave, onDelete, onC
                         {fontBusy ? <IconLoader2 className="h-3.5 w-3.5 animate-spin" /> : <IconFolder className="h-3.5 w-3.5 text-primary" />}
                         {t(draft.font?.source ? "themeAdvanced.fontLoaded" : "themeAdvanced.fontFile")}
                       </button>
-                      {draft.font?.source && <button data-ui="theme-remove-font" type="button" className={ghostButtonClass} onClick={() => setFont({ family: undefined, source: undefined })}>
-                        <IconTrash className="h-3.5 w-3.5" />{t("themeAdvanced.removeFont")}
-                      </button>}
+                      {draft.font?.source && <DeleteButton data-ui="theme-remove-font" size="xs" label={t("themeAdvanced.removeFont")} onClick={() => setFont({ family: undefined, source: undefined })} />}
                     </div>
                     {fontError && <p role="alert" className="text-xs text-destructive">{fontError}</p>}
                   </div>
@@ -748,14 +746,11 @@ export function ThemeEditor({ initialTheme, isNew, themes, onSave, onDelete, onC
                       {t("themeEditor.sections.background")}
                     </h4>
                     {draft.background && (!!draft.background.source || ["particles", "halo"].includes(draft.background.kind)) && (
-                      <button data-ui="settings-theme-editor-button-5"
-                        type="button"
+                      <DeleteButton data-ui="settings-theme-editor-button-5"
+                        size="xs"
+                        label={t("themeEditor.background.clear")}
                         onClick={clearBackground}
-                        className="flex items-center gap-1 text-[11px] text-destructive hover:underline"
-                      >
-                        <IconTrash className="h-3 w-3" />
-                        {t("themeEditor.background.clear")}
-                      </button>
+                      />
                     )}
                   </div>
 
@@ -1044,14 +1039,7 @@ export function ThemeEditor({ initialTheme, isNew, themes, onSave, onDelete, onC
               </button>
               <div data-ui="settings-theme-editor-div-45" className="flex flex-wrap items-center gap-2">
                 {canDelete && (
-                  <button data-ui="settings-theme-editor-button-14"
-                    type="button"
-                    onClick={() => setConfirmDelete(true)}
-                    className="flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-medium text-muted-foreground transition-colors hover:border-destructive/40 hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/60"
-                  >
-                    <IconTrash className="h-4 w-4" strokeWidth={1.75} />
-                    {t("themeEditor.delete")}
-                  </button>
+                  <DeleteButton data-ui="settings-theme-editor-button-14" size="sm" label={t("themeEditor.delete")} onClick={() => setConfirmDelete(true)} />
                 )}
                 <button data-ui="settings-theme-editor-button-15" type="button" onClick={onClose} className={ghostButtonClass}>
                   {<span className="inline-flex items-center justify-center gap-2"><LauncherCancelIcon className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />{t("themeEditor.cancel")}</span>}

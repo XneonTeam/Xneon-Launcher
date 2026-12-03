@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next"
 import { IconTrash, IconUserPlus, IconUsers, IconUserCheck, IconShieldCheck, IconUserOff, IconWorldOff } from "@tabler/icons-react"
 import { cn } from "@/lib/utils"
 import type { McPlayerEntry } from "@xnlc/types"
+import { DeleteButton } from "@/components/ui/delete-button"
 
 interface PlayersTabProps {
   serverId: string
@@ -156,15 +157,11 @@ export function PlayersTab({ serverId }: PlayersTabProps) {
                   />
                   <span data-ui="server-players-tab-span-1" className="text-sm font-medium text-foreground">{entry.name}</span>
                 </div>
-                <button data-ui="server-players-tab-button-3"
+                <DeleteButton data-ui="server-players-tab-button-3"
+                  size="sm"
                   onClick={() => handleRemove(entry)}
-                  type="button"
                   title={t("common.delete")}
-                  aria-label={t("common.delete")}
-                  className="p-1.5 rounded-lg border border-border bg-muted/60 text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
-                >
-                  <IconTrash className="w-4 h-4" />
-                </button>
+                />
               </div>
             ))}
           </div>

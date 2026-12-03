@@ -1,6 +1,6 @@
 import { IconX as LauncherCancelIcon } from "@tabler/icons-react"
-import { ImportProgressPanel } from "./import-progress-panel"
 import { mergeImportProgress } from "./import-progress-model"
+import { InstanceImportOverlay } from "./instance-import-overlay"
 import { useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 import {
@@ -46,6 +46,9 @@ export function ModpackChangeVersionDialog({
   const [versions, setVersions] = useState<ModVersion[]>([])
   const [selectedVersionId, setSelectedVersionId] = useState<string | null>(null)
   const [applying, setApplying] = useState(false)
+  const [cancelling, setCancelling] = useState(false)
+  const [finished, setFinished] = useState(false)
+  const [applyError, setApplyError] = useState<string | null>(null)
   const [applyProgress, setApplyProgress] = useState<string | null>(null)
   const [importProgress, setImportProgress] = useState<ImportProgress | null>(null)
   const [search, setSearch] = useState("")
@@ -58,6 +61,11 @@ export function ModpackChangeVersionDialog({
     setError(null)
     setVersions([])
     setSelectedVersionId(null)
+    // Окно прогресса — отдельный шаг: при следующем открытии его быть не должно.
+    setCancelling(false)
+    setFinished(false)
+    setApplyError(null)
+    setImportProgress(null)
 
     const fetchVersions = async () => {
       try {
@@ -115,10 +123,23 @@ export function ModpackChangeVersionDialog({
     return versions.find((v) => v.id === selectedVersionId)
   }, [versions, selectedVersionId])
 
+  // Окно прогресса закрывается вместе с отменой: импорт в main не должен
+  // продолжать писать файлы, если окно уже закрыли.
+  const closeProgress = () => {
+    setCancelling(false)
+    setFinished(false)
+    setApplyError(null)
+    setImportProgress(null)
+    onClose()
+  }
+
   // Применение смены версии модпака
   const handleApply = async () => {
     if (!selectedVersion) return
     setApplying(true)
+    setCancelling(false)
+    setFinished(false)
+    setApplyError(null)
     setApplyProgress(t("modpackVersion.preparing"))
     setImportProgress(null)
 
@@ -130,6 +151,10 @@ export function ModpackChangeVersionDialog({
           selectedVersion.id,
           build.id
         )
+        if (res?.cancelled) {
+          closeProgress()
+          return
+        }
         if (!res?.success) {
           throw new Error(res?.error || t("modpackVersion.applyError"))
         }
@@ -151,6 +176,10 @@ export function ModpackChangeVersionDialog({
           fileId,
           build.id
         )
+        if (res?.cancelled) {
+          closeProgress()
+          return
+        }
         if (!res?.success) {
           throw new Error(res?.error || t("modpackVersion.applyError"))
         }
@@ -164,9 +193,10 @@ export function ModpackChangeVersionDialog({
           shaders: res.shaders,
         })
       }
-      onClose()
+      // Окно выбора версии закрывается, дальше идёт отдельное окно загрузки.
+      setFinished(true)
     } catch (err: any) {
-      setError(err?.message || t("modpackVersion.changeFailed"))
+      setApplyError(err?.message || t("modpackVersion.changeFailed"))
     } finally {
       setApplying(false)
       setApplyProgress(null)
@@ -175,6 +205,27 @@ export function ModpackChangeVersionDialog({
 
   const currentModpackVersion = build.modpackVersion || build.version
 
+  /**
+   * Отмена/закрытие окна загрузки. Пока идёт импорт, сначала прерываем его в
+   * main — иначе файлы продолжают писаться в инстанс без окна прогресса.
+   * Результат смены версии не применяется: импорт вернёт `cancelled`.
+   */
+  const cancelApply = async () => {
+    if (!applying) {
+      closeProgress()
+      return
+    }
+    if (cancelling) return
+    setCancelling(true)
+    try {
+      await window.electrobunAPI?.cancelImportModpack()
+    } catch {
+      // Импорт уже завершился сам — итог придёт из handleApply.
+    } finally {
+      setCancelling(false)
+    }
+  }
+
   const progressTotal = importProgress?.total ?? 0
   const progressCurrent = importProgress?.current ?? 0
   const progressPercent = progressTotal > 0
@@ -182,8 +233,25 @@ export function ModpackChangeVersionDialog({
     : 0
   const applyingVersionLabel = selectedVersion?.name || selectedVersion?.versionNumber || selectedVersion?.id || ""
 
+  // Прогресс смены версии живёт в собственном модальном окне: выбор версии и
+  // загрузка не делят одно окно.
+  const showProgress = applying || finished || applyError !== null
+  const progressState: ImportProgress = {
+    ...(importProgress ?? { current: 0, total: 100 }),
+    operation: "update",
+    phase: finished || applyError ? "complete" : importProgress?.phase ?? "preparing",
+    message: cancelling
+      ? t("import.cancelling")
+      : applyError ?? importProgress?.message ?? applyProgress ?? t("modpackVersion.updating"),
+    // Заголовок окна — имя сборки. Версия идёт отдельной строкой ниже, а не
+    // в заголовке: там она упиралась в кнопку закрытия и обрезалась.
+    title: build.name,
+    itemName: importProgress?.itemName ?? (applyingVersionLabel || undefined),
+  }
+
   return (
-    <Dialog open={open} onOpenChange={(v) => !applying && !v && onClose()}>
+    <>
+    <Dialog open={open && !showProgress} onOpenChange={(v) => !applying && !v && onClose()}>
       <DialogContent data-window="instance-modpack-change-version-dialog-window-1" className="max-w-xl max-h-[85vh] flex flex-col p-0 overflow-hidden bg-card border-border shadow-2xl">
         <DialogHeader className="p-5 border-b border-border flex-shrink-0">
           <div data-ui="instance-modpack-change-version-dialog-div-1" data-component="modpack-change-version-dialog" className="flex items-center gap-2.5">
@@ -309,12 +377,6 @@ export function ModpackChangeVersionDialog({
             })}
         </div>
 
-        {applying && (
-          <div className="shrink-0 border-t border-border px-4 py-4">
-            <ImportProgressPanel progress={{ ...(importProgress ?? { current: 0, total: 100, message: applyProgress || t("modpackVersion.updating") }), operation: "update", title: applyingVersionLabel ? `${build.name} · ${applyingVersionLabel}` : build.name }} compact />
-          </div>
-        )}
-
         <div data-ui="instance-modpack-change-version-dialog-div-21" data-component="modpack-change-version-dialog" className="p-4 border-t border-border flex items-center justify-between bg-card shrink-0">
           <button data-ui="instance-modpack-change-version-dialog-button-2"
             type="button"
@@ -351,5 +413,18 @@ export function ModpackChangeVersionDialog({
         </div>
       </DialogContent>
     </Dialog>
+
+    {open && showProgress && (
+      <InstanceImportOverlay
+        importProgress={progressState}
+        importError={applyError}
+        isCancelling={cancelling}
+        canCancel={applying}
+        onRetry={applying ? undefined : () => void handleApply()}
+        onCancel={() => void cancelApply()}
+        onClose={() => void cancelApply()}
+      />
+    )}
+    </>
   )
 }

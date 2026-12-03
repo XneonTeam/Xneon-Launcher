@@ -9,6 +9,7 @@ import type { XnConnectUsage } from "@xnlc/types"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { MemorySlider } from "@/components/ui/memory-slider"
+import { DeleteButton } from "@/components/ui/delete-button"
 import { useMemoryOptions } from "@/src/hooks/use-memory-options"
 import { cn } from "@/lib/utils"
 import { useHomeVersions } from "@/src/hooks/use-home-versions"
@@ -359,7 +360,7 @@ export function ServerCreateDialog({ open, onOpenChange, onCreate }: ServerCreat
                 <button type="button" onClick={() => setShowIconPicker(true)} title={t("servers.create.iconTitle")} aria-label={t("servers.create.iconTitle")} className="relative flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-border bg-muted/40 text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary">
                   {icon ? <EntityIcon src={icon} className="size-full p-2 text-primary" imgClassName="size-full object-cover" /> : <IconCamera className="size-6 text-muted-foreground" strokeWidth={1.75} />}
                 </button>
-                {icon && <button type="button" onClick={() => setIcon("")} className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs text-muted-foreground hover:bg-destructive/10 hover:text-destructive"><IconTrash className="size-3.5" />{t("common.delete")}</button>}
+                {icon && <DeleteButton size="xs" label={t("common.delete")} onClick={() => setIcon("")} />}
               </div>
 
               <input data-ui="server-create-dialog-input-1"
@@ -463,7 +464,7 @@ export function ServerCreateDialog({ open, onOpenChange, onCreate }: ServerCreat
                     <button data-ui="server-create-dialog-button-5"
                       type="button"
                       onClick={(e) => { e.stopPropagation(); setCustomJarPath("") }}
-                      className="text-xs text-muted-foreground hover:text-destructive transition-colors shrink-0"
+                      className="shrink-0 rounded-md border border-border bg-muted/40 px-2 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                     >
                       {t("servers.create.remove")}
                     </button>

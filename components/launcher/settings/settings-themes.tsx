@@ -38,23 +38,19 @@ function CardAction({
   icon,
   label,
   onClick,
-  danger,
 }: {
   icon: React.ReactNode
   label: string
   onClick: () => void
-  danger?: boolean
 }) {
   return (
     <button data-ui="settings-settings-themes-button-1" data-component="card-action"
       type="button"
       onClick={onClick}
       className={cn(
-        "flex items-center justify-center gap-1.5 px-3 py-1 rounded-lg text-[13px] font-medium transition-all duration-200",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60",
-        danger
-          ? "text-muted-foreground hover:bg-destructive/15 hover:text-destructive focus-visible:ring-destructive/60"
-          : "text-muted-foreground hover:text-foreground hover:bg-muted/80"
+        "flex items-center justify-center gap-1.5 rounded-lg border border-border bg-muted/40 px-3 py-1.5 text-[13px] font-medium transition-all duration-200",
+        "text-muted-foreground hover:text-foreground hover:bg-muted",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
       )}
     >
       {icon}
@@ -132,7 +128,7 @@ function ThemeCard({
 
       {isCustom && (
         <div data-ui="settings-settings-themes-div-3" className="mt-3 border-t border-border/60 pt-2.5">
-          <div data-ui="settings-settings-themes-div-4" className="flex w-fit flex-wrap gap-0.5 rounded-xl border border-border/50 bg-muted/30 p-1">
+          <div data-ui="settings-settings-themes-div-4" className="flex w-fit flex-wrap gap-1.5">
             {onEdit && (
               <CardAction
                 icon={<IconPencil className="h-4 w-4" strokeWidth={1.75} />}
@@ -152,7 +148,6 @@ function ThemeCard({
                 icon={<IconTrash className="h-4 w-4" strokeWidth={1.75} />}
                 label={t("settings.themes.delete")}
                 onClick={onDelete}
-                danger
               />
             )}
             {onExport && <CardAction icon={<IconDownload className="h-4 w-4" strokeWidth={1.75} />} label={t("themeLocal.exportBundle")} onClick={onExport} />}

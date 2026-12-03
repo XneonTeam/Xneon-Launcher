@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next"
 import {   IconUser, IconUserCircle, IconPuzzle, IconWifiOff, IconLoader2, IconTrash, IconX, IconCheck, IconLogin, IconArrowLeft, IconPlus, IconBrandWindows, IconChevronUp, IconChevronDown, IconExternalLink, IconRefresh, IconCopy, IconHelpCircle, IconCoffee } from "@tabler/icons-react"
 import { Checkbox } from "@/components/ui/checkbox"
 import { CachedAvatar } from "@/components/ui/cached-avatar"
+import { DeleteButton } from "@/components/ui/delete-button"
 import { useAccounts } from "@/src/AccountsContext"
 import { cn } from "@/lib/utils"
 import { ModalLayer } from "@/components/ui/modal-layer"
@@ -456,12 +457,10 @@ export function AccountsPage() {
                         {t("accounts.select")}
                       </button>
                     )}
-                    <button data-ui="accounts-page-button-5"
+                    <DeleteButton data-ui="accounts-page-button-5"
+                      size="md"
                       onClick={() => removeAccount(account.id)}
-                      className="w-9 h-9 rounded-lg bg-muted/50 hover:bg-destructive/20 text-muted-foreground hover:text-destructive transition-colors flex items-center justify-center"
-                    >
-                      <IconTrash className="w-5 h-5" />
-                    </button>
+                    />
                   </div>
                 </div>
               ))}

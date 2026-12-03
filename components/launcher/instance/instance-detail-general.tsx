@@ -18,6 +18,7 @@ import {
   IconCheck,
 } from "@tabler/icons-react"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { DeleteButton } from "@/components/ui/delete-button"
 import { BUILD_MOD_LOADERS } from "./constants"
 import { LoaderIcon } from "./loader-icon"
 import { IconPickerModal } from "./icon-picker-modal"
@@ -214,14 +215,7 @@ export function InstanceDetailGeneral({ activeBuild, updateBuild, renameBuild, o
             <div data-ui="instance-instance-detail-general-div-8" className="mt-1 text-xs text-muted-foreground">{t("buildDetail.changeIconHint")}</div>
 
             {buildHasImage && (
-              <button data-ui="instance-instance-detail-general-button-1"
-                type="button"
-                onClick={() => updateBuild(activeBuild.id, { icon: "", coverImage: undefined })}
-                className="mt-4 inline-flex min-h-9 items-center justify-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-2 text-xs font-medium text-destructive transition-colors hover:border-destructive/50 hover:bg-destructive/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <IconTrash className="h-3.5 w-3.5" strokeWidth={1.75} />
-                {t("builds.remove")}
-              </button>
+              <DeleteButton size="sm" label={t("builds.remove")} onClick={() => updateBuild(activeBuild.id, { icon: "", coverImage: undefined })} />
             )}
           </div>
 
@@ -436,14 +430,7 @@ export function InstanceDetailGeneral({ activeBuild, updateBuild, renameBuild, o
                 )}
                 {/* Удаление сборки перенесено сюда из контекстного меню списка:
                     на странице сборки действие должно быть под рукой. */}
-                <button data-ui="instance-instance-detail-general-button-8"
-                  type="button"
-                  onClick={() => setShowTrashDialog(true)}
-                  className="flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2 text-xs font-medium text-destructive transition-colors hover:bg-destructive/20"
-                >
-                  <IconTrash className="h-4 w-4" strokeWidth={1.75} />
-                  {t("instanceList.toTrash")}
-                </button>
+                <DeleteButton size="sm" label={t("instanceList.toTrash")} onClick={() => setShowTrashDialog(true)} />
               </div>
             </div>
           </div>

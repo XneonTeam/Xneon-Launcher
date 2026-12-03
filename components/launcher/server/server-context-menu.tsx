@@ -111,7 +111,7 @@ export function ServerContextMenu({ server, position, isRunning, isBusy, onConne
           </button>
         )}
         <div data-ui="server-server-context-menu-div-2" className="mx-2 my-1 border-t border-border" />
-        <button data-ui="server-server-context-menu-button-7" type="button" className="flex items-center gap-2 w-full px-3 py-2 text-sm rounded-lg hover:bg-destructive/15 text-destructive"
+        <button data-ui="server-server-context-menu-button-7" type="button" className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-foreground transition-colors hover:bg-muted"
           onClick={() => { onDelete(); onClose() }}>
           <IconTrash className="w-4 h-4" strokeWidth={1.75} />
           {t(server.remote ? "remoteServer.leave" : "servers.contextDelete")}

@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils"
 import { readSkinPreview, requestSkinPreview, skinPreviewCacheKey } from "@/lib/skin-preview-cache"
 import { resolveSkinCapeUrl } from "./cape-url"
 import { IconTrash, IconPencil, IconUser } from "@tabler/icons-react"
+import { DeleteButton } from "@/components/ui/delete-button"
 import type { McProfile, LibrarySkin } from "@xnlc/types"
 
 export interface SkinCardData {
@@ -149,18 +150,15 @@ export function SkinCard({
 
         {/* Удаление доступно без наведения и с клавиатуры. */}
         {!isEquipped && (
-          <button data-ui="skins-skin-card-span-1"
-            type="button"
-            title={t("common.delete")}
-            aria-label={t("common.delete")}
+          <DeleteButton data-ui="skins-skin-card-span-1"
+            size="xs"
+            className="absolute left-1.5 top-1.5 z-30 bg-card shadow-sm"
             onClick={(e) => {
               e.stopPropagation()
               onDelete()
             }}
-            className="absolute left-1.5 top-1.5 z-30 flex items-center justify-center size-7 rounded-lg border border-border bg-card text-muted-foreground hover:bg-destructive/15 hover:text-destructive transition-colors shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <IconTrash className="w-3 h-3" />
-          </button>
+            title={t("common.delete")}
+          />
         )}
 
         {/* Equipped badge */}

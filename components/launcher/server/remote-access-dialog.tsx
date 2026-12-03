@@ -8,6 +8,7 @@ import { IconHistory, IconPlugConnected, IconKey, IconTrash, IconPlugConnectedX,
 import { SERVER_PERMISSION_KEYS, serverPermissions } from "@xnlc/share"
 import type { McServerInfo, RemoteServerAccess, RemoteServerRequest, ServerPermissions } from "@xnlc/types"
 import { ShareModal, ShareButton, shareInput } from "../instance/shared/share-ui"
+import { DeleteButton } from "@/components/ui/delete-button"
 import { ShareInvitationCode } from "../instance/shared/share-invitation-code"
 import { ShareAuthor } from "../instance/shared/share-author"
 import { ServerHistoryPanel, ServerPublishDialog, useServerHistory } from "./server-history-panel"
@@ -73,7 +74,7 @@ export function RemoteAccessDialog({ open, onClose, server, onAccessChange }: { 
         <div className="flex items-center justify-between gap-3"><div className="min-w-0 text-sm font-medium"><ShareAuthor author={member.id} name={member.name} /></div>
           {member.owner ? <span className="text-xs text-muted-foreground">{t("remoteServer.owner")}</span> : access?.isOwner ? <div className="flex gap-2">
             <ShareButton secondary disabled={busy} onClick={() => { setEditing(editing === member.id ? undefined : member.id); setDraft(member.permissions) }} aria-label={t("remoteServer.editPermissions")}><IconPencil className="h-3.5 w-3.5 text-primary" />{t("remoteServer.permissions")}</ShareButton>
-            <ShareButton secondary disabled={busy} onClick={() => void run({ action: "removeMember", serverId: server.id, memberId: member.id })} aria-label={t("remoteServer.removeMember")}><IconTrash className="h-3.5 w-3.5 text-destructive" /></ShareButton>
+            <DeleteButton size="sm" disabled={busy} onClick={() => void run({ action: "removeMember", serverId: server.id, memberId: member.id })} title={t("remoteServer.removeMember")} />
           </div> : null}
         </div>
         {!member.owner && editing !== member.id && <p className="text-[11px] leading-relaxed text-muted-foreground">{SERVER_PERMISSION_KEYS.filter(key => member.permissions[key]).map(key => t(`remoteServer.permission.${key}`)).join(" · ") || t("remoteServer.viewOnly")}</p>}

@@ -9,6 +9,7 @@ import { CONTENT_ENTER_DELAYED } from "./content-motion"
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { IconTrash, IconRefresh, IconLoader2, IconCheck } from "@tabler/icons-react"
+import { DeleteButton } from "@/components/ui/delete-button"
 import { EmptyState } from "@/components/ui/empty-state"
 import { EntityIcon } from "./instance/entity-icon"
 import { ActionConfirmDialog } from "./instance/action-confirm-dialog"
@@ -192,11 +193,7 @@ export function TrashView<T>({
     <div data-ui="trash-view-div-2" data-component="trash-view" className={`flex-1 space-y-3 ${CONTENT_ENTER_DELAYED}`}>
       <div data-ui="trash-view-div-3" className="flex items-center justify-between mb-2">
         <p data-ui="trash-view-p-1" className="text-xs text-muted-foreground">{labels.itemCount(items.length)}</p>
-        <button data-ui="trash-view-button-2" type="button" onClick={() => { setExtraChecked(confirmExtra?.defaultChecked ?? true); setPurgeOpen(true) }}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-primary/10 text-primary hover:bg-primary/20 transition-colors">
-          <IconTrash className="w-3.5 h-3.5" />
-          {labels.purgeAll}
-        </button>
+        <DeleteButton data-ui="trash-view-button-2" size="sm" label={labels.purgeAll} onClick={() => { setExtraChecked(confirmExtra?.defaultChecked ?? true); setPurgeOpen(true) }} />
       </div>
 
       {items.map((item) => {
@@ -231,10 +228,7 @@ export function TrashView<T>({
                 : <IconRefresh className="w-3.5 h-3.5" />}
               {labels.restore}
             </button>
-            <button data-ui="trash-view-button-4" type="button" onClick={() => { setExtraChecked(confirmExtra?.defaultChecked ?? true); setPendingDelete(item) }}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-primary/10 text-primary hover:bg-primary/20 transition-colors">
-              <IconTrash className="w-3.5 h-3.5" />
-            </button>
+            <DeleteButton data-ui="trash-view-button-4" size="xs" onClick={() => { setExtraChecked(confirmExtra?.defaultChecked ?? true); setPendingDelete(item) }} />
           </div>
         )
       })}

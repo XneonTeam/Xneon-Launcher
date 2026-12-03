@@ -9,6 +9,7 @@ import {
   IconLoader2, IconChevronRight,
 } from "@tabler/icons-react"
 import type { McFsEntry } from "@xnlc/types"
+import { DeleteButton } from "@/components/ui/delete-button"
 import { EmptyState } from "@/components/ui/empty-state"
 import { cn } from "@/lib/utils"
 import Editor from "react-simple-code-editor"
@@ -595,14 +596,12 @@ export function FilesTab({ serverId, canWrite = true, canWriteProperties = true 
                         >
                           <IconPencil className="w-3.5 h-3.5" />
                         </button>
-                        <button data-ui="server-files-tab-button-13"
+                        <DeleteButton data-ui="server-files-tab-button-13"
+                          size="xs"
                           disabled={!canChange(currentPath ? `${currentPath}/${entry.name}` : entry.name)}
                           onClick={e => { e.stopPropagation(); handleDelete(entry) }}
-                          className="p-1.5 rounded-md border border-border bg-muted/60 hover:bg-destructive/10 text-destructive transition-colors disabled:opacity-50"
                           title={t("files.delete")}
-                        >
-                          <IconTrash className="w-3.5 h-3.5" />
-                        </button>
+                        />
                       </div>
                     )}
                   </div>
@@ -737,7 +736,7 @@ export function FilesTab({ serverId, canWrite = true, canWriteProperties = true 
             </button>
             <button data-ui="server-files-tab-button-17"
               onClick={() => handleDelete(contextMenu.entry)}
-              className="w-full flex items-center gap-2 px-3 py-2 text-sm text-destructive hover:bg-destructive/10 transition-colors"
+              className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-foreground transition-colors hover:bg-muted"
             >
               <IconTrash className="w-4 h-4" />
               {t("files.delete")}

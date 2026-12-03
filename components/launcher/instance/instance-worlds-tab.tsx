@@ -17,6 +17,7 @@ import { EmptyState } from "@/components/ui/empty-state"
 import { InstanceModal } from "./instance-modal"
 import { CategoryBadge } from "./category-badge"
 import { ModalLayer } from "@/components/ui/modal-layer"
+import { DeleteButton } from "@/components/ui/delete-button"
 import { ActionConfirmDialog } from "./action-confirm-dialog"
 import { useAlertDialog } from "@/lib/use-alert-dialog"
 import { useActivityCenter } from "@/src/ActivityCenterContext"
@@ -1068,14 +1069,11 @@ export function InstanceWorldsTab({ build }: InstanceWorldsTabProps) {
                       <IconCopy className="h-3.5 w-3.5" strokeWidth={1.75} />
                       {t("worlds.ui.copy")}
                     </button>
-                    <button data-ui="instance-instance-worlds-tab-button-21"
-                      type="button"
+                    <DeleteButton data-ui="instance-instance-worlds-tab-button-21"
+                      size="sm"
+                      label={t("common.delete")}
                       onClick={() => setDeleteOpen(true)}
-                      className="flex items-center gap-1.5 rounded-xl bg-destructive/10 px-3 py-1.5 text-xs font-medium text-destructive transition-colors hover:bg-destructive/20"
-                    >
-                      <IconTrash className="h-3.5 w-3.5" strokeWidth={1.75} />
-                      {t("common.delete")}
-                    </button>
+                    />
                   </div>
                 </div>
               </div>
@@ -1156,14 +1154,11 @@ export function InstanceWorldsTab({ build }: InstanceWorldsTabProps) {
                           {dp.parseError && <div className="truncate text-xs text-muted-foreground">{t("worlds.errors.datapackInfo")}</div>}
                           <div data-ui="instance-instance-worlds-tab-div-76" className="text-[11px] text-muted-foreground">{formatBytes(dp.sizeBytes)}</div>
                         </div>
-                        <button data-ui="instance-instance-worlds-tab-button-24"
-                          type="button"
+                        <DeleteButton data-ui="instance-instance-worlds-tab-button-24"
+                          size="xs"
                           onClick={() => void handleDeleteDatapack(dp.name)}
-                          className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
                           title={t("worlds.ui.deleteDatapack")}
-                        >
-                          <IconTrash className="h-4 w-4" strokeWidth={1.75} />
-                        </button>
+                        />
                       </div>
                     ))}
                   </div>

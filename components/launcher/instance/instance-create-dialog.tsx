@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next"
 import { IconArrowLeft, IconCamera, IconCheck, IconColorSwatch, IconDownload, IconFolder, IconKey, IconLoader2, IconPlus, IconRefresh, IconSettings, IconTrash } from "@tabler/icons-react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogClose, DialogTrigger } from "@/components/ui/dialog"
 import { ModalTitleIcon } from "@/components/ui/modal-title-icon"
+import { DeleteButton } from "@/components/ui/delete-button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 import { BUILD_MOD_LOADERS } from "./constants"
@@ -259,10 +260,7 @@ export function InstanceCreateDialog({ open, setOpen, onCreate, onImported, onIm
                   {iconHasImage ? <EntityIcon src={icon} className="w-full h-full p-2 text-primary" imgClassName="w-full h-full object-cover" /> : <IconCamera className="w-6 h-6 text-muted-foreground" />}
                 </div>
                 {iconHasImage && (
-                  <button data-ui="instance-instance-create-dialog-button-4" type="button" onClick={() => setIcon("")} className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors">
-                    <IconTrash className="w-3.5 h-3.5" strokeWidth={1.75} />
-                    {t("builds.remove")}
-                  </button>
+                  <DeleteButton data-ui="instance-instance-create-dialog-button-4" size="xs" label={t("builds.remove")} onClick={() => setIcon("")} />
                 )}
               </div>
               <input data-ui="instance-instance-create-dialog-input-1" type="text" value={name} onChange={e => setName(e.target.value)} placeholder={t("builds.name")} className="w-full px-4 py-2.5 rounded-xl bg-muted/50 border border-border text-foreground text-sm placeholder:text-muted-foreground focus:outline-none focus:border-primary" />

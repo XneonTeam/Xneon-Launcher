@@ -9,6 +9,7 @@ import { IconCamera, IconChevronLeft, IconChevronRight, IconFolder, IconLoader2,
 import type { Build, ScreenshotInfo } from "./types"
 import { useAlertDialog } from "@/lib/use-alert-dialog"
 import { ModalLayer } from "@/components/ui/modal-layer"
+import { DeleteButton } from "@/components/ui/delete-button"
 import { ZoomableImage } from "../zoomable-image"
 
 interface InstanceScreenshotsTabProps {
@@ -174,14 +175,11 @@ export function InstanceScreenshotsTab({ build }: InstanceScreenshotsTabProps) {
                   >
                     <IconPencil className="h-4 w-4" strokeWidth={1.75} />
                   </button>
-                  <button data-ui="instance-instance-screenshots-tab-button-5"
-                    type="button"
+                  <DeleteButton data-ui="instance-instance-screenshots-tab-button-5"
+                    size="xs"
                     onClick={() => void handleDelete(index)}
                     title={t("screenshots.delete.tooltip")}
-                    className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
-                  >
-                    <IconTrash className="h-4 w-4" strokeWidth={1.75} />
-                  </button>
+                  />
                 </div>
               </div>
             ))}
@@ -204,14 +202,11 @@ export function InstanceScreenshotsTab({ build }: InstanceScreenshotsTabProps) {
               </div>
             </div>
             <div data-ui="instance-instance-screenshots-tab-div-23" className="flex items-center gap-2">
-              <button data-ui="instance-instance-screenshots-tab-button-6"
-                type="button"
+              <DeleteButton data-ui="instance-instance-screenshots-tab-button-6"
+                size="md"
                 onClick={() => void handleDelete(viewIndex)}
-                className="flex h-9 w-9 items-center justify-center rounded-xl bg-destructive/10 text-destructive transition-colors hover:bg-destructive/20"
                 title={t("screenshots.delete.tooltip")}
-              >
-                <IconTrash className="h-5 w-5" strokeWidth={1.75} />
-              </button>
+              />
               <button data-ui="instance-instance-screenshots-tab-button-7"
                 type="button"
                 onClick={() => window.electrobunAPI?.openPath(shots[viewIndex]?.path ?? "")}
