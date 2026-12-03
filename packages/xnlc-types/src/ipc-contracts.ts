@@ -142,6 +142,10 @@ export interface IpcInvokeMap {
     args: [action?: { kind: "claim" | "finish"; id: string; error?: string }]
     return: { id: string; build: string } | null
   }
+  /** Задача из Windows Jump List: «Запустить последнее». Забирается один раз. */
+  "startup:play-last": { args: []; return: boolean }
+  /** Задача из Windows Jump List: открыть раздел лаунчера. Забирается один раз. */
+  "startup:open-tab": { args: []; return: string | null }
   // ── System ──
   "system:get-total-memory": { args: []; return: number }
 
@@ -611,6 +615,8 @@ export interface ElectrobunAPIExplicit {
   startupReady: () => Promise<IpcInvokeMap["startup:ready"]["return"]>
   startupUpdateReady: () => Promise<void>
   startupLaunchBuild: (...args: IpcInvokeMap["startup:launch-build"]["args"]) => Promise<IpcInvokeMap["startup:launch-build"]["return"]>
+  startupPlayLast: () => Promise<IpcInvokeMap["startup:play-last"]["return"]>
+  startupOpenTab: () => Promise<IpcInvokeMap["startup:open-tab"]["return"]>
   onStartupLaunchPending: (callback: () => void) => () => void
   minimize: () => void
   maximize: () => void

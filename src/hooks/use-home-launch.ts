@@ -3,7 +3,7 @@ import { supportsQuickPlay } from "@xnlc/core/game-features"
 import { useTranslation } from "react-i18next"
 import type { Account } from "@/src/AccountsContext"
 import { useLaunchControls } from "@/src/LaunchLogsContext"
-import { useBuildLaunch, saveLastLaunchedPrefs, formatLoaderLabel, normalizeJavaPath, loadLaunchSettings, resolveLaunchDimensions, toQuickPlayParams, type BuildLaunchParams, type QuickPlayLaunchRequest } from "@/src/hooks/use-build-launch"
+import { useBuildLaunch, saveLastLaunchedPrefs, saveLastLaunchedSetting, formatLoaderLabel, normalizeJavaPath, loadLaunchSettings, resolveLaunchDimensions, toQuickPlayParams, type BuildLaunchParams, type QuickPlayLaunchRequest } from "@/src/hooks/use-build-launch"
 
 type UseHomeLaunchParams = {
   account?: Account
@@ -67,6 +67,12 @@ export function useHomeLaunch({ account, selectedVersion, selectedModLoader, sel
     if (result.success) {
       setIsRunning(true)
       saveLastLaunchedPrefs(selectedVersion, selectedModLoader, selectedLoaderVersion)
+      saveLastLaunchedSetting({
+        kind: "vanilla",
+        version: selectedVersion,
+        loader: selectedModLoader !== "vanilla" ? selectedModLoader : undefined,
+        loaderVersion: selectedLoaderVersion || undefined,
+      })
       const afterLaunch = await window.electrobunAPI?.getSetting("afterLaunch")
       if (afterLaunch === "minimize") window.electrobunAPI?.minimize()
       else if (afterLaunch === "close") window.electrobunAPI?.close()

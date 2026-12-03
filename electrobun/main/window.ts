@@ -12,6 +12,8 @@ import { recoverManagedModpackInstalls } from "./builds/modpack-persistence"
 import { migrateIntentDirNames } from "./builds/dir-migration"
 import { launcherOperations } from "../platform/operation-gate"
 import { cli } from "./cli"
+import { consumeOpenTab, consumePlayLast, setLauncherIntentHandler } from "./launcher-intent"
+import { refreshJumpList } from "./jumplist"
 import { unixUpdateStartupBarrier } from "../platform/unix-update-startup-barrier"
 import { confirmUnixUpdateStartup } from "./unix-update-lifecycle"
 
@@ -35,10 +37,21 @@ export function createWindow() {
     if (win.isDestroyed()) return
     if (win.isMinimized()) win.restore()
     win.show()
-    win.focus()
+    win.activate()
   }, () => sendToRenderer("startup:launch-pending", null))
+  setLauncherIntentHandler((kind, section) => {
+    logRuntime(`[Intent] ${kind}${section ? "=" + section : ""}`)
+    if (win.isDestroyed()) return
+    if (win.isMinimized()) win.restore()
+    win.show()
+    win.activate()
+    // Тот же сигнал, что и для CLI-запуска сборки: renderer перечитывает
+    // pending-намерения (`startup:play-last` / `startup:open-tab`).
+    sendToRenderer("startup:launch-pending", null)
+  })
   win.on("closed", () => {
     cli.detach(win.viewSession.id)
+    setLauncherIntentHandler(null)
     setMainWindow(null)
   })
   return win
@@ -58,6 +71,9 @@ export function registerWindowLifecycle() {
     if (action.kind === "finish") cli.finish(action.id, sender.id, action.error)
     return null
   })
+  // Намерения Jump List забираются один раз: повторный опрос не перезапустит игру.
+  rpcRegistry.handle("startup:play-last", () => consumePlayLast())
+  rpcRegistry.handle("startup:open-tab", () => consumeOpenTab())
 
   void Promise.resolve().then(startLauncher).catch((error: unknown) => {
     const message = error instanceof Error ? error.message : String(error)
@@ -97,6 +113,8 @@ async function startLauncher() {
   clearSettingsCache()
   await loadInstancesRoot()
   logRuntime("[App] database initialized")
+  // Задачи панели задач читают lastLaunched/language из базы, поэтому после initDatabase().
+  void refreshJumpList()
   void import("./remote-servers/index.js").then(({ startRemoteServerHosts }) => {
     const refresh = () => {
       if (!launcherOperations.blocked) void launcherOperations.run(startRemoteServerHosts)

@@ -3,8 +3,9 @@ import path from "node:path"
 import { spawn } from "node:child_process"
 import { lockLauncherProfile } from "../platform/instance-lock"
 import { readLauncherArgs } from "../platform/launcher-args"
-import { cli, forwardCli, parseCliLaunch, startCliListener } from "./cli"
+import { cli, forwardCli, parseCliRequest, startCliListener } from "./cli"
 import { getDefaultLauncherDataRoot, isPortable, launcherLocationConfig } from "./profile-path"
+import { requestOpenTab, requestPlayLast } from "./launcher-intent"
 import { assertLinuxCefRuntime } from "../platform/linux-cef"
 
 /**
@@ -59,9 +60,10 @@ async function start() {
   if (primary) await startCliListener(launcherLocationConfig)
 
   const args = process.argv.slice(2)
-  const build = parseCliLaunch(args.includes("--launch") ? args : await readLauncherArgs())
+  const knownFlags = ["--launch", "--open-tab", "--play-last"]
+  const request = parseCliRequest(knownFlags.some(flag => args.includes(flag)) ? args : await readLauncherArgs())
   if (!primary) {
-    await forwardCli(launcherLocationConfig, build)
+    await forwardCli(launcherLocationConfig, request.build, request.intent)
     await quitNative(0)
     return
   }
@@ -97,7 +99,9 @@ async function start() {
     try { assertLinuxCefRuntime(path.dirname(process.execPath), path.basename(process.execPath)) }
     catch (error) { console.error("[CEF] Runtime validation failed; WebKit fallback is disabled", error); process.exit(1) }
   }
-  if (build) cli.enqueue(build, error => { if (error) console.error("[CLI]", error) })
+  if (request.intent?.kind === "play-last") requestPlayLast()
+  else if (request.intent?.kind === "open-tab") requestOpenTab(request.intent.section)
+  if (request.build) cli.enqueue(request.build, error => { if (error) console.error("[CLI]", error) })
   await import("./index")
 }
 

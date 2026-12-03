@@ -30,7 +30,9 @@ const paths: Record<string, string> = {
 }
 const build = BuildConfig.getSync()
 const appUserModelId = build.runtime?.appUserModelId
-if (build.isPackaged && typeof appUserModelId === "string") setWindowsAppUserModelId(appUserModelId)
+// AUMID нужен и в dev: задачи Windows Jump List регистрируются под ним, и без
+// явного AUMID окно получает другой идентификатор, поэтому пункты не видны.
+if (typeof appUserModelId === "string") setWindowsAppUserModelId(appUserModelId)
 
 const events = new EventEmitter()
 let quitting = false
@@ -196,7 +198,7 @@ export class DesktopWindow extends EventEmitter {
         console.warn("[Desktop] Could not set Windows window icons:", error)
       }
       try {
-        if (build.isPackaged && typeof appUserModelId === "string") {
+        if (typeof appUserModelId === "string") {
           this.clearTaskbarIdentity = setWindowsTaskbarIdentity(windowHandle, appUserModelId, title)
         }
       } catch (error) {
@@ -268,7 +270,8 @@ export class DesktopWindow extends EventEmitter {
   isDestroyed() { return this.viewSession.isDestroyed() }
   async loadURL(url: string) { this.native.webview.loadURL(url) }
   show() { this.native.show() }
-  focus() { this.native.focus() }
+  activate() { this.native.activate() }
+  focus() { this.activate() }
   close() {
     if (this.isDestroyed()) return
     try {

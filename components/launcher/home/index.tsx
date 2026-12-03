@@ -47,6 +47,20 @@ function consumeAutoLaunchBuild(): string | null {
   }
 }
 
+/**
+ * Одноразовая заявка «запусти последнее» из задачи Windows Jump List.
+ * Читаем и сразу снимаем — следующий заход на главную не должен запускать игру.
+ */
+function consumeAutoPlayLast(): boolean {
+  try {
+    const value = localStorage.getItem("xneon-launcher:autoPlayLast")
+    if (value) localStorage.removeItem("xneon-launcher:autoPlayLast")
+    return Boolean(value)
+  } catch {
+    return false
+  }
+}
+
 export function HomePage() {
   const saved = getSavedLaunchPrefs()
   const { accounts, activeAccount, setActiveAccount, avatarVersion } = useAccounts()
@@ -83,6 +97,46 @@ export function HomePage() {
     selectedModLoader,
     selectedVersion,
     versionsLoaded,
+  ])
+
+  // «Запустить последнее» из Jump List: прошлый выбор версии/сборки
+  // восстанавливается асинхронно, поэтому ждём его и стартуем ровно один раз.
+  const [autoPlayLast] = useState(() => consumeAutoPlayLast())
+  const [playLastToken, setPlayLastToken] = useState(0)
+  const playLastHandledRef = useRef(false)
+
+  useEffect(() => {
+    const onPlayLast = () => {
+      // Заявку мог оставить launcher.tsx для холодного старта — снимаем её,
+      // чтобы следующий заход на главную не запустил игру сам по себе.
+      try { localStorage.removeItem("xneon-launcher:autoPlayLast") } catch {}
+      playLastHandledRef.current = false
+      setPlayLastToken(token => token + 1)
+    }
+    window.addEventListener("launcher:play-last", onPlayLast)
+    return () => window.removeEventListener("launcher:play-last", onPlayLast)
+  }, [])
+
+  useEffect(() => {
+    if (!autoPlayLast && playLastToken === 0) return
+    if (playLastHandledRef.current) return
+    if (!versionsLoaded || !selectedVersion) return
+    // Для загрузчика нужен разрешённый loaderVersion, иначе запуск уйдёт без него.
+    if (selectedModLoader !== "vanilla" && selectedModLoader !== "instance" && !loaderVersionsLoaded) return
+
+    playLastHandledRef.current = true
+    if (isRunning || launchUi.isLaunching) return
+    void handlePlay()
+  }, [
+    autoPlayLast,
+    playLastToken,
+    versionsLoaded,
+    selectedVersion,
+    selectedModLoader,
+    loaderVersionsLoaded,
+    isRunning,
+    launchUi.isLaunching,
+    handlePlay,
   ])
 
   useEffect(() => {

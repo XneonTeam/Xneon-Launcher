@@ -220,7 +220,7 @@ export async function readWindowsLauncherArgs(): Promise<string[]> {
   const kernel = dlopen("kernel32.dll", { GetCommandLineW: { args: [], returns: "ptr" } })
   try {
     const current = splitWindowsCommandLine(kernel.symbols.GetCommandLineW())
-    if (current.includes("--launch")) return current
+    if (current.some(hasLauncherFlag)) return current
   } finally {
     kernel.close()
   }
@@ -229,9 +229,14 @@ export async function readWindowsLauncherArgs(): Promise<string[]> {
   // Electrobun v2.0.6 launcher/main.zig:454 передаёт только runtime_path/main_script,
   // исходный argv не экспортируется. Поэтому используем ограниченный NT-запрос.
   const command = readWindowsProcessCommandLine(process.ppid, launcher)
-  if (!command?.includes("--launch")) return []
+  if (!command || !hasLauncherFlag(command)) return []
   const line = Buffer.from(command + "\0", "utf16le")
   return splitWindowsCommandLine(ptr(line))
+}
+
+/** Флаги, с которыми ярлык/задача Windows запускает launcher.exe. */
+function hasLauncherFlag(value: string): boolean {
+  return ["--launch", "--open-tab", "--play-last"].some(flag => value.includes(flag))
 }
 
 function splitWindowsCommandLine(line: Pointer | bigint | null): string[] {

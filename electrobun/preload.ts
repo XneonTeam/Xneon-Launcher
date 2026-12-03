@@ -105,6 +105,8 @@ installDesktopApi({
   startupReady: invoke('startup:ready'),
   startupUpdateReady: invoke('startup:update-ready'),
   startupLaunchBuild: invoke('startup:launch-build'),
+  startupPlayLast: invoke('startup:play-last'),
+  startupOpenTab: invoke('startup:open-tab'),
   onStartupLaunchPending: callback => subscribe('startup:launch-pending', callback),
   // ── Window ─────────────────────────────────────────────
   minimize: () => desktopRpc.controlWindow('minimize'),

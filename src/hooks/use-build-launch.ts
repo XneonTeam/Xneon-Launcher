@@ -58,6 +58,24 @@ export function saveLastLaunchedPrefs(version: string, modLoader: string, loader
   }
 }
 
+/** Последний успешный запуск для подписи задачи Windows Jump List. */
+export type LastLaunchedEntry =
+  | { kind: "build"; build: string }
+  | { kind: "vanilla"; version: string; loader?: string; loaderVersion?: string }
+
+/**
+ * Дублирует последний запуск в настройки (main), чтобы задача панели задач
+ * называлась «Запустить: <имя>». Восстановление выбора на главной по-прежнему
+ * идёт из localStorage — здесь только ярлык.
+ */
+export function saveLastLaunchedSetting(entry: LastLaunchedEntry) {
+  try {
+    void window.electrobunAPI?.setSetting("lastLaunched", JSON.stringify(entry)).catch(() => {})
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function normalizeJavaPath(javaPath?: string) {
   if (!javaPath) return javaPath
   return javaPath.replace(/(^|[\\/])javaw\.exe$/i, "$1java.exe")
@@ -232,6 +250,7 @@ export function useBuildLaunch({ account: activeAccount }: { account?: Account }
     if (result.success) {
       setIsRunning(true)
       saveLastLaunchedPrefs(build.name, "instance")
+      saveLastLaunchedSetting({ kind: "build", build: build.name })
       const afterLaunch = await window.electrobunAPI?.getSetting("afterLaunch")
       if (afterLaunch === "minimize") window.electrobunAPI?.minimize()
       else if (afterLaunch === "close") window.electrobunAPI?.close()

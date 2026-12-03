@@ -4,6 +4,7 @@ import { writeStartupTheme } from "./startup-theme"
 import { sendToRenderer } from "./runtime"
 import { selectLiveopsTheme } from "./liveops"
 import { EVENT_THEME_SETTING, SELECTED_THEME_SETTING, LIVEOPS_AUTO_APPLY_SETTING, refFromThemeId } from "../../lib/liveops-theme-refs"
+import { refreshJumpList } from "./jumplist"
 
 const privateAiSettings = new Set(["aiApiKey", "aiEndpoint", "aiModel", "aiProtocol", "aiModels", "accounts.legacyImported"])
 
@@ -31,5 +32,7 @@ export function registerSettingsHandlers(): void {
     }
     await dbHelpers.setSetting(key, value)
     sendToRenderer("settings:updated", { key, value })
+    // Подпись «Запустить: ...» и язык задач живут в Windows Jump List.
+    if (key === "lastLaunched" || key === "language") void refreshJumpList()
   })
 }

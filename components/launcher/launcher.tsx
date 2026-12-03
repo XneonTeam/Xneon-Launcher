@@ -87,19 +87,40 @@ export function Launcher({ onReady }: LauncherProps) {
   const [startupBuild, setStartupBuild] = useState<{ id: string; build: string } | null>(null)
   useEffect(() => {
     let active = true
-    let generation = 0
     const api = window.electrobunAPI
     if (!api) return
-    const read = () => {
-      const request = ++generation
-      void api.startupLaunchBuild().then(build => {
-        if (!active || request !== generation || !build) return
-        setStartupBuild(build)
-        setActiveTab("builds")
-      }).catch(error => console.error("[CLI] Failed to read launch request", error))
+    const read = async () => {
+      try {
+        const [build, openTab, playLast] = await Promise.all([
+          api.startupLaunchBuild(),
+          api.startupOpenTab(),
+          api.startupPlayLast(),
+        ])
+        if (!active) return
+        if (build) {
+          setStartupBuild(build)
+          setActiveTab("builds")
+          return
+        }
+        if (openTab) {
+          // Переиспользуем общий обработчик переходов по разделам (им же
+          // пользуется агент), чтобы не держать второй список вкладок.
+          window.dispatchEvent(new CustomEvent("launcher:open-section", { detail: { section: openTab } }))
+          return
+        }
+        if (playLast) {
+          // Home может быть ещё не смонтирован: заявку забирает либо он при
+          // монтировании, либо слушатель события, если главная уже открыта.
+          try { localStorage.setItem("xneon-launcher:autoPlayLast", "1") } catch {}
+          setActiveTab("home")
+          window.dispatchEvent(new Event("launcher:play-last"))
+        }
+      } catch (error) {
+        console.error("[CLI] Failed to read launch request", error)
+      }
     }
-    const unsubscribe = api.onStartupLaunchPending(read)
-    read()
+    const unsubscribe = api.onStartupLaunchPending(() => { void read() })
+    void read()
     return () => { active = false; unsubscribe() }
   }, [])
   useEffect(() => {

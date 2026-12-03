@@ -8,6 +8,7 @@ import { hasLauncherProfileLock } from "../platform/instance-lock"
 import { unixPrivateDirectory } from "../platform/unix-file-lock"
 import { removeStaleUnixSocket } from "../platform/unix-socket"
 import { registerShutdownTask, SHUTDOWN_PRIORITY } from "../platform/shutdown"
+import { isLauncherSection, requestOpenTab, requestPlayLast, type LauncherSection } from "./launcher-intent"
 
 const maxFrame = 4096
 const responseTimeout = 15 * 60 * 1000
@@ -20,6 +21,41 @@ export function parseCliLaunch(args: string[]): string | null {
   const name = args[index + 1]
   if (!validName(name) || name.startsWith("--")) throw new Error("Usage: --launch <buildName>")
   return name
+}
+
+/**
+ * Одноразовое действие из ярлыка/задачи Windows: открыть раздел, запустить
+ * прошлую игру или выйти. Запуск конкретной сборки (`--launch`) идёт прежним
+ * путём с подтверждением от renderer, поэтому в намерения не входит.
+ */
+export type CliIntent =
+  | { kind: "play-last" }
+  | { kind: "open-tab"; section: LauncherSection }
+
+function isCliIntent(value: unknown): value is CliIntent {
+  if (!value || typeof value !== "object") return false
+  const intent = value as { kind?: unknown; section?: unknown }
+  if (intent.kind === "play-last") return true
+  return intent.kind === "open-tab" && isLauncherSection(intent.section)
+}
+
+export function parseCliRequest(args: string[]): { build: string | null; intent: CliIntent | null } {
+  // Явный `--launch` сильнее навигации: это прежний контракт автозапуска сборки.
+  const build = parseCliLaunch(args)
+  if (build !== null) return { build, intent: null }
+  const openIndex = args.indexOf("--open-tab")
+  if (openIndex >= 0) {
+    const section = args[openIndex + 1]
+    if (!isLauncherSection(section)) throw new Error("Usage: --open-tab <section>")
+    return { build: null, intent: { kind: "open-tab", section } }
+  }
+  if (args.includes("--play-last")) return { build: null, intent: { kind: "play-last" } }
+  return { build: null, intent: null }
+}
+
+function applyCliIntent(intent: CliIntent): void {
+  if (intent.kind === "play-last") requestPlayLast()
+  else requestOpenTab(intent.section)
 }
 
 type Completion = (error?: string) => void
@@ -145,13 +181,21 @@ export async function startCliListener(profile: string) {
     socket.on("error", () => socket.destroy())
     socket.setTimeout(5000, () => socket.destroy())
     readFrame(socket, data => {
-      const request = data as { token?: string; build?: string | null } | null
-      if (request?.token !== token || (request.build !== null && !validName(request.build)) || launcherOperations.blocked) {
+      const request = data as { token?: string; build?: string | null; intent?: unknown } | null
+      const intent = request?.intent ?? null
+      const build = request?.build ?? null
+      if (request?.token !== token || (build !== null && !validName(build)) ||
+          (intent !== null && !isCliIntent(intent)) || launcherOperations.blocked) {
         socket.end(JSON.stringify({ error: launcherOperations.blocked ? "Launcher is preparing to restart." : "Invalid launcher command" }) + "\n")
         return
       }
       socket.setTimeout(responseTimeout)
-      const cancel = cli.enqueue(request.build, error => {
+      if (intent) {
+        if (!socket.destroyed) socket.end(JSON.stringify({ error: null }) + "\n")
+        applyCliIntent(intent)
+        return
+      }
+      const cancel = cli.enqueue(build, error => {
         if (!socket.destroyed) socket.end(JSON.stringify({ error: error?.slice(0, 500) ?? null }) + "\n")
       })
       socket.once("close", cancel)
@@ -184,7 +228,7 @@ export async function startCliListener(profile: string) {
   return server
 }
 
-export async function forwardCli(profile: string, build: string | null) {
+export async function forwardCli(profile: string, build: string | null, intent: CliIntent | null = null) {
   const { pipe, tokenPath } = launcherCliEndpoint(profile)
   const deadline = Date.now() + 5000
   let delivered = false
@@ -199,7 +243,7 @@ export async function forwardCli(profile: string, build: string | null) {
         socket.once("connect", () => {
           delivered = true
           socket.setTimeout(responseTimeout)
-          socket.write(JSON.stringify({ token, build }) + "\n")
+          socket.write(JSON.stringify({ token, build, intent }) + "\n")
         })
         readFrame(socket, data => {
           const result = data as { error?: string | null } | null

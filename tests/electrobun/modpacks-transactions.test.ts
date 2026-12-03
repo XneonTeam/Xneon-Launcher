@@ -266,7 +266,7 @@ import * as sharedUrls from "../../packages/xnlc-urls/src/index.ts"
     mock.module("./electrobun/platform/desktop.ts", () => ({ app, DesktopWindow, rpcRegistry: { handle: (name, handler) => handlers.set(name, handler) } }))
     mock.module("./electrobun/main/startup-theme.ts", () => ({ readStartupTheme: () => ({}) }))
     mock.module("./electrobun/main/runtime.ts", () => ({ setMainWindow() {}, getMainWindow: () => ({ viewSession: { id: 1 } }), logRuntime() {}, sendToRenderer() {}, initRuntimePaths: async () => calls.push("paths") }))
-    mock.module("./electrobun/db/index.ts", () => ({ initDatabase: async () => calls.push("db") }))
+    mock.module("./electrobun/db/index.ts", () => ({ initDatabase: async () => calls.push("db"), dbHelpers: { getSetting: async () => undefined } }))
     mock.module("./electrobun/main/paths.ts", () => ({ applyPendingInstancesMove: () => { calls.push("move"); moved = true } }))
     mock.module("./electrobun/db/settings.ts", () => ({ clearSettingsCache: () => { cachedRoot = undefined; calls.push("invalidate") } }))
     mock.module("./electrobun/main/builds/helpers.ts", () => ({ loadInstancesRoot: async () => {
