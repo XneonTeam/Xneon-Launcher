@@ -1,0 +1,62 @@
+name: Changelog preview
+
+# Ручной прогон генератора changelog без тега и без публикации: тот же код,
+# которым release.yml и pre-release.yml собирают тело GitHub Release и файл
+# CHANGELOG-<version>.md. Артефакт содержит оба файла и обновлённый индекс.
+# Локально повторяется так: bun scripts/ai-changelog-bench.ts 20
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: changelog-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HUTCH_NO_UPDATE_CHECK: '1'
+  BUN_OPTIONS: --no-env-file
+  XNLC_SKIP_LOCAL_DOTENV: '1'
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  changelog:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+      - name: Generate release body and changelog file with the AI changelog
+        env:
+          XNLC_AI_CHANGELOG_API_KEY: ${{ secrets.XNLC_AI_CHANGELOG_API_KEY }}
+          XNLC_AI_CHANGELOG_BASE_URL: ${{ vars.XNLC_AI_CHANGELOG_BASE_URL }}
+          XNLC_AI_CHANGELOG_MODEL: ${{ vars.XNLC_AI_CHANGELOG_MODEL }}
+        run: |
+          set -euo pipefail
+          version="$(bun -p 'require("./package.json").version')"
+          # Индекс проверяем на копии: предпросмотр не меняет рабочее дерево.
+          cp CHANGELOG.md "$RUNNER_TEMP/CHANGELOG.md"
+          bun scripts/release-notes.ts "$RUNNER_TEMP/release-notes.md" \
+            --document "$RUNNER_TEMP/CHANGELOG-${version}.md" --index "$RUNNER_TEMP/CHANGELOG.md"
+          echo "CHANGELOG_VERSION=$version" >> "$GITHUB_ENV"
+      - name: Show generated body
+        run: cat "$RUNNER_TEMP/release-notes.md"
+      - name: Show generated changelog file
+        run: |
+          file="$RUNNER_TEMP/CHANGELOG-${CHANGELOG_VERSION}.md"
+          if [ -f "$file" ]; then cat "$file"; else echo "::warning::$file не создан"; fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: changelog-preview
+          path: |
+            ${{ runner.temp }}/release-notes.md
+            ${{ runner.temp }}/CHANGELOG-*.md
+            ${{ runner.temp }}/CHANGELOG.md
+          if-no-files-found: error

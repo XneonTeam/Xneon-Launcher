@@ -69,6 +69,8 @@
     "test:offline": "bun run test:prepare && bun run test:offline:prepared",
     "test:offline:prepared": "bun scripts/run-offline-tests.mjs",
     "test:tooling": "bun scripts/gen-repository-identity.ts && bun test tests/tooling",
+    "changelog": "bun scripts/release-notes.ts .local-research/release-notes.md",
+    "changelog:bench": "bun scripts/ai-changelog-bench.ts",
     "test:live": "bun scripts/test-parser.mjs live",
     "typecheck:workspaces": "bun scripts/check-workspaces.mjs"
   },

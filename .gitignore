@@ -30,6 +30,7 @@ desktop.ini
 .env
 .env.*
 !.env.example
+.secrets
 .dev.vars
 .dev.vars.*
 electrobun/main/cloud/credentials.generated.ts

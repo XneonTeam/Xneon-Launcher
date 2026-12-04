@@ -48,12 +48,16 @@ UI получает только `PublicAccount`, сессиями владее�
 - `ANYSEARCH_API_KEY` — необязательный ключ AnySearch API (`https://api.anysearch.com/v1/search`) для инструмента агента `web_search` (`agent:web-search`). Анонимные запросы работают с меньшими лимитами и квотой; ключ их повышает. `web_fetch` локальный и от ключа не зависит. Прокси из окружения (`HTTPS_PROXY` и подобные) намеренно не используется, чтобы не обходить проверку адресов.
 - `CF_API_KEY` — необязательный override ключа CurseForge API; `CURSEFORGE_API_KEY` — совместимое имя. Оба читает `curseforgeApiKey()` (`@xnlc/mods`), поэтому каталог модов и установка модпаков из Share используют один ключ; без override берётся встроенный в сборку.
 - `XN_VERBOSE_LOGS` — `true` включает подробный журнал runtime (`electrobun/main/runtime.ts`) и диагностику Java-запуска (`@xnlc/core`); по умолчанию выключен.
+- `XNLC_AI_CHANGELOG_API_KEY` — ключ OpenAI-совместимого API для генерации changelog релиза (`scripts/ai-changelog.ts`). Без ключа `scripts/release-notes.ts` собирает разделы и файл версии встроенным генератором по conventional commits (`deterministicChangelog`). Ключ читается только из env/секрета GitHub, в промпт, лог и тело релиза не попадает.
+- `XNLC_AI_CHANGELOG_BASE_URL` — origin API, по умолчанию `https://relay.fast/v1`; HTTP разрешён только для localhost. `XNLC_AI_CHANGELOG_MODEL` — модель, по умолчанию `deepseek-v4.1-flash-1017`. `XNLC_AI_CHANGELOG_TIMEOUT_MS`/`XNLC_AI_CHANGELOG_RETRIES` задают таймаут и число повторов, `XNLC_AI_CHANGELOG_DISABLE=1` выключает генерацию, `XNLC_AI_CHANGELOG_REQUIRED=1` запрещает fallback на встроенный генератор.
 
 ## Build pipeline
 
 Release/pre-release публикуют Windows x64, Linux x64 и macOS arm64 в обоих каналах: `build`, `build-linux`, `build-macos` собирают payload, `release` подписывает каждый target отдельным каталогом и сливает их в `update-verified`. Список `releaseTargets` в `scripts/release-targets.ts` (его использует `scripts/ci-pipeline.ts`) должен совпадать с обеими workflow-матрицами. Ubuntu jobs тестов и подписания остаются.
 
 `prepare:desktop` запускает `scripts/gen-credentials.mjs`, который читает `.env` и генерирует игнорируемый Git файл `electrobun/main/cloud/credentials.generated.ts`. Без `.env` сборка проходит с пустыми значениями для облачных провайдеров.
+
+Тело GitHub Release собирает `scripts/release-notes.ts`: разделы пишет модель через `scripts/ai-changelog.ts` (`XNLC_AI_CHANGELOG_*`), а загрузки, бейджи и служебные файлы остаются детерминированными. Тем же прогоном с `--document CHANGELOG-<version>.md --index CHANGELOG.md` собирается полноценный файл версии (шапка, вступление от модели, ссылки, `---`, разделы), а шаг `Commit changelog to main` публикует его и индекс в `main` (`continue-on-error`, `[skip ci]`, защита ветки не отменяет релиз). Без ключа или при сбое API разделы и файл версии собирает встроенный генератор по conventional commits, поэтому `CHANGELOG-<version>.md` и индекс создаются всегда. Ручной предпросмотр без тега — `changelog.yml`.
 
 `build:renderer` = `vite build` → `dist/`
 `build:workers` = Bun → `dist-workers/`

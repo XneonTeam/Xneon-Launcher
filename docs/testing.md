@@ -46,6 +46,8 @@ Windows также выполняет проверку изменения рес
   `XNLC_PARSER_LIVE_TESTS=1`. Требует сеть, не является offline gate.
 - Live Modrinth, native dialog/GUI/update/install VM checks
   требуют выделенной среды и запускаются отдельно. Не использовать рабочий профиль.
+- `bun run changelog` собирает тело релиза, `bun run changelog:bench -- 20`
+  сравнивает варианты AI-changelog; ключ модели берётся из `.env` или секрета CI.
 - [Production platform builds](platform-builds.md).
 
 Падающий тест сначала классифицируется: runtime regression или устаревший test

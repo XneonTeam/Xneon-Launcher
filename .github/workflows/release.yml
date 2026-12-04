@@ -373,7 +373,16 @@ jobs:
       - name: Prepare exact signed release allowlist, without rebuilding
         run: bun scripts/ci-release.ts assemble release-candidates verified
       - name: Generate changelog
-        run: bun scripts/release-notes.ts "$RUNNER_TEMP/release-notes.md"
+        env:
+          # Ключ модели — единственный секрет этого шага; URL и модель можно переопределить в variables.
+          XNLC_AI_CHANGELOG_API_KEY: ${{ secrets.XNLC_AI_CHANGELOG_API_KEY }}
+          XNLC_AI_CHANGELOG_BASE_URL: ${{ vars.XNLC_AI_CHANGELOG_BASE_URL }}
+          XNLC_AI_CHANGELOG_MODEL: ${{ vars.XNLC_AI_CHANGELOG_MODEL }}
+        run: |
+          set -euo pipefail
+          version="$(bun -p 'require("./package.json").version')"
+          bun scripts/release-notes.ts "$RUNNER_TEMP/release-notes.md" \
+            --document "CHANGELOG-${version}.md" --index CHANGELOG.md
       - name: Recheck repository and tag immediately before publication
         env:
           GH_TOKEN: ${{ github.token }}
@@ -389,3 +398,40 @@ jobs:
           fail_on_unmatched_files: true
           body_path: ${{ runner.temp }}/release-notes.md
           files: verified/*
+      - name: Commit changelog to main
+        # Документ уже опубликован в релизе; сбой коммита (например, защита ветки)
+        # не должен отменять подписанный выпуск.
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(bun -p 'require("./package.json").version')"
+          file="CHANGELOG-${version}.md"
+          if [ ! -f "$file" ]; then
+            echo "::warning::$file не создан — коммитить нечего"
+            exit 0
+          fi
+          mkdir -p "$RUNNER_TEMP/changelog-doc"
+          cp "$file" CHANGELOG.md "$RUNNER_TEMP/changelog-doc/"
+          git config user.name 'xneon-release-bot'
+          git config user.email 'release-bot@xneon.org'
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          for attempt in 1 2 3; do
+            git fetch --quiet --depth=1 origin main
+            git checkout --quiet -B changelog-commit FETCH_HEAD
+            cp "$RUNNER_TEMP/changelog-doc/$file" "$RUNNER_TEMP/changelog-doc/CHANGELOG.md" .
+            git add "$file" CHANGELOG.md
+            if git diff --cached --quiet; then
+              echo "changelog уже есть в main"
+              exit 0
+            fi
+            git commit --quiet -m "docs(changelog): ${version} [skip ci]"
+            if git push --quiet origin HEAD:main; then
+              echo "changelog закоммичен в main"
+              exit 0
+            fi
+            echo "::warning::push в main не удался (попытка ${attempt}), повтор"
+            sleep $((attempt * 10))
+          done
+          echo "::warning::changelog не попал в main — файл остался в теле релиза"

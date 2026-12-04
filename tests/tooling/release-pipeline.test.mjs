@@ -72,7 +72,7 @@ test('identity, каналы и имена публикаций согласов
 })
 
 test('release и pre-release: раздельные каналы, native targets, подпись и публикация', async () => {
-  assert.deepEqual((await fs.readdir(path.join(root, '.github/workflows'))).sort(), ['ci.yml', 'pre-release.yml', 'release.yml'])
+  assert.deepEqual((await fs.readdir(path.join(root, '.github/workflows'))).sort(), ['changelog.yml', 'ci.yml', 'pre-release.yml', 'release.yml'])
   const ci = await workflow('ci.yml')
   const release = await workflow('release.yml')
   const prerelease = await workflow('pre-release.yml')
@@ -106,7 +106,13 @@ test('release и pre-release: раздельные каналы, native targets,
     const assemble = commands.findIndex(command => command.includes(script + ' assemble'))
     const publish = steps.findIndex(step => step.uses === 'softprops/action-gh-release@v2')
     assert.ok(check >= 0 && check < sign && sign < verify && verify < assemble && assemble < publish)
-    assert.equal(steps.filter(step => JSON.stringify(step).includes('secrets.')).length, 1)
+    // В publish-job секреты читают только подпись и генератор changelog:
+    // OAuth-ключи и остальные credentials сюда попасть не должны.
+    const secretSteps = steps.filter(step => JSON.stringify(step).includes('secrets.'))
+    assert.deepEqual(secretSteps.map(step => step.name), [
+      doc === release ? "Sign each published target's exact stable manifest" : "Sign each published target's exact canary manifest",
+      'Generate changelog',
+    ])
     assert.equal(doc.jobs.release.environment, 'release-signing')
     assert.equal(doc.jobs.release.permissions.contents, 'write')
     assert.deepEqual(doc.jobs.release.needs, ['tests', 'build', 'build-linux', 'build-macos'])
@@ -237,8 +243,8 @@ test('release notes содержат загрузки всех платформ 
   const { releaseNotes } = await import('../../scripts/release-notes.ts')
   for (const version of ['1.0.9-pre1', '1.0.9']) {
     const body = releaseNotes(version, ['feat: Новая возможность', 'fix: Исправление'])
-    assert.match(body, /### Features/)
-    assert.match(body, /### Bug Fixes/)
+    assert.match(body, /## ✨ Что нового/)
+    assert.match(body, /## 🐛 Исправления/)
     assert.match(body, /img.shields.io/)
     assert.match(body, new RegExp(`releases/download/v${version}/`))
     assert.match(body, /### macOS/)
@@ -252,12 +258,12 @@ test('release notes содержат загрузки всех платформ 
 
   const body = releaseNotes('1.0.9', ['fix: Исправление (GREEN)'])
   assert.ok(body.startsWith('## Downloads'))
-  assert.ok(body.indexOf('### Windows') < body.indexOf('### Features'))
-  assert.ok(body.indexOf('### macOS') < body.indexOf('### Features'))
-  assert.ok(body.indexOf('### Linux') < body.indexOf('### Features'))
+  assert.ok(body.indexOf('### Windows') < body.indexOf('## 🐛 Исправления'))
+  assert.ok(body.indexOf('### macOS') < body.indexOf('## 🐛 Исправления'))
+  assert.ok(body.indexOf('### Linux') < body.indexOf('## 🐛 Исправления'))
   assert.equal((body.match(/### Windows/g) ?? []).length, 1)
   assert.ok(body.indexOf('-win-x64.exe)') < body.indexOf('-portable.zip)'))
-  assert.ok(body.indexOf('<details>') > body.indexOf('### Bug Fixes'))
+  assert.ok(body.indexOf('<details>') > body.indexOf('## 🐛 Исправления'))
   assert.ok(body.indexOf('stable-win-x64-update-v2.json') > body.indexOf('<details>'))
   assert.doesNotMatch(body, /\(GREEN\)|\(RED\)/)
   const main = body.split('<details>')[0]
