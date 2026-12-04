@@ -83,7 +83,7 @@
     },
     "packages/xnlc-core": {
       "name": "@xnlc/core",
-      "version": "1.0.7",
+      "version": "1.0.8",
       "dependencies": {
         "@xnlc/archives": "workspace:*",
         "@xnlc/types": "workspace:*",
