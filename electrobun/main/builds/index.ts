@@ -1,5 +1,5 @@
 import { watchBuildContent } from "./content-watcher"
-import { publicContentIcons } from "./content-icon-assets"
+import { embeddedContentIcon, publicContentIcon, publicContentIcons, storedContentIcons } from "./content-icon-assets"
 import { createContentDelta } from "../../../lib/content-delta"
 import { getMainTranslator } from "../i18n"
 import { getLauncherDataRoot, getDefaultLauncherDataRoot, launcherLocationConfig } from "../paths"
@@ -68,7 +68,7 @@ import { copyInstanceDirectory } from "./copy-instance"
 import { readTrashSnapshot } from "./trash-meta"
 import { activeBuildImportFailure, fetchMissingPackMods, modpackFailure, prepareModpackInstall, readPackIndexes, updateMetadata } from "./modpack-service"
 export { fetchMissingPackMods } from "./modpack-service"
-import { checkContentUpdates, dismissContentUpdate, readUpdatesCache, readUpdatesCounts } from "./update-checker"
+import { checkContentUpdates, dismissContentUpdate, publicContentUpdates, publicContentUpdatesCache, readUpdatesCache, readUpdatesCounts } from "./update-checker"
 import { pruneStaleLoaderProfiles, type LoaderPruneResult } from "./loader-profiles"
 import { isModpackApplying, stageModpackInstall, writeModpackDownload, validateModpackPaths } from "./modpack-install"
 
@@ -291,7 +291,7 @@ export function registerBuildHandlers() {
 
   rpcRegistry.handle("build:check-content-updates", async (_event, buildId: string, channel?: UpdateChannel): Promise<BuildContentUpdates> => {
     try {
-      return await checkContentUpdates(buildId, channel ?? "release")
+      return await publicContentUpdates(await checkContentUpdates(buildId, channel ?? "release"))
     } catch (error) {
       console.error("[Updates] Content update check failed:", error)
       return { buildId, channel: channel ?? "release", checkedAt: Date.now(), updates: [] }
@@ -299,7 +299,7 @@ export function registerBuildHandlers() {
   })
 
   rpcRegistry.handle("build:get-content-updates-cache", async (): Promise<Record<string, BuildContentUpdates>> => {
-    return readUpdatesCache()
+    return publicContentUpdatesCache(await readUpdatesCache())
   })
 
   // Бейджи в списке сборок и на вкладках нуждаются только в количестве
@@ -376,7 +376,9 @@ export function registerBuildHandlers() {
   // со своим именем, версией и автором, а не с именем файла.
   rpcRegistry.handle("build:read-local-content-metadata", async (_event, localFilePath: string): Promise<ModMetadata | null> => {
     try {
-      return await readContentMetadataFromPath(localFilePath)
+      const metadata = await readContentMetadataFromPath(localFilePath)
+      if (!metadata.icon_url) return metadata
+      return { ...metadata, icon_url: await publicContentIcon(metadata.icon_url).catch(() => "") }
     } catch (error) {
       logRuntime(`[Builds] Failed to read metadata from ${localFilePath}: ${toErrorMessage(error)}`)
       return null
@@ -500,9 +502,18 @@ export function registerBuildHandlers() {
       // и сборка появится в списке лишь после перезапуска (или не появится вовсе).
       if (metadata && typeof metadata === "object") {
         try {
+          // Снапшот живёт вне БД и переживает очистку кэша, поэтому иконку
+          // встраиваем как data URL: маркер после GC уже не на что разрешить.
+          const snapshot: Record<string, unknown> = { ...metadata }
+          for (const key of ["icon", "coverImage"] as const) {
+            const value = metadata[key]
+            if (typeof value !== "string" || !value) continue
+            const portable = await embeddedContentIcon(value).catch(() => "")
+            if (portable) snapshot[key] = portable
+          }
           await fs.writeFile(
             path.join(trashRoot, `${trashName}.json`),
-            JSON.stringify(metadata),
+            JSON.stringify(snapshot),
             "utf-8",
           )
         } catch { /* снапшот не критичен для самого перемещения */ }
@@ -558,7 +569,12 @@ export function registerBuildHandlers() {
   })
 
   rpcRegistry.handle("build:list-trash", async (): Promise<Array<{ trashName: string; originalName: string; trashedAt: number; icon?: string; modLoader?: string }>> => {
-    return listBuildTrash()
+    const items = await listBuildTrash()
+    return Promise.all(items.map(async item => {
+      if (!item.icon) return item
+      const icon = await publicContentIcon(item.icon).catch(() => item.icon)
+      return icon === item.icon ? item : { ...item, icon }
+    }))
   })
 
   rpcRegistry.handle("build:delete-trash-item", async (_event, trashName: string): Promise<{ success: boolean; error?: string }> => {
@@ -633,6 +649,9 @@ export function registerBuildHandlers() {
       // Манифест в корне делает архив самодостаточным: при импорте из него
       // берутся версия, загрузчик и иконка сборки. Достаточно лёгких полей.
       const buildRow = (await dbHelpers.loadBuildsLight()).find((b) => b.name === dirName)
+      // Маркер/локальный session URL в чужие руки не отдаём: в манифест
+      // попадает переносимая data URL (или пустая строка, если файла нет).
+      const portableIcon = buildRow?.icon ? await embeddedContentIcon(buildRow.icon).catch(() => "") : ""
       sources.push({
         kind: "data",
         entryName: "xnlauncher.json",
@@ -644,7 +663,7 @@ export function registerBuildHandlers() {
           minecraftVersion: buildRow?.version ?? "",
           modLoader: buildRow?.modLoader ?? "vanilla",
           loaderVersion: buildRow?.loaderVersion ?? "",
-          icon: buildRow?.icon ?? "",
+          icon: portableIcon,
           exportedAt: new Date().toISOString(),
           categories: categories ?? null,
         }, null, 2), "utf-8"),
@@ -739,7 +758,8 @@ export function registerBuildHandlers() {
       ? dirNameOrPath
       : await getContentIntentDir(dirNameOrPath)
     if (isModpackApplying(intentPath)) throw new Error("Modpack installation is being applied")
-    return scanIntentDir(intentPath)
+    // Внутри — компактные маркеры; renderer получает только session URL.
+    return (await publicContentIcons(await scanIntentDir(intentPath)))!
   })
 
   rpcRegistry.handle("build:sync-intent-content", async (_event, dirNameOrPath, known) => {
@@ -857,11 +877,11 @@ function registerBuildImportHandlers() {
       sendImportProgress(92, 100, "import.phase.extracting")
       await copyModrinthClientOverrides(data, intentPath)
       await fetchMissingPackMods(intentPath, signal)
-      const scanned = await installation.apply(() => scanIntentDir(installedPath, (done, total) => {
+      const scanned = (await publicContentIcons(await installation.apply(() => scanIntentDir(installedPath, (done, total) => {
         const fraction = total > 0 ? done / total : 1
         sendImportProgress(Math.min(99, Math.round(92 + fraction * 7)), 100, "import.phase.scanning")
       }, signal), updateMetadata(targetBuildId, { version: gameVersion, modLoader, loaderVersion, source: "modrinth", projectSlug, modId: undefined, fileId: undefined,
-        modpackVersion: version.name ?? version.version_number ?? version.id, modpackVersionId: version.id }))
+        modpackVersion: version.name ?? version.version_number ?? version.id, modpackVersionId: version.id }))))!
       sendImportProgress(100, 100, "import.phase.complete")
       return { success: true, version: gameVersion, modLoader, loaderVersion, modpackVersion: version.name ?? version.version_number ?? version.id, modpackVersionId: version.id, ...scanned }
     } catch (e) {
@@ -964,11 +984,11 @@ function registerBuildImportHandlers() {
       throwIfImportCancelled(signal)
       sendImportProgress(92, 100, "import.phase.extracting")
       await copyOverrideEntries(data, intentPath)
-      const scanned = await installation.apply(() => scanIntentDir(installedPath, (done, total) => {
+      const scanned = (await publicContentIcons(await installation.apply(() => scanIntentDir(installedPath, (done, total) => {
         const fraction = total > 0 ? done / total : 1
         sendImportProgress(Math.min(99, Math.round(92 + fraction * 7)), 100, "import.phase.scanning")
       }, signal), updateMetadata(targetBuildId, { version: mcVersion, modLoader, loaderVersion, source: "curseforge", modId, fileId, projectSlug: undefined,
-        modpackVersion: typeof manifest.version === "string" && manifest.version ? manifest.version : String(fileId), modpackVersionId: undefined }))
+        modpackVersion: typeof manifest.version === "string" && manifest.version ? manifest.version : String(fileId), modpackVersionId: undefined }))))!
       sendImportProgress(100, 100, "import.phase.complete")
       return { success: true, version: mcVersion, modLoader, loaderVersion, ...scanned }
     } catch (e) {
@@ -1056,11 +1076,11 @@ function registerBuildImportHandlers() {
       await runConcurrent(withImportFileProgress(tasks, progressFiles, signal), 5, signal)
       throwIfImportCancelled(signal)
       sendImportProgress(92, 100, "import.phase.extracting")
-      const scanned = await installation.apply(() => scanIntentDir(installedPath, (done, total) => {
+      const scanned = (await publicContentIcons(await installation.apply(() => scanIntentDir(installedPath, (done, total) => {
         const fraction = total > 0 ? done / total : 1
         sendImportProgress(Math.min(99, Math.round(92 + fraction * 7)), 100, "import.phase.scanning")
       }, signal), updateMetadata(targetBuildId, { version, modLoader, loaderVersion, source: "ftb", modId: modpackId, fileId: versionId, projectSlug: undefined,
-        modpackVersion: String(versionId), modpackVersionId: undefined }))
+        modpackVersion: String(versionId), modpackVersionId: undefined }))))!
       sendImportProgress(100, 100, "import.phase.complete")
       return { success: true, version, modLoader, loaderVersion, ...scanned }
     } catch (e) {
@@ -1159,10 +1179,10 @@ function registerBuildImportHandlers() {
           console.warn(`[Import] Пропущено записей архива: ${unpacked.skipped}`)
         }
 
-        const scanned = await scanIntentDir(intentPath, (done, total) => {
+        const scanned = (await publicContentIcons(await scanIntentDir(intentPath, (done, total) => {
           const fraction = total > 0 ? done / total : 1
           sendImportProgress(Math.min(99, Math.round(92 + fraction * 7)), 100, "import.phase.scanning")
-        }, signal)
+        }, signal)))!
 
         sendImportProgress(100, 100, "import.phase.complete")
         return {
@@ -1246,10 +1266,10 @@ function registerBuildImportHandlers() {
         sendImportProgress(92, 100, "import.phase.extracting")
         await copyModrinthClientOverrides(selectedFile, stagingPath)
         await fetchMissingPackMods(stagingPath, signal)
-        const scanned = await installation.apply(() => scanIntentDir(intentPath, (done, total) => {
+        const scanned = (await publicContentIcons(await installation.apply(() => scanIntentDir(intentPath, (done, total) => {
           const fraction = total > 0 ? done / total : 1
           sendImportProgress(Math.min(99, Math.round(92 + fraction * 7)), 100, "import.phase.scanning")
-        }, signal))
+        }, signal))))!
 
         let mrIcon = ""
         try {
@@ -1356,10 +1376,10 @@ function registerBuildImportHandlers() {
         throwIfImportCancelled(signal)
         sendImportProgress(92, 100, "import.phase.extracting")
         await copyOverrideEntries(selectedFile, stagingPath)
-        const scanned = await installation.apply(() => scanIntentDir(intentPath, (done, total) => {
+        const scanned = (await publicContentIcons(await installation.apply(() => scanIntentDir(intentPath, (done, total) => {
           const fraction = total > 0 ? done / total : 1
           sendImportProgress(Math.min(99, Math.round(92 + fraction * 7)), 100, "import.phase.scanning")
-        }, signal))
+        }, signal))))!
 
         let cfIcon = ""
         try {
@@ -1448,10 +1468,14 @@ export async function restoreBuildFromTrash(dirName: string, trashName: string):
     if (build && typeof build.id === "string" && typeof build.name === "string") {
       build.intentPath = intentPath
       try {
+        // В SQLite остаётся маркер, а renderer получает session URL: data URL
+        // из старого снапшота тоже переводится в файл, а не в строку БД.
+        const stored = (await storedContentIcons(build).catch(() => build))!
         const existing = await dbHelpers.findBuildById(build.id)
         if (!existing) {
-          await dbHelpers.insertBuild(build as Parameters<typeof dbHelpers.insertBuild>[0])
+          await dbHelpers.insertBuild(stored as Parameters<typeof dbHelpers.insertBuild>[0])
         }
+        build = (await publicContentIcons(stored).catch(() => stored))!
       } catch (error) {
         try { await fs.rename(intentPath, trashPath) }
         catch (rollbackError) { throw new AggregateError([error, rollbackError], "Build restore rollback failed; files and snapshot retained") }

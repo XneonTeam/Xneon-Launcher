@@ -7,12 +7,12 @@ import {
   DownloadProgressCallback, 
   VersionJson 
 } from "../types/index.js";
-import { Downloader } from "../core/downloader.js";
-import type { LoaderMetaClient } from "../core/loader-meta-client.js";
-import { getLoaderMetaClient } from "../core/loader-meta-client-singleton.js";
-import { MetaClient } from "../core/meta-client.js";
+import { Downloader } from "../install/downloader.js";
+import type { LoaderMetaClient } from "../meta/loader-meta-client.js";
+import { getLoaderMetaClient } from "../meta/loader-meta-client-singleton.js";
+import { MetaClient } from "../meta/meta-client.js";
 import type { ILoaderHandler } from "./types.js";
-import { PROFILE_REVISION } from "../core/profile-builder.js";
+import { PROFILE_REVISION } from "../launch/profile-builder.js";
 import { ensureDirSync } from "../utils/sync.js";
 
 export class QuiltHandler implements ILoaderHandler {

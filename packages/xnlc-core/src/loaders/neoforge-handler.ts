@@ -5,11 +5,11 @@ import {
   DownloadProgressCallback,
   ComponentData,
 } from "../types/index.js";
-import { Downloader } from "../core/downloader.js";
-import type { LoaderMetaClient } from "../core/loader-meta-client.js";
-import { getLoaderMetaClient } from "../core/loader-meta-client-singleton.js";
-import { MetaClient } from "../core/meta-client.js";
-import { ProfileBuilder } from "../core/profile-builder.js";
+import { Downloader } from "../install/downloader.js";
+import type { LoaderMetaClient } from "../meta/loader-meta-client.js";
+import { getLoaderMetaClient } from "../meta/loader-meta-client-singleton.js";
+import { MetaClient } from "../meta/meta-client.js";
+import { ProfileBuilder } from "../launch/profile-builder.js";
 import { ensureDirSync, getVersionDir } from "../utils/index.js";
 import type { ILoaderHandler } from "./types.js";
 

@@ -15,9 +15,9 @@ import { LiteLoaderHandler } from "./liteloader-handler.js";
 import { QuiltHandler } from "./quilt-handler.js";
 import { OptifineHandler } from "./optifine-handler.js";
 import { CustomVersionHandler } from "./custom-version-handler.js";
-import { Downloader } from "../core/downloader.js";
-import { MetaClient } from "../core/meta-client.js";
-import { getLoaderMetaClient } from "../core/loader-meta-client-singleton.js";
+import { Downloader } from "../install/downloader.js";
+import { MetaClient } from "../meta/meta-client.js";
+import { getLoaderMetaClient } from "../meta/loader-meta-client-singleton.js";
 import { isLegacyFabric } from "../utils/index.js";
 
 type ResolvedLoaderType = Exclude<LoaderType, "vanilla">;

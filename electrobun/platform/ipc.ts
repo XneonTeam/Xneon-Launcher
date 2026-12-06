@@ -40,6 +40,22 @@ const selfManagedChannels: ReadonlySet<string> = new Set([
 ])
 
 const handlers = new Map<string, Handler>()
+
+/**
+ * Часть каналов регистрируется отложенно (после окна и базы), чтобы старт не
+ * ждал тяжёлые модули. Вызов, пришедший раньше, ждёт готовности реестра, а не
+ * падает с «Invalid RPC request»: renderer монтируется независимо.
+ */
+let registrationComplete = false
+let completeRegistration: (() => void) | null = null
+const registrationReady = new Promise<void>(resolve => { completeRegistration = resolve })
+
+export function markIpcRegistrationComplete(): void {
+  if (registrationComplete) return
+  registrationComplete = true
+  completeRegistration?.()
+}
+
 export const rpcRegistry = {
   handle<C extends keyof IpcInvokeMap>(
     channel: C,
@@ -58,10 +74,16 @@ export const rpcRegistry = {
 export function invokeHandler(sender: ViewSession, request: unknown) {
   if (!request || typeof request !== "object" || sender.isDestroyed()) throw new Error("Invalid RPC request")
   const { channel, args } = request as { channel?: unknown; args?: unknown }
-  const handler = typeof channel === "string" ? handlers.get(channel) : undefined
-  if (!handler || !Array.isArray(args)) throw new Error("Invalid RPC request")
-  const startup = unixUpdateStartupBarrier.waitForRpc(String(channel))
+  if (typeof channel !== "string" || !Array.isArray(args)) throw new Error("Invalid RPC request")
+  const handler = handlers.get(channel)
+  if (!handler) {
+    // Отложенная регистрация: дождаться реестра и повторить. Если регистрация
+    // уже завершена, канал действительно неизвестен.
+    if (!registrationComplete) return registrationReady.then(() => invokeHandler(sender, request))
+    throw new Error("Invalid RPC request")
+  }
+  const startup = unixUpdateStartupBarrier.waitForRpc(channel)
   if (startup) return startup.then(() => invokeHandler(sender, request))
-  if (typeof channel === "string" && selfManagedChannels.has(channel)) return handler({ sender }, args)
+  if (selfManagedChannels.has(channel)) return handler({ sender }, args)
   return launcherOperations.run(() => handler({ sender }, args))
 }

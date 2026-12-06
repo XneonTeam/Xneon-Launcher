@@ -8,7 +8,7 @@ import {
   DownloadProgress,
   DownloadProgressCallback,
 } from "../types/index.js";
-import { getVersionDir } from "../utils/index.js";
+import { getVersionDir } from "./index.js";
 
 // ---------- Preparation Plan ----------
 

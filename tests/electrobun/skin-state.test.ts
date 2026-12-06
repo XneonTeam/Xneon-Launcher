@@ -53,7 +53,7 @@ function fixture(disk = new Map<string, Uint8Array>(), accountType = "microsoft"
       module, exports: module.exports, Buffer, Uint8Array, ArrayBuffer, DataView, TextEncoder, TextDecoder,
       URL, Blob, FormData, Response, AbortSignal, crypto: globalThis.crypto, console, structuredClone,
       require(name: string) {
-        if (name === "@xnlc/core/retry") return { fetchWithRetry: async (url: string, init: any = {}) => {
+        if (name === "@xnlc/urls/retry") return { fetchWithRetry: async (url: string, init: any = {}) => {
           requests.push({ url, method: init.method ?? "GET", body: init.body })
           if (!online) throw new Error("offline")
           if (url.includes("/texture/")) return new Response(texture(textureColor ?? (url.endsWith("other") ? 120 : 90), 1))

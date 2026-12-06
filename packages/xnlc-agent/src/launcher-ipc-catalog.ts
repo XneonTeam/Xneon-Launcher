@@ -36,7 +36,7 @@ export const LAUNCHER_CAPABILITIES: LauncherCapability[] = [
   },
   {
     "method": "mcServerHistory",
-    "signature": "(id: string, command: import(\"@xnlc/share\").ServerHistoryCommand) => Promise<import(\"@xnlc/share\").ServerHistoryResponse>",
+    "signature": "(id: string, command: ServerHistoryCommand) => Promise<ServerHistoryResponse>",
     "parameters": [
       {
         "name": "id",
@@ -46,7 +46,7 @@ export const LAUNCHER_CAPABILITIES: LauncherCapability[] = [
       {
         "name": "command",
         "optional": false,
-        "type": "import(\"@xnlc/share\").ServerHistoryCommand"
+        "type": "ServerHistoryCommand"
       }
     ],
     "channels": [

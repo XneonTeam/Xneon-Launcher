@@ -18,6 +18,7 @@ import { sendToRenderer } from "../runtime"
 import { META_ICON_ENTRY, META_NAME_ENTRY } from "./archive-meta"
 import { BUILD_CATEGORY_DIRS, SERVER_CATEGORY_DIRS } from "./categories"
 import { archiveService } from "../archives/service"
+import { embeddedContentIcon, storeContentIcon } from "../builds/content-icon-assets"
 
 function sendUploadProgress(id: string, percent: number, stage: "zip" | "upload") {
   sendToRenderer("cloud:upload-progress", { id, percent, stage })
@@ -262,10 +263,12 @@ export function registerCloudHandlers() {
       const builds = await dbHelpers.loadBuildsLight()
       const norm = (s: string) => s.trim().toLowerCase()
       const target = norm(buildName)
-      const buildIcon = builds.find((b) => {
+      const rawIcon = builds.find((b) => {
         const candidate = norm(b.name)
         return candidate === target || candidate.includes(target) || target.includes(candidate)
       })?.icon ?? ""
+      // В облако едет переносимая data URL, а не локальный marker/URL.
+      const buildIcon = rawIcon ? await embeddedContentIcon(rawIcon).catch(() => "") : ""
 
       await uploadWithProgress(id, "zip", () => createBuildZip(intentPath, archivePath, id, categories, buildIcon, buildName))
 
@@ -383,7 +386,7 @@ export function registerCloudHandlers() {
           description: "",
           version: "1.0",
           modLoader: "",
-          icon: restoredIcon,
+          icon: restoredIcon ? await storeContentIcon(restoredIcon).catch(() => "") : "",
           createdAt: new Date().toISOString(),
           source: "local",
           intentPath,

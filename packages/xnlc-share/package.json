@@ -4,9 +4,13 @@
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
-  "exports": { ".": { "types": "./lib/index.d.ts", "browser": "./lib/browser.js", "default": "./lib/index.js" } },
+  "exports": {
+    ".": { "types": "./lib/index.d.ts", "browser": "./lib/browser.js", "default": "./lib/index.js" },
+    "./remote": { "types": "./lib/remote-server.d.ts", "browser": "./lib/remote-server.js", "default": "./lib/remote-server.js" },
+    "./history": { "types": "./lib/server-history.d.ts", "browser": "./lib/server-history.js", "default": "./lib/server-history.js" }
+  },
   "files": ["lib"],
-  "dependencies": { "@xnlc/archives": "workspace:*", "@xnlc/urls": "workspace:*" },
+  "dependencies": { "@xnlc/archives": "workspace:*", "@xnlc/types": "workspace:*", "@xnlc/urls": "workspace:*" },
   "scripts": { "build": "bun --bun run tsc -p tsconfig.json", "test": "bun run build && bun test tests/*.test.mjs" },
   "publishConfig": { "registry": "https://git.xneon.org/api/packages/MAINER4IK/npm/" }
 }

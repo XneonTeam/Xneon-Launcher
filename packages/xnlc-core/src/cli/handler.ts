@@ -4,9 +4,9 @@
 // Author: MAINER4IK
 // ============================================================
 
-import { Xnlc } from './xnlc.js';
-import type { LoaderType, LaunchAuth, VersionSelection } from './types/index.js';
-import { getDefaultMinecraftRootFromEnv } from './launch-utils.js';
+import { Xnlc } from '../xnlc.js';
+import type { LoaderType, LaunchAuth, VersionSelection } from '../types/index.js';
+import { getDefaultMinecraftRootFromEnv } from '../launch/launch-utils.js';
 
 // Simple ask function for interactive mode
 async function ask(question: string): Promise<string> {

@@ -1,10 +1,10 @@
 // Проверки подсистемы: describe изолируют fixtures и хуки; runtime не подменяется общим состоянием.
 import { describe, expect, test, afterAll } from "bun:test"
 import { BoundedCache, estimateCacheBytes } from "../../lib/bounded-cache.ts"
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdtemp, readFile, rm, writeFile, copyFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
-import { setScanWorkerEntry, runScanWorker } from "../../packages/xnlc-parser/src/index.ts"
+import { setScanWorkerEntry, runScanWorker, SCAN_WORKER_MIN_FILES } from "../../packages/xnlc-parser/src/index.ts"
 import { packArchiveSync } from "../../packages/xnlc-archives/src/index.ts"
 import { bundledWorker } from "../../electrobun/platform/resources.ts"
 import { test as nodeTest } from "node:test"
@@ -139,7 +139,8 @@ import { preloadedPage } from "../../components/launcher/preloaded-page.tsx"
       const main = await readFile(new URL("../../electrobun/main/index.ts", import.meta.url), "utf8")
       expect(main).toContain("configureLauncherScan()")
       const mode = await import("../../electrobun/main/scan-mode")
-      expect(mode.configureLauncherScan({})).toBe("inline")
+      expect(mode.configureLauncherScan()).toMatch(/^(bundled|module)$/)
+      expect(SCAN_WORKER_MIN_FILES).toBe(48)
     })
 
     test("runScanWorker действительно запускает worker, а не inline-путь", async () => {
@@ -148,7 +149,12 @@ import { preloadedPage } from "../../components/launcher/preloaded-page.tsx"
         "fabric.mod.json": Buffer.from(JSON.stringify({ id: "demo", version: "1.2.3", name: "Demo" })),
         "demo.class": Buffer.from([0xca, 0xfe, 0xba, 0xbe]),
       }))
-      const files = [{ filePath: jar }]
+      // Порог 48: на меньшем списке parser обязан идти inline, на большем — worker.
+      const files = await Promise.all(Array.from({ length: SCAN_WORKER_MIN_FILES }, async (_, index) => {
+        const filePath = path.join(directory, `demo-${index}.jar`)
+        await copyFile(jar, filePath)
+        return { filePath }
+      }))
 
       // Несуществующий entry доказывает, что запрос уходит в Worker: inline-путь
       // прочитал бы JAR независимо от значения entry.
@@ -161,8 +167,8 @@ import { preloadedPage } from "../../components/launcher/preloaded-page.tsx"
       await runScanWorker(files, { metadata: true, sha1: true }, result => {
         results.push({ filePath: result.filePath, error: result.error, name: result.inspection?.metadata?.name, sha1: Boolean(result.inspection?.sha1) })
       })
-      expect(results).toHaveLength(1)
-      expect(results[0].error).toBeUndefined()
+      expect(results).toHaveLength(SCAN_WORKER_MIN_FILES)
+      expect(results.every(result => result.error === undefined)).toBe(true)
       expect(results[0].name).toBe("Demo")
       expect(results[0].sha1).toBe(true)
     }, 60000)
@@ -172,17 +178,21 @@ import { preloadedPage } from "../../components/launcher/preloaded-page.tsx"
       setScanWorkerEntry(entry)
       const broken = path.join(directory, "broken.jar")
       await writeFile(broken, "not a zip archive")
-      const results: { filePath: string; error?: string }[] = []
-      await runScanWorker([{ filePath: broken }], { metadata: true }, result => {
-        results.push({ filePath: result.filePath, error: result.error })
+      const files = [{ filePath: broken }, ...Array.from({ length: SCAN_WORKER_MIN_FILES - 1 }, (_, index) => ({ filePath: path.join(directory, `cancel-${index}.jar`) }))]
+      await Promise.all(files.slice(1).map(file => copyFile(path.join(directory, "demo.jar"), file.filePath)))
+      const results: { filePath: string; error?: string; diagnostics?: { code: string }[] }[] = []
+      await runScanWorker(files, { metadata: true }, result => {
+        results.push({ filePath: result.filePath, error: result.error, diagnostics: result.inspection?.diagnostics })
       })
-      // Разбор не падает всем пакетом из-за одного файла: результат приходит по каждому.
-      expect(results).toHaveLength(1)
-      expect(results[0].filePath).toBe(broken)
+      // Разбор не падает всем пакетом из-за одного файла: результат приходит по каждому,
+      // а порядок между шардами не гарантирован. Битый архив отдаёт diagnostics, а не throw.
+      expect(results).toHaveLength(files.length)
+      const brokenResult = results.find(result => result.filePath === broken)
+      expect(brokenResult?.diagnostics?.length).toBeGreaterThan(0)
 
       const controller = new AbortController()
       controller.abort(new Error("cancelled"))
-      await expect(runScanWorker([{ filePath: path.join(directory, "demo.jar") }], { metadata: true }, () => {}, controller.signal))
+      await expect(runScanWorker(files, { metadata: true }, () => {}, controller.signal))
         .rejects.toThrow("cancelled")
     }, 60000)
   })

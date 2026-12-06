@@ -19,7 +19,7 @@ try {
     const classes = path.join(output, directory);
     return readdirSync(classes).sort().map(name => [`${directory}/${name}`, readFileSync(path.join(classes, name)).toString("base64")]);
   });
-  writeFileSync(path.join(root, "src", "core", "legacy-bootstrap.generated.ts"),
+  writeFileSync(path.join(root, "src", "launch", "legacy-bootstrap.generated.ts"),
     '// Создано scripts/generate-legacy-bootstrap.mjs из resources/legacy/XnlcLegacyLauncher.java.\n'
     + `export const LEGACY_CLASSES: Record<string, string> = ${JSON.stringify(Object.fromEntries(entries), null, 2)};\n`);
 } finally {

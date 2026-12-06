@@ -53,6 +53,7 @@ export {
   curseforgeGetDownloadUrl,
   curseforgeGetProjectInfo,
   curseforgeGetProjectsByIds,
+  curseforgeGetLatestVersionsByIds,
   curseforgeGetFingerprintsMatches,
   curseforgeGetCategories,
   curseforgeGetChangelog,
@@ -75,12 +76,13 @@ export {
   ftbCatalog,
   ftbCatalogFacets,
   splitFtbTags,
-  setFtbCatalogCacheFile,
   ftbGetModpack,
   ftbGetModpackVersion,
   ftbGetModpackChangelog,
   getFTBPath,
 } from "./ftb-client.js"
+
+export { setFtbCatalogCacheFile } from "./cache.js"
 
 export type {
   FTBModpacksResult,

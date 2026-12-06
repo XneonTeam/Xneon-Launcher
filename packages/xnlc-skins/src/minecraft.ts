@@ -10,7 +10,7 @@
 // логика была скопирована в чтение профиля и в надевание скина, и вторая копия
 // использовала старый токен для плаща — после обновления плащ не надевался.
 
-import { fetchWithRetry } from "@xnlc/core/retry"
+import { fetchWithRetry } from "@xnlc/urls/retry"
 import { AUTH_URLS } from "@xnlc/urls"
 import type { McProfile } from "@xnlc/types"
 import type { ResolvedSkinAccount, SkinAccountPort, SkinDiskCache } from "./ports.js"

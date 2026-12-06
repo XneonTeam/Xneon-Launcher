@@ -1,5 +1,3 @@
-declare const XNLC_APPLICATION_USER_AGENT: string | undefined
-const XNLC_USER_AGENT = typeof XNLC_APPLICATION_USER_AGENT === "string" ? XNLC_APPLICATION_USER_AGENT : "xnlc-mods"
 // ============================================================
 // XNLC Mods — FTB (Feed The Beast) API Client
 // Minecraft modpack directory: https://api.modpacks.ch
@@ -22,6 +20,8 @@ import type {
 } from "./ftb-types.js";
 
 import { CONTENT_URLS } from "@xnlc/urls";
+import { fetchJsonWithRetry } from "./http.js";
+import { CATALOG_CACHE_VERSION, readCatalogCacheFile, writeCatalogCacheFile, type CachedCatalog } from "./cache.js";
 
 const FTB_BASE = CONTENT_URLS.ftbApi;
 const MAX_RETRIES = 2;
@@ -36,96 +36,24 @@ const SEARCH_LIMIT = 50;
 /** Каталог FTB меняется медленно: держим его в памяти, чтобы не качать 90+ манифестов. */
 const CATALOG_TTL_MS = 30 * 60 * 1000;
 /**
- * Дисковый кэш живёт заметно дольше памяти: устаревший каталог отдаём сразу и
- * обновляем фоном. Совсем старый (больше недели) считаем недействительным.
- */
-const CATALOG_DISK_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
-/**
  * Сколько манифестов тянем одновременно. У FTB отдельные паки отвечают по
- * несколько секунд (замеры: 0.1–1.1 с на пак, и один «медленный» батч держит
- * всю сборку), поэтому широкий веер важнее вежливости.
+ * несколько секунд, но широкий веер из 24 запросов упирался в лимиты и давал
+ * 429/таймауты: общий HTTP-лимитер всё равно режет поток, поэтому держим
+ * умеренные 6 и не копим очередь из отклонённых запросов.
  */
-const CATALOG_CONCURRENCY = 24;
+const CATALOG_CONCURRENCY = 6;
 /** Таймаут одного манифеста каталога. */
 const CATALOG_MANIFEST_TIMEOUT_MS = 6_000;
 
 const manifestCache = new Map<number, FTBModpackManifest>();
 let catalogCache: CachedCatalog | null = null;
-/**
- * Файл дискового кэша каталога. Каталог — это ~90 запросов манифестов, и держать
- * его только в памяти мало: после перезапуска лаунчера пользователь снова ждал бы.
- * Путь задаёт main-процесс (`setFtbCatalogCacheFile`).
- */
-let catalogCacheFile: string | null = null;
-
-export function setFtbCatalogCacheFile(file: string | null): void {
-  catalogCacheFile = file;
-}
-
-interface CachedCatalog {
-  at: number;
-  /** Версия формата кэша: старые файлы без загрузчиков/версий считаем устаревшими. */
-  v: number;
-  items: ModSearchResult[];
-}
-
-const CATALOG_CACHE_VERSION = 4;
-
-async function readCatalogCacheFile(): Promise<CachedCatalog | null> {
-  if (!catalogCacheFile) return null;
-  try {
-    const fs = await import("node:fs/promises");
-    const raw = await fs.readFile(catalogCacheFile, "utf-8");
-    const parsed = JSON.parse(raw) as CachedCatalog;
-    if (!parsed?.at || !Array.isArray(parsed.items)) return null;
-    if (parsed.v !== CATALOG_CACHE_VERSION) return null;
-    // Устаревший каталог (но не старше недели) тоже годится: он отдаётся сразу,
-    // а сеть догоняет фоном — ждать пользователю не нужно.
-    if (Date.now() - parsed.at > CATALOG_DISK_MAX_AGE_MS) return null;
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
-async function writeCatalogCacheFile(value: CachedCatalog): Promise<void> {
-  if (!catalogCacheFile) return;
-  try {
-    const fs = await import("node:fs/promises");
-    const path = await import("node:path");
-    await fs.mkdir(path.dirname(catalogCacheFile), { recursive: true });
-    await fs.writeFile(catalogCacheFile, JSON.stringify(value), "utf-8");
-  } catch {
-    // кэш не критичен: при ошибке просто скачаем каталог в следующий раз
-  }
-}
 
 async function ftbFetch(endpoint: string, options?: { timeoutMs?: number; retries?: number }): Promise<unknown> {
-  const timeoutMs = options?.timeoutMs ?? 15_000;
-  const maxRetries = options?.retries ?? MAX_RETRIES;
-  let lastError: Error | null = null;
-  for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    if (attempt > 0) {
-      await new Promise(r => setTimeout(r, 500 * attempt));
-    }
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const res = await fetch(`${FTB_BASE}${endpoint}`, {
-        headers: { "User-Agent": XNLC_USER_AGENT },
-        signal: controller.signal,
-      });
-      if (!res.ok) throw new Error(`FTB API ${res.status}: ${res.statusText}`);
-      return await res.json();
-    } catch (err: any) {
-      lastError = err;
-      if (err?.name === "AbortError") continue;
-      if (attempt >= maxRetries) throw err;
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-  throw lastError;
+  return fetchJsonWithRetry(`${FTB_BASE}${endpoint}`, {
+    label: "FTB API",
+    timeoutMs: options?.timeoutMs,
+    retries: options?.retries ?? MAX_RETRIES,
+  })
 }
 
 function resolveSlug(man: FTBModpackManifest): string {

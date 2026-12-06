@@ -115,7 +115,7 @@ describe("единые адреса XNLC", () => {
       return request
     } }
     const f = fixture({ XNLC_URL_FABRIC_META: "https://meta.example/fabric/" }, { http, https: http })
-    const server = f.load("packages/xnlc-servers/src/jar-downloader.ts", "\nexport { fetchJsonOnce };")
+    const server = f.load("packages/xnlc-servers/src/download.ts", "\nexport { fetchJsonOnce };")
     await server.fetchJsonOnce("https://meta.fabricmc.net/v2/versions/installer")
     expect(calls).toEqual(["https://meta.example/fabric/v2/versions/installer"])
   })

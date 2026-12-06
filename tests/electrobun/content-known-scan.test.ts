@@ -6,7 +6,7 @@ test("новый путь известного SHA-1 не распаковыва
     mock.module('@xnlc/parser',()=>({probeImage:()=>{throw new Error('no image decode expected')},rememberLoaderRequirements(){},runScanWorker:async(files,request,onResult)=>{
       if(files.length)requests.push(request);for(const item of files)onResult({...item,inspection:{sha1:'known',...(request.metadata?{metadata:{name:'unnecessary JAR parse'}}:{})}})
     }}));
-    mock.module('./electrobun/db/index.ts',()=>({dbHelpers:{getFileSnapshots:async()=>[],upsertFileSnapshots:async()=>{},getResources:async()=>[{sha1:'known',name:'Known',version:'1',description:'kept',icon:'https://example.org/icon.png',author:'Author',source:'modrinth',projectId:'project',versionId:'version',cfChecked:1}],upsertResources:async()=>{}}}));
+    mock.module('./electrobun/db/index.ts',()=>({dbHelpers:{getFileSnapshots:async()=>[],upsertFileSnapshots:async()=>{},getResources:async()=>[{sha1:'known',name:'Known',version:'1',description:'kept',icon:'https://example.org/icon.png',author:'Author',source:'modrinth',projectId:'project',versionId:'version',cfChecked:1,cfCheckedAt:Date.now()}],upsertResources:async()=>{}}}));
     mock.module('./electrobun/main/builds/helpers.ts',()=>({loadModsModule:async()=>{throw new Error('unexpected network')}}));
     try{const{resolveContentEntries}=await import('./electrobun/main/builds/content-resolver.ts');const result=await resolveContentEntries([file]);assert.equal(result[file].name,'Known');assert.equal(requests.length,1);assert.equal(requests[0].sha1,true);assert.notEqual(requests[0].metadata,true,'metadata already persisted by hash must not be reparsed')}finally{await fs.rm(root,{recursive:true,force:true})}
   `

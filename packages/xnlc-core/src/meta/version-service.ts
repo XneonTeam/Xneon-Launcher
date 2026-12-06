@@ -12,18 +12,18 @@ import {
   VersionJson,
   DownloadProgressCallback,
 } from "../types/index.js";
-import { MetaClient } from "../core/meta-client.js";
-import { VersionResolver } from "../core/version-resolver.js";
-import { Downloader } from "../core/downloader.js";
-import { LibrariesManager } from "../core/libraries-manager.js";
-import { AssetsManager } from "../core/assets-manager.js";
+import { MetaClient } from "./meta-client.js";
+import { VersionResolver } from "./version-resolver.js";
+import { Downloader } from "../install/downloader.js";
+import { LibrariesManager } from "../install/libraries-manager.js";
+import { AssetsManager } from "../install/assets-manager.js";
 import { getVersionDir, ensureDirSync } from "../utils/index.js";
 import {
   PreparationPlan,
   ProgressTracker,
   withStage,
   resolveVersionId,
-} from "./shared-helpers.js";
+} from "../utils/shared-helpers.js";
 
 export class XnlcVersionService {
   constructor(

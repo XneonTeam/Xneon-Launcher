@@ -11,6 +11,7 @@ export const OFFLINE_SUITES = [
   { name: "parser-unit", args: ["scripts/test-parser.mjs", "offline"] },
   { name: "parser-integration", args: ["scripts/test-parser.mjs", "integration"] },
   { name: "archives", args: ["test", "packages/xnlc-archives/tests"] },
+  { name: "core-unit", args: ["test", "packages/xnlc-core/tests"] },
   { name: "security-agent", args: ["test", "tests/security", "tests/agent"] },
   { name: "share-domain", args: ["test", "packages/xnlc-share/tests"] },
   { name: "liveops-client", args: ["test", "tests/liveops"] },

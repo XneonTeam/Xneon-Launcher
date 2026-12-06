@@ -1,5 +1,4 @@
-import type { Manifest, Repository, RepositoryCommand } from "@xnlc/share"
-import type { ScanResult, UpdatePreview } from "@xnlc/share"
+import type { Manifest, Repository, RepositoryCommand, ScanResult, UpdatePreview, DiffEntry, MergeConflict } from "./share-domain.js"
 export type { Manifest, Repository, RepositoryCommand, ScanResult, UpdatePreview }
 export interface ShareContentPresentation {
   name: string
@@ -48,7 +47,7 @@ export interface ShareProgress {
 }
 export interface ShareResponse {
   detached?: boolean
-  history?: { commitId: string; changes: import("@xnlc/share").DiffEntry[]; presentation: Record<string, ShareContentPresentation> }
+  history?: { commitId: string; changes: DiffEntry[]; presentation: Record<string, ShareContentPresentation> }
   contentPresentation?: Record<string, ShareContentPresentation>
   eligible?: boolean; username?: string; memberNames?: Record<string, string>
   serviceAvailable?: boolean; signedIn?: boolean; wrongAccount?: boolean; buildId?: string
@@ -57,6 +56,6 @@ export interface ShareResponse {
   scan?: ScanResult; preview?: UpdatePreview; previewId?: string
   uploadedBytes?: number; reusedBytes?: number; metadataBytes?: number
   invitation?: { token: string; expiresAt: number; expiresInDays: number; maxUses: number }; repositoryId?: string
-  merge?: { current: string; incoming: string; base: string; manifest: Manifest; conflicts: import("@xnlc/share").MergeConflict[]; diff: import("@xnlc/share").DiffEntry[] }
+  merge?: { current: string; incoming: string; base: string; manifest: Manifest; conflicts: MergeConflict[]; diff: DiffEntry[] }
 }
 export type ShareResult = { success: true; data: ShareResponse } | { success: false; error: { code: string; message: string; filePath?: string } }

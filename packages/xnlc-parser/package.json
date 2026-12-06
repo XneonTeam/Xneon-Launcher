@@ -7,7 +7,10 @@
   "main": "./lib/index.js",
   "types": "./lib/index.d.ts",
   "files": ["lib", "README.md", "INTEGRATION_GUIDE.md", "LIMITATIONS.md", "CHANGELOG.md", "SECURITY.md", "SUPPORTED_FORMATS.md", "LICENSE", "LICENSES.md"],
-  "exports": { ".": { "types": "./lib/index.d.ts", "default": "./lib/index.js" } },
+  "exports": {
+    ".": { "types": "./lib/index.d.ts", "default": "./lib/index.js" },
+    "./server-metadata": { "types": "./lib/server-metadata.d.ts", "default": "./lib/server-metadata.js" }
+  },
   "scripts": {
     "build": "bun --bun run tsc -p tsconfig.json",
     "test": "bun ../../scripts/test-parser.mjs offline",

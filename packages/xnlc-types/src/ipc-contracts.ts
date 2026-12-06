@@ -1,5 +1,6 @@
 import type { Theme, LocalThemeFile, LocalThemeImport, LocalThemeSnapshot, LiveopsStatus, LiveopsThemeRef } from "./theme-types.js"
 import type { ShareProgress } from "./share-types.js"
+import type { ServerHistoryCommand, ServerHistoryResponse } from "./server-history-types.js"
 
 export interface ModdexReviews {
   status: "ok" | "not-found"
@@ -134,7 +135,7 @@ export interface IpcInvokeMap {
   "share:cancel-install": { args: [requestId: string]; return: boolean }
   "share:execute": { args: [request: import("./share-types.js").ShareRequest]; return: import("./share-types.js").ShareResult }
   "mc-server:remote": { args: [request: import("./remote-server-types.js").RemoteServerRequest]; return: import("./remote-server-types.js").RemoteServerResponse }
-  "mc-server:history": { args: [id: string, command: import("@xnlc/share").ServerHistoryCommand]; return: import("@xnlc/share").ServerHistoryResponse }
+  "mc-server:history": { args: [id: string, command: ServerHistoryCommand]; return: ServerHistoryResponse }
   "startup:ready": { args: []; return: string | null }
   "startup:update-ready": { args: []; return: void }
   // Синхронное чтение маленького кеша в preload, до первого кадра HTML.
@@ -594,7 +595,7 @@ export interface IpcEventMap {
 export interface ElectrobunAPIExplicit {
   shareExecute: (request: import("./share-types.js").ShareRequest) => Promise<import("./share-types.js").ShareResult>
   mcServerRemote: (request: import("./remote-server-types.js").RemoteServerRequest) => Promise<import("./remote-server-types.js").RemoteServerResponse>
-  mcServerHistory: (id: string, command: import("@xnlc/share").ServerHistoryCommand) => Promise<import("@xnlc/share").ServerHistoryResponse>
+  mcServerHistory: (id: string, command: ServerHistoryCommand) => Promise<ServerHistoryResponse>
   onMcServerRemoteSnapshot: (callback: (event: { id: string; logs: string[] }) => void) => CleanupFn
   onMcServerRemoteConnection: (callback: (event: { id: string; online: boolean; info: McServerInfo }) => void) => CleanupFn
   cancelShareInstall: (requestId: string) => Promise<boolean>

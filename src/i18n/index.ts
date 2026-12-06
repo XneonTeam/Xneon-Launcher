@@ -1,11 +1,10 @@
 import i18n from "i18next"
 import { initReactI18next } from "react-i18next"
 
-// ru и en держим в статическом импорте: ru — язык по умолчанию, en — первый fallback
-// гарантированный язык. Иначе при холодном старте с сохранённым, например, "de"
-// в resources попадал только de, и fallbackLng: "ru" было нечем обслужить — i18next
-// возвращал сам ключ вместо русского текста.
-import enTranslation from "./locales/en/translation.json"
+// ru — язык по умолчанию и единственный гарантированный fallback, поэтому
+// только он грузится статически. en раньше лежал рядом «на всякий случай» и
+// добавлял ~370 КБ к стартовому чанку; теперь он подтягивается лениво, как и
+// остальные языки, а fallback обслуживает ru.
 import ruTranslation from "./locales/ru/translation.json"
 
 const stored = typeof window !== "undefined" ? localStorage.getItem("language") : null
@@ -13,7 +12,7 @@ const lang = stored || "ru"
 
 const localeMap: Record<string, () => Promise<Record<string, string>>> = {
   ru: () => Promise.resolve(ruTranslation),
-  en: () => Promise.resolve(enTranslation),
+  en: () => import("./locales/en/translation.json").then(m => m.default || m),
   uk: () => import("./locales/uk/translation.json").then(m => m.default || m),
   de: () => import("./locales/de/translation.json").then(m => m.default || m),
   es: () => import("./locales/es/translation.json").then(m => m.default || m),
@@ -25,13 +24,12 @@ let initPromise: Promise<void> | null = null
 function initI18n(): Promise<void> {
   if (!initPromise) {
     initPromise = (async () => {
-      // ru и en уже в памяти, остальные языки подтягиваются лениво.
+      // ru в памяти, выбранный язык — по требованию; остальные не грузим.
       const resources: Record<string, { translation: Record<string, string> }> = {
         ru: { translation: ruTranslation },
-        en: { translation: enTranslation },
       }
 
-      if (lang !== "ru" && lang !== "en") {
+      if (lang !== "ru") {
         const translation = await (localeMap[lang] || localeMap.ru)()
         resources[lang] = { translation }
       }
@@ -39,7 +37,7 @@ function initI18n(): Promise<void> {
       await i18n.use(initReactI18next).init({
         resources,
         lng: lang,
-        fallbackLng: ["en", "ru"],
+        fallbackLng: "ru",
         interpolation: {
           escapeValue: false,
         },

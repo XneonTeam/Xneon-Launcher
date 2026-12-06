@@ -12,11 +12,11 @@ test("скан с владельцем SQLite возвращает metadata, н�
       const file=path.join(root,"fixture.jar")
       await fs.writeFile(file,"fixture")
       let reads=0,hashes=0
-      mock.module("./packages/xnlc-parser/src/archive-inspection.ts",()=>({inspectArchive:async()=>{
+      mock.module("./packages/xnlc-archives/src/minecraft/archive-inspection.ts",()=>({inspectArchive:async()=>{
         reads++;return{metadata:{name:"Fixture",icon_url:"data:image/png;base64,fixture"},diagnostics:[],loaderRequirements:null}
       }}))
-      mock.module("./packages/xnlc-parser/src/utilities.ts",()=>({sha1File:async()=>{hashes++;return"sha1"},curseforgeFingerprintFile:async()=>1}))
-      const {inspectJar}=await import("./packages/xnlc-parser/src/jar-inspector.ts")
+      mock.module("./packages/xnlc-archives/src/minecraft/utilities.ts",()=>({sha1File:async()=>{hashes++;return"sha1"},curseforgeFingerprintFile:async()=>1}))
+      const {inspectJar}=await import("./packages/xnlc-archives/src/minecraft/jar-inspector.ts")
       const first=await inspectJar(file,{metadata:true,sha1:true,cacheMetadata:false})
       const second=await inspectJar(file,{metadata:true,sha1:true,cacheMetadata:false})
       assert.deepEqual(first.metadata,second.metadata)

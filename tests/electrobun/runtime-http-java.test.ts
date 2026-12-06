@@ -107,7 +107,7 @@ import { runTunnel } from "../../electrobun/main/xn-connect/relay.ts"
     })
 
     test("native encoding: точные байты Java argfile UTF-8/UTF-16LE/1251/CP866 и запрет потери данных", async () => {
-      const { encodeJavaArgFile } = await import("../../packages/xnlc-core/src/core/java-encoding.ts")
+      const { encodeJavaArgFile } = await import("../../packages/xnlc-core/src/java/java-encoding.ts")
       const samples = [
         ["UTF-8", "Привет", "d09fd180d0b8d0b2d0b5d182"],
         ["UTF-16LE", "Привет", "1f0440043804320435044204"],
@@ -194,7 +194,7 @@ import { runTunnel } from "../../electrobun/main/xn-connect/relay.ts"
       const java = process.env.XNLC_TEST_JAVA ?? (process.platform === "win32" ? "C:/Program Files/Microsoft/jdk-17.0.20.8-hotspot/bin/java.exe" : "java")
       const probe = spawnSync(java, ["-version"], { encoding: "utf8", windowsHide: true })
       if (probe.error || probe.status !== 0) { t.skip("Нужна установленная Java 11+ для source-mode smoke"); return }
-      const { writeJavaArgFileIfTooLong } = await import("../../packages/xnlc-core/src/core/java-runner.ts")
+      const { writeJavaArgFileIfTooLong } = await import("../../packages/xnlc-core/src/java/java-runner.ts")
       const directory = await fs.mkdtemp(path.join(os.tmpdir(), "xnlc-native-java-"))
       let argfile
       try {
@@ -222,7 +222,7 @@ import { runTunnel } from "../../electrobun/main/xn-connect/relay.ts"
       const written = []
       let ended = false
       const require = createRequire(import.meta.url)
-      const { JavaRunner } = loadReactModule(new URL("../../packages/xnlc-core/src/core/java-runner.ts", import.meta.url), {
+      const { JavaRunner } = loadReactModule(new URL("../../packages/xnlc-core/src/java/java-runner.ts", import.meta.url), {
         child_process: { spawn: () => child },
         fs: { existsSync: () => true, createWriteStream: () => ({ write: text => written.push(text), end: () => { ended = true } }) },
         "../utils/index.js": { getLogsDir: dir => path.join(dir, "logs"), cleanEnvForGame: env => env },
@@ -243,7 +243,7 @@ import { runTunnel } from "../../electrobun/main/xn-connect/relay.ts"
     })
 
     test("Downloader: большой HTTP-файл по-прежнему пишется потоком с прогрессом", async t => {
-      const { Downloader } = await import("../../packages/xnlc-core/src/core/downloader.ts")
+      const { Downloader } = await import("../../packages/xnlc-core/src/install/downloader.ts")
       const { url } = await fixture(t)
       const directory = await fs.mkdtemp(path.join(os.tmpdir(), "xnlc-native-download-"))
       try {

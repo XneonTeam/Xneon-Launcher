@@ -16,7 +16,7 @@
   "files": [
     "lib"
   ],
-  "dependencies": { "@xnlc/share": "workspace:*" },
+  "dependencies": {},
   "scripts": {
     "build": "bun -e \"require('node:fs').rmSync('lib',{recursive:true,force:true})\" && bun --bun run tsc -p tsconfig.json",
     "clean": "bun -e \"require('node:fs').rmSync('lib',{recursive:true,force:true})\""

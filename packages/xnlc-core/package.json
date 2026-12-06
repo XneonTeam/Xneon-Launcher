@@ -32,20 +32,20 @@
       "default": "./lib/index.js"
     },
     "./microsoft": {
-      "types": "./lib/microsoft.d.ts",
-      "default": "./lib/microsoft.js"
+      "types": "./lib/auth/microsoft.d.ts",
+      "default": "./lib/auth/microsoft.js"
     },
     "./retry": {
-      "types": "./lib/retry.d.ts",
-      "default": "./lib/retry.js"
+      "types": "./lib/net/retry.d.ts",
+      "default": "./lib/net/retry.js"
     },
     "./game-features": {
-      "types": "./lib/game-features.d.ts",
-      "default": "./lib/game-features.js"
+      "types": "./lib/launch/game-features.d.ts",
+      "default": "./lib/launch/game-features.js"
     },
     "./game-readiness": {
-      "types": "./lib/game-readiness.d.ts",
-      "default": "./lib/game-readiness.js"
+      "types": "./lib/launch/game-readiness.d.ts",
+      "default": "./lib/launch/game-readiness.js"
     }
   },
   "dependencies": {

@@ -1,7 +1,7 @@
 {
   "name": "@xnlc/archives",
   "version": "1.0.0",
-  "description": "XNLC archive toolkit — streaming ZIP extraction and packing on fflate",
+  "description": "XNLC archive toolkit — ZIP extraction/packing on fflate plus Minecraft JAR, datapack and metadata analysis",
   "type": "module",
   "author": "MAINER4IK",
   "license": "MIT",
@@ -25,6 +25,7 @@
     "prepublishOnly": "bun run build"
   },
   "devDependencies": {
+    "@types/bun": "^1.4.4",
     "@types/node": "^26.2.0",
     "typescript": "7.0.2"
   },

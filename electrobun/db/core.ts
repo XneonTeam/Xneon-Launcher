@@ -29,6 +29,44 @@ export const legacyTmpDbPath = path.join(getDataDir(), "data.db.tmp")
 
 const SQLITE_MAGIC = "SQLite format 3\u0000"
 
+/**
+ * P0-2: проверка целостности 94-МБ базы на каждом старте стоила сотни
+ * миллисекунд, а `.bak` ещё столько же. Теперь `PRAGMA quick_check`
+ * выполняется только после грязного завершения или раз в неделю, а снимок
+ * `.bak` проверяется/обновляется по возрасту, а не при каждом запуске.
+ */
+const CLEAN_SHUTDOWN_MARKER = "data.db.clean"
+const INTEGRITY_MARKER = "data.db.integrity"
+const INTEGRITY_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000
+const BACKUP_REFRESH_MS = 7 * 24 * 60 * 60 * 1000
+
+function markerPath(name: string): string {
+  return path.join(getDataDir(), name)
+}
+
+function readMarkerTime(file: string): number {
+  try {
+    const value = Number(fsSync.readFileSync(file, "utf8").trim())
+    return Number.isFinite(value) ? value : 0
+  } catch {
+    return 0
+  }
+}
+
+function writeMarkerTime(file: string): void {
+  try {
+    fsSync.writeFileSync(file, String(Date.now()))
+  } catch {
+    // Маркер — оптимизация, а не данные: его отсутствие лишь вернёт проверку.
+  }
+}
+
+/** Чистое завершение: чекпойнт WAL выполнен, база закрыта штатно. */
+function markCleanShutdown(): void {
+  writeMarkerTime(markerPath(CLEAN_SHUTDOWN_MARKER))
+}
+
+
 let dbInitialized = false
 let initialization: Promise<void> | null = null
 let database: SqliteDatabase | null = null
@@ -191,17 +229,8 @@ function verifyBackup(filename: string): void {
   }
 }
 
-function backupDatabase(db: SqliteDatabase, version: number, schemaVersion: number): void {
-  const backupBase = `${dbPath}.electrobun-v${version}-to-v${schemaVersion}`
-  let backupPath = `${backupBase}.bak`
-  if (fsSync.existsSync(backupPath)) {
-    if (version === schemaVersion) {
-      verifyBackup(backupPath)
-      return
-    }
-    backupPath = `${backupBase}.${randomUUID()}.bak`
-  }
-
+/** Снимок пишется через временный файл: оборванный VACUUM не станет `.bak`. */
+function writeBackup(db: SqliteDatabase, backupPath: string): void {
   const temporary = `${backupPath}.${randomUUID()}.tmp`
   try {
     // SQLite читает согласованный снимок, включая подтверждённые записи из WAL.
@@ -211,6 +240,29 @@ function backupDatabase(db: SqliteDatabase, version: number, schemaVersion: numb
   } finally {
     fsSync.rmSync(temporary, { force: true })
   }
+}
+
+function backupDatabase(db: SqliteDatabase, version: number, schemaVersion: number): void {
+  const backupBase = `${dbPath}.electrobun-v${version}-to-v${schemaVersion}`
+
+  if (version === schemaVersion) {
+    // Текущая версия: одного снимка достаточно. Проверять его на каждом
+    // старте незачем — файл меняется только вместе с самой базой. Раз в
+    // неделю обновляем снимок, чтобы он не устарел на годы.
+    const backupPath = `${backupBase}.bak`
+    try {
+      const stat = fsSync.statSync(backupPath)
+      if (Date.now() - stat.mtimeMs < BACKUP_REFRESH_MS) return
+    } catch {
+      // Снимка нет — создадим ниже.
+    }
+    writeBackup(db, backupPath)
+    return
+  }
+
+  // Перед миграцией снимок обязателен и уникален: предыдущая неудачная
+  // попытка не должна быть перезаписана.
+  writeBackup(db, `${backupBase}.${randomUUID()}.bak`)
 }
 
 function applyPragmas(db: SqliteDatabase): void {
@@ -258,10 +310,22 @@ async function openDatabaseCore(schemaVersion: number): Promise<void> {
       } finally {
         await file.close()
       }
+      // Маркер существует только после штатного закрытия. Снимаем его сразу:
+      // пока процесс жив, завершение считается грязным, и падение вернёт
+      // полную проверку при следующем запуске.
+      const cleanShutdown = fsSync.existsSync(markerPath(CLEAN_SHUTDOWN_MARKER))
+      if (cleanShutdown) fsSync.rmSync(markerPath(CLEAN_SHUTDOWN_MARKER), { force: true })
+      const integrityMarker = markerPath(INTEGRITY_MARKER)
+      const integrityDue = Date.now() - readMarkerTime(integrityMarker) > INTEGRITY_INTERVAL_MS
       const probe = new Database(dbPath, { readonly: true, fileMustExist: true })
       try {
         probe.pragma("busy_timeout = 5000")
-        assertIntegrity(probe)
+        // После грязного завершения или по расписанию — полная проверка.
+        // Чистый старт в пределах недели обходится без сканирования файла.
+        if (!cleanShutdown || integrityDue) {
+          assertIntegrity(probe)
+          writeMarkerTime(integrityMarker)
+        }
         const version = Number(probe.pragma("user_version", { simple: true }))
         if (version > schemaVersion) throw new Error(`Unsupported database schema version: ${version}`)
         backupDatabase(probe, version, schemaVersion)
@@ -273,7 +337,9 @@ async function openDatabaseCore(schemaVersion: number): Promise<void> {
         if (error.code === "ENOENT") return []
         throw error
       })
-      if (entries.some(name => /^data\.db[-.]/i.test(name))) {
+      if (entries.some(name => /^data\.db[-.]/i.test(name)
+        && name !== CLEAN_SHUTDOWN_MARKER
+        && name !== INTEGRITY_MARKER)) {
         throw new Error("Database is missing but recovery files exist")
       }
       await fs.mkdir(path.dirname(dbPath), { recursive: true })
@@ -295,28 +361,51 @@ export function setUserVersion(version: number): void {
   database.pragma(`user_version = ${Math.max(0, Math.floor(version))}`)
 }
 
-/** Полный чекпойнт WAL в основной файл — вызывается при выходе приложения. */
-export function flushDatabase(): void {
+/**
+ * Полная переупаковка файла БД. Нужна после разовой миграции, которая
+ * заменяет мегабайты base64 компактными ссылками: SQLite переиспользует
+ * освободившиеся страницы, но сам файл меньше не становится.
+ *
+ * Вызывается только из фоновой задачи и никогда не входит в транзакцию.
+ */
+export function vacuumDatabase(): void {
   if (!database) return
   try {
+    database.exec("VACUUM")
+  } catch (error) {
+    // Занятая БД (параллельная запись) — не ошибка миграции: повторим при
+    // следующем запуске, данные уже в безопасном состоянии.
+    console.error("[DB] VACUUM failed:", error)
+  }
+}
+
+/** Полный чекпойнт WAL в основной файл — вызывается при выходе приложения. */
+export function flushDatabase(): boolean {
+  if (!database) return false
+  try {
     database.pragma("wal_checkpoint(TRUNCATE)")
+    return true
   } catch (error) {
     console.error("[DB] wal checkpoint failed:", error)
+    return false
   }
 }
 
 /** Синхронный вариант для хуков `exit` / `will-quit`. */
 export function flushDatabaseSync(): void {
-  flushDatabase()
+  // Успешный чекпойнт на выходе — единственный признак чистого завершения,
+  // который увидит следующий запуск (см. P0-2 в openDatabaseCore).
+  if (flushDatabase()) markCleanShutdown()
 }
 
 export function closeDatabase(): void {
   dbInitialized = false
   if (!database) return
   try {
-    flushDatabase()
+    const flushed = flushDatabase()
     clearStatementCache()
     database.close(true)
+    if (flushed) markCleanShutdown()
   } catch (error) {
     console.error("[DB] close failed:", error)
   } finally {
@@ -332,6 +421,7 @@ export function closeDatabaseForUpdate(): void {
   database.close(true)
   database = null
   dbInitialized = false
+  markCleanShutdown()
 }
 
 export function getLauncherDirectory(): Promise<string> {

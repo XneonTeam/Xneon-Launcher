@@ -7,12 +7,19 @@ import { analyzeDatapack } from "./datapack.js"
 import type { ScanFile, ScanRequest, ScanResult, ScanWorkerCommand, ScanWorkerData, ScanWorkerMessage } from "./scan-worker-protocol.js"
 
 let bundledEntry: string | URL | undefined
+/**
+ * Порог, с которого крупный скан обязан идти через worker. Значение живёт
+ * только здесь: лаунчер не дублирует 48 и не управляет архитектурой.
+ */
+export const SCAN_WORKER_MIN_FILES = 48
 const inlineGate = new ScanGate(2)
 
-/** Упакованные приложения могут передать путь к своему собранному worker. */
+/** Упакованные приложения передают путь к собранному worker; порог неизменен. */
 export function setScanWorkerEntry(entry?: string | URL): void {
   bundledEntry = entry
 }
+
+const defaultWorkerEntry = new URL(import.meta.url.endsWith(".ts") ? "./scan-worker.ts" : "./scan-worker.js", import.meta.url)
 
 const workerLimit = Math.max(1, Math.min(3, availableParallelism() - 1))
 const foreground: Array<() => void> = []
@@ -148,7 +155,8 @@ export async function runScanWorker(files: ScanFile[], request: ScanRequest, onR
   signal?.throwIfAborted()
   if (!files.length) return
   const unique = [...new Map(files.map(file => [file.filePath, file])).values()]
-  if (!bundledEntry) return runScanInline(unique, request, onResult, signal)
+  // Мелкие списки дешевле разобрать inline; от 48 файлов worker обязателен.
+  if (unique.length < SCAN_WORKER_MIN_FILES) return runScanInline(unique, request, onResult, signal)
   const controller = new AbortController()
   const taskSignal = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal
   const count = Math.max(1, Math.min(workerLimit, Math.floor(unique.length / 24)))
@@ -178,7 +186,7 @@ async function runScanShard(workerData: ScanWorkerData, onResult: (result: ScanR
     if (aliases) aliases.push(filePath)
     else paths.set(key, [filePath])
   }
-  const workerPath = bundledEntry ?? new URL(import.meta.url.endsWith(".ts") ? "./scan-worker.ts" : "./scan-worker.js", import.meta.url)
+  const workerPath = bundledEntry ?? defaultWorkerEntry
   await new Promise<void>((resolve, reject) => {
     let worker: Worker | undefined, settled = false, cancelling = false, cancelTimer: ReturnType<typeof setTimeout> | undefined
     let terminal: { error?: unknown } | undefined

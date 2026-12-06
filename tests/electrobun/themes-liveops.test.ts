@@ -187,6 +187,7 @@ import { loadReactModule, reactNodes } from "../helpers/react-module.mjs"
         "./startup-theme": { writeStartupTheme() {} },
         "./runtime": { sendToRenderer: (channel, payload) => notifications.push([channel, payload]) },
         "./liveops": { selectLiveopsTheme: async ref => selections.push(ref) },
+        "./jumplist": { refreshJumpList: async () => {} },
         "../../lib/liveops-theme-refs": refs,
       })
       registerSettingsHandlers()

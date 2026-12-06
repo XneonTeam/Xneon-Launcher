@@ -1,5 +1,6 @@
 import { withArchiveEntries } from "@xnlc/archives"
 import * as toml from "toml"
+import { JAR_METADATA_NAMES, MAX_JAR_METADATA_ENTRY_SIZE, MODLOADER_IDS, findMinecraftVersionInText, normalizeLoaderLabel } from "@xnlc/parser/server-metadata"
 
 export interface JarAnalysisResult {
   minecraftVersion: string | null
@@ -8,47 +9,6 @@ export interface JarAnalysisResult {
   modId: string | null
   mainClass: string | null
   error?: string
-}
-
-// Паттерн версии Minecraft:
-//   старый формат: 1.20.1, 1.21, 1.7.10
-//   новый формат (с 2026): 26.1, 26.1.2, 25.4-snapshot-1
-//   старые снэпшоты: 24w14a
-const MC_VERSION_PATTERN = /\b(?:1\.\d{1,2}(?:\.\d{1,2})?|[2-9]\d\.\d{1,2}(?:\.\d{1,2})?(?:-snapshot-\d+)?|\d{2}w\d{2}[a-z])\b/i
-
-const MODLOADER_IDS = [
-  "vanilla", "forge", "fabric", "quilt", "neoforge",
-  "paper", "spigot", "bukkit", "purpur", "folia",
-  "sponge", "bungeecord", "velocity", "waterfall",
-]
-
-/** Метаданные JAR читаются целиком: всё, что больше, заведомо не манифест. */
-const MAX_METADATA_ENTRY_SIZE = 2_000_000
-const METADATA_NAMES = new Set(["meta-inf/manifest.mf", "version.json", "meta-inf/version.json", "fabric.mod.json", "meta-inf/mods.toml", "meta-inf/neoforge.mods.toml", "meta-inf/installer.json"])
-
-function findMcVersionInText(text: string): string | null {
-  const match = MC_VERSION_PATTERN.exec(text)
-  return match ? match[0] : null
-}
-
-function normalizeLoader(label: string | null): { loaderId: string | null; loaderLabel: string | null } {
-  if (!label) return { loaderId: null, loaderLabel: null }
-  const l = label.toLowerCase()
-  if (l.includes("neoforge")) return { loaderId: "neoforge", loaderLabel: "NeoForge" }
-  if (l.includes("forge")) return { loaderId: "forge", loaderLabel: "Forge" }
-  if (l.includes("fabric")) return { loaderId: "fabric", loaderLabel: "Fabric" }
-  if (l.includes("quilt")) return { loaderId: "quilt", loaderLabel: "Quilt" }
-  if (l.includes("purpur")) return { loaderId: "purpur", loaderLabel: "Purpur" }
-  if (l.includes("folia")) return { loaderId: "folia", loaderLabel: "Folia" }
-  if (l.includes("spigot")) return { loaderId: "spigot", loaderLabel: "Spigot" }
-  if (l.includes("bukkit")) return { loaderId: "bukkit", loaderLabel: "Bukkit" }
-  if (l.includes("paper")) return { loaderId: "paper", loaderLabel: "Paper" }
-  if (l.includes("velocity")) return { loaderId: "velocity", loaderLabel: "Velocity" }
-  if (l.includes("waterfall")) return { loaderId: "waterfall", loaderLabel: "Waterfall" }
-  if (l.includes("bungee")) return { loaderId: "bungeecord", loaderLabel: "BungeeCord" }
-  if (l.includes("sponge")) return { loaderId: "sponge", loaderLabel: "Sponge" }
-  if (l.includes("vanilla") || l.includes("minecraft")) return { loaderId: "vanilla", loaderLabel: "Vanilla" }
-  return { loaderId: null, loaderLabel: label }
 }
 
 export async function analyzeServerJar(jarPath: string): Promise<JarAnalysisResult> {
@@ -72,11 +32,11 @@ export async function analyzeServerJar(jarPath: string): Promise<JarAnalysisResu
       names = infos.map(file => file.name)
       for (const file of infos) {
         const name = file.name.toLowerCase()
-        if (!file.directory && !file.symlink && METADATA_NAMES.has(name) && !contents.has(name)) {
+        if (!file.directory && !file.symlink && JAR_METADATA_NAMES.has(name) && !contents.has(name)) {
           contents.set(name, await read(file))
         }
       }
-    }, { maxEntrySize: MAX_METADATA_ENTRY_SIZE, maxTotalSize: 16 * 1024 * 1024 })
+    }, { maxEntrySize: MAX_JAR_METADATA_ENTRY_SIZE, maxTotalSize: 16 * 1024 * 1024 })
   } catch (error) {
     result.error = error instanceof Error && "code" in error && error.code === "IO_ERROR"
       ? "Файл не найден" : "Не удалось прочитать метаданные JAR"
@@ -96,7 +56,7 @@ export async function analyzeServerJar(jarPath: string): Promise<JarAnalysisResu
 
     const implTitle = /Implementation-Title:\s*([^\r\n]+)/i.exec(text)
     if (implTitle) {
-      const norm = normalizeLoader(implTitle[1].trim())
+      const norm = normalizeLoaderLabel(implTitle[1].trim())
       if (norm.loaderId && !result.loaderId) {
         result.loaderId = norm.loaderId
         result.loaderLabel = norm.loaderLabel
@@ -106,7 +66,7 @@ export async function analyzeServerJar(jarPath: string): Promise<JarAnalysisResu
     for (const key of ["Minecraft-Version:", "Minecraft-Version-Id:", "Implementation-Version:"]) {
       const m = new RegExp(`${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*([^\\r\\n]+)`, "i").exec(text)
       if (m) {
-        const version = findMcVersionInText(m[1])
+        const version = findMinecraftVersionInText(m[1])
         if (version && !result.minecraftVersion) {
           result.minecraftVersion = version
         }
@@ -144,7 +104,7 @@ export async function analyzeServerJar(jarPath: string): Promise<JarAnalysisResu
           const data = JSON.parse(text)
           result.modId = typeof data.id === "string" && data.id.length ? data.id : null
           if (!result.minecraftVersion && data.depends?.minecraft) {
-            const version = findMcVersionInText(String(data.depends.minecraft))
+            const version = findMinecraftVersionInText(String(data.depends.minecraft))
             if (version) result.minecraftVersion = version
           }
         } catch {}
@@ -170,14 +130,14 @@ export async function analyzeServerJar(jarPath: string): Promise<JarAnalysisResu
           if (!result.minecraftVersion) {
             const dependencies = Object.values(data.dependencies ?? {}).flat() as Array<{ modId?: string; versionRange?: string }>
             const raw = dependencies.find(item => item?.modId === "minecraft")?.versionRange ?? data.minecraft_version ?? data.minecraft ?? ""
-            const version = findMcVersionInText(String(raw))
+            const version = findMinecraftVersionInText(String(raw))
             if (version) result.minecraftVersion = version
           }
         } catch {
           // fallback: regex
           const m = /(?:minecraft_version|minecraft)\s*=\s*["']?([^"'\r\n]+)/i.exec(text)
           if (m) {
-            const version = findMcVersionInText(m[1])
+            const version = findMinecraftVersionInText(m[1])
             if (version && !result.minecraftVersion) result.minecraftVersion = version
           }
         }

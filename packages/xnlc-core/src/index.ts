@@ -46,15 +46,15 @@ export type {
 } from "./types/index.js";
 
 // Core
-export { MetaClient } from "./core/meta-client.js";
-export { VersionResolver } from "./core/version-resolver.js";
-export { Downloader } from "./core/downloader.js";
-export { LibrariesManager } from "./core/libraries-manager.js";
-export { AssetsManager } from "./core/assets-manager.js";
-export { NativesExtractor } from "./core/natives-extractor.js";
-export { LaunchBuilder } from "./core/launch-builder.js";
-export { JavaRunner } from "./core/java-runner.js";
-export { JavaManager } from "./core/java-manager.js";
+export { MetaClient } from "./meta/meta-client.js";
+export { VersionResolver } from "./meta/version-resolver.js";
+export { Downloader } from "./install/downloader.js";
+export { LibrariesManager } from "./install/libraries-manager.js";
+export { AssetsManager } from "./install/assets-manager.js";
+export { NativesExtractor } from "./install/natives-extractor.js";
+export { LaunchBuilder } from "./launch/launch-builder.js";
+export { JavaRunner } from "./java/java-runner.js";
+export { JavaManager } from "./java/java-manager.js";
 
 // Loaders
 export { ForgeHandler } from "./loaders/forge-handler.js";
@@ -70,13 +70,13 @@ export { LoaderResolver } from "./loaders/loader-resolver.js";
 export type { ILoaderHandler } from "./loaders/types.js";
 
 // Services
-export { XnlcVersionService } from "./services/version-service.js";
-export { XnlcLoaderService } from "./services/loader-service.js";
-export { XnlcLaunchPipeline } from "./services/launch-pipeline.js";
+export { XnlcVersionService } from "./meta/version-service.js";
+export { XnlcLoaderService } from "./install/loader-service.js";
+export { XnlcLaunchPipeline } from "./launch/launch-pipeline.js";
 
 // Core - Singleton
-export { getLoaderMetaClient } from "./core/loader-meta-client-singleton.js";
-export { LoaderMetaClient } from "./core/loader-meta-client.js";
+export { getLoaderMetaClient } from "./meta/loader-meta-client-singleton.js";
+export { LoaderMetaClient } from "./meta/loader-meta-client.js";
 
 // Auth
 export { AuthManager } from "./auth/auth-manager.js";
@@ -88,7 +88,7 @@ export {
   getDefaultMinecraftRoot,
   getDefaultMinecraftRootFromEnv,
   resolveLaunchRequest,
-} from "./launch-utils.js";
+} from "./launch/launch-utils.js";
 export type {
   AuthorizationAccount,
   LaunchRequestOptions,
@@ -96,7 +96,7 @@ export type {
   MinecraftRootEnvOptions,
   ResolvedLaunchRequest,
   XnlcHandlerLike,
-} from "./launch-utils.js";
+} from "./launch/launch-utils.js";
 
 // Utils
 export {
@@ -138,8 +138,8 @@ export {
 } from "./utils/index.js";
 
 // Handler - Simple API
-export { XnlcHandler, createDefaultHandler } from "./handler.js";
-export type { DefaultHandlerOptions, HandlerOptions, LaunchOptions, VersionInfo, ModLoaderInfo } from "./handler.js";
+export { XnlcHandler, createDefaultHandler } from "./cli/handler.js";
+export type { DefaultHandlerOptions, HandlerOptions, LaunchOptions, VersionInfo, ModLoaderInfo } from "./cli/handler.js";
 
 // Utils - Version JSON
 export { getRequiredJavaVersion } from "./utils/version-json.js";
@@ -155,5 +155,5 @@ export { applyBmclapiEnv } from "./config.js";
 export { LaunchError } from "./errors/launch-error.js";
 
 // Retry / Backoff
-export { withRetry, fetchWithRetry, isRetryableError } from "./retry.js";
-export type { RetryOptions } from "./retry.js";
+export { withRetry, fetchWithRetry, isRetryableError } from "./net/retry.js";
+export type { RetryOptions } from "./net/retry.js";

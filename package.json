@@ -61,6 +61,8 @@
     "build:canary": "bun run prepare:desktop && bun run typecheck && bun run build:renderer && bun run build:workers && bun scripts/electrobun.mjs build --env=canary",
     "test:prepare": "bun scripts/gen-repository-identity.ts && bun scripts/electrobun.mjs prepare && bun scripts/gen-credentials.mjs && bun scripts/gen-agent-ipc-catalog.mjs && bun run --filter \"@xnlc/*\" build && bun scripts/build-electrobun-tests.mjs",
     "test:desktop": "bun run test:prepare && bun test tests/electrobun",
+    "check:agent-catalog": "bun scripts/gen-agent-ipc-catalog.mjs --check",
+    "test:core": "bun run --filter @xnlc/types build && bun run --filter @xnlc/urls build && bun run --filter @xnlc/archives build && bun test packages/xnlc-core/tests",
     "test:parser": "bun run --filter @xnlc/archives build && bun run --filter @xnlc/parser build && bun scripts/test-parser.mjs offline",
     "test:integration": "bun run test:prepare && bun scripts/test-parser.mjs integration",
     "test:archives": "bun run --filter @xnlc/archives build && bun test packages/xnlc-archives/tests",

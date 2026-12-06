@@ -3,16 +3,16 @@ const XNLC_USER_AGENT = typeof XNLC_APPLICATION_USER_AGENT === "string" ? XNLC_A
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, statSync, unlinkSync, writeFileSync } from "fs";
 import { createHash } from "node:crypto";
 import path from "path";
-import { AuthManager } from "./auth/auth-manager.js";
-import { getAuthlibInjectorAllowedHosts } from "./config.js";
-import { URLS } from "./constants/urls.js";
+import { AuthManager } from "../auth/auth-manager.js";
+import { getAuthlibInjectorAllowedHosts } from "../config.js";
+import { URLS } from "../constants/urls.js";
 import type {
   AuthSession,
   OfflineAuth,
   LoaderType,
   VersionJson,
   LaunchAuth
-} from "./types/index.js";
+} from "../types/index.js";
 
 export type LaunchRequestOptions = {
   mcVersion?: string;

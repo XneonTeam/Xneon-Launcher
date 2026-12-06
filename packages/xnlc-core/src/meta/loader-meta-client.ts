@@ -5,7 +5,7 @@
 
 import { URLS } from "../constants/urls.js";
 import { LoaderMetaIndex, LoaderMetaVersion } from "../types/index.js";
-import { fetchWithTimeout, withRetry } from "../retry.js";
+import { fetchWithTimeout, withRetry } from "../net/retry.js";
 
 /** Таймаут одного запроса к Prism meta, чтобы офлайн не вешал запуск. */
 const DEFAULT_TIMEOUT_MS = 10_000;

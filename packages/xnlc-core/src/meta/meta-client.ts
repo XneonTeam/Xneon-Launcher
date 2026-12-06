@@ -9,7 +9,7 @@ import { URLS } from "../constants/urls.js";
 import { rewriteMinecraftUrl } from "@xnlc/urls/minecraft";
 import type { LoaderMetaClient } from "./loader-meta-client.js";
 import { getLoaderMetaClient } from "./loader-meta-client-singleton.js";
-import { withRetry, fetchWithTimeout } from "../retry.js";
+import { withRetry, fetchWithTimeout } from "../net/retry.js";
 import * as path from "path";
 import * as fs from "fs/promises";
 import { libraryNameToPath } from "../utils/index.js";

@@ -15,13 +15,13 @@ import {
   VersionJson,
   DownloadProgressCallback,
 } from "../types/index.js";
-import { VersionResolver } from "../core/version-resolver.js";
-import { LibrariesManager } from "../core/libraries-manager.js";
-import { AssetsManager } from "../core/assets-manager.js";
-import { NativesExtractor } from "../core/natives-extractor.js";
-import { LaunchBuilder } from "../core/launch-builder.js";
-import { JavaRunner } from "../core/java-runner.js";
-import { JavaManager } from "../core/java-manager.js";
+import { VersionResolver } from "../meta/version-resolver.js";
+import { LibrariesManager } from "../install/libraries-manager.js";
+import { AssetsManager } from "../install/assets-manager.js";
+import { NativesExtractor } from "../install/natives-extractor.js";
+import { LaunchBuilder } from "./launch-builder.js";
+import { JavaRunner } from "../java/java-runner.js";
+import { JavaManager } from "../java/java-manager.js";
 import { getVersionDir } from "../utils/index.js";
 import {
   shouldRepairOptifineProfile as checkRepairOptifine,
@@ -32,11 +32,11 @@ import {
   ProgressTracker,
   withStage,
   formatLibrarySummary,
-} from "./shared-helpers.js";
-import { XnlcVersionService } from "./version-service.js";
-import { XnlcLoaderService } from "./loader-service.js";
-import { PROFILE_REVISION } from "../core/profile-builder.js";
-import { LegacyPreparation } from "../core/legacy-preparation.js";
+} from "../utils/shared-helpers.js";
+import { XnlcVersionService } from "../meta/version-service.js";
+import { XnlcLoaderService } from "../install/loader-service.js";
+import { PROFILE_REVISION } from "./profile-builder.js";
+import { LegacyPreparation } from "./legacy-preparation.js";
 
 /** Загрузчики, чьи профили собирает ProfileBuilder (для них проверяем ревизию). */
 const PROFILE_BUILDER_LOADERS = new Set(["forge", "neoforge", "optifine", "liteloader", "fabric", "fabric-legacy", "quilt"]);

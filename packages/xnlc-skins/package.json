@@ -32,7 +32,6 @@
   "dependencies": {
     "pngjs": "^7.0.0",
     "@xnlc/urls": "workspace:*",
-    "@xnlc/core": "workspace:*",
     "@xnlc/types": "workspace:*"
   },
   "scripts": {

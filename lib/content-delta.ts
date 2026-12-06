@@ -5,9 +5,23 @@ export type ContentManifest = { mods: Record<string,string>; resourcepacks: Reco
 export type RowDelta = { upsert: ContentRows["mods"]; remove: string[]; order?: string[] }
 export type ContentDelta = { mods:RowDelta;resourcepacks:RowDelta;shaders:RowDelta;installedMods:{upsert:Record<string,string>;remove:string[]};manifest:ContentManifest }
 const sections=["mods","resourcepacks","shaders"] as const
-async function digest(value:unknown):Promise<string>{
+/**
+ * Манифест сравнивает строки между сканами, а не защищает данные, поэтому
+ * криптостойкость не нужна. SHA-256 через `crypto.subtle` был асинхронным и
+ * давал микрозадачи на каждую строку сотен модов; два независимых 32-битных
+ * прохода (64 бита на выходе) считаются синхронно и от коллизий защищены с
+ * запасом для сравнения DTO в пределах одной сессии.
+ */
+function digest(value:unknown):string{
   const json=JSON.stringify(value,(_key,item)=>item&&typeof item==="object"&&!Array.isArray(item)?Object.fromEntries(Object.keys(item).sort().map(key=>[key,item[key]])):item)
-  return [...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(json)))].map(byte=>byte.toString(16).padStart(2,"0")).join("")
+  let h1=0x811c9dc5,h2=0x9e3779b9
+  for(let i=0;i<json.length;i++){
+    const code=json.charCodeAt(i)
+    h1=Math.imul(h1^code,0x01000193)
+    h2=Math.imul(h2^code,0x85ebca6b)
+    h2^=h2>>>13
+  }
+  return (h1>>>0).toString(16).padStart(8,"0")+(h2>>>0).toString(16).padStart(8,"0")
 }
 export async function contentManifest(content:ContentRows,previous?:{content:Partial<ContentRows>;manifest:ContentManifest}):Promise<ContentManifest>{
   const manifest:ContentManifest={mods:Object.create(null),resourcepacks:Object.create(null),shaders:Object.create(null),installedMods:{...content.installedMods}}
@@ -17,7 +31,7 @@ export async function contentManifest(content:ContentRows,previous?:{content:Par
       // UI может сохранить известного автора при пустом scanner author. Пока
       // строка та же, сравниваем с её scanner DTO, а не с этим fallback.
       const known=old.get(item.slug)===item?previous?.manifest[key][item.slug]:undefined
-      manifest[key][item.slug]=known??await digest(normalizeContentDto(item))
+      manifest[key][item.slug]=known??digest(normalizeContentDto(item))
     }
   }
   return manifest

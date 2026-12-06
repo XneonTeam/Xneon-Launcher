@@ -9,7 +9,7 @@
 // Ошибка всегда приходит в виде `LabyRequestError` с полем `api` — UI получает
 // готовое состояние ошибки, а не текст исключения.
 
-import { fetchWithRetry } from "@xnlc/core/retry"
+import { fetchWithRetry } from "@xnlc/urls/retry"
 import type { LabyApiError } from "@xnlc/types"
 
 declare const XNLC_APPLICATION_USER_AGENT: string | undefined

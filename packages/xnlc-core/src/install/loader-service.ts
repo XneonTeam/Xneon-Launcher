@@ -19,9 +19,9 @@ import { parseOptifineFilename, OptifineVersion } from "../loaders/optifine-hand
 import {
   getRequiredJavaVersion as resolveJavaVersion,
 } from "../utils/index.js";
-import { VersionResolver } from "../core/version-resolver.js";
-import { getLoaderMetaClient } from "../core/loader-meta-client-singleton.js";
-import { compareVersionParts } from "./shared-helpers.js";
+import { VersionResolver } from "../meta/version-resolver.js";
+import { getLoaderMetaClient } from "../meta/loader-meta-client-singleton.js";
+import { compareVersionParts } from "../utils/shared-helpers.js";
 
 /**
  * Результат разрешения выбора загрузчика. `loaderVersionChanged` нужен

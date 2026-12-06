@@ -10,6 +10,7 @@ import { dbHelpers, type GameSessionRow } from "../db"
 import { sendToRenderer } from "./runtime"
 import { getActiveGameSession, getActiveServerSessions } from "./session-tracker"
 import { listTrashedBuildMeta } from "./builds/trash-meta"
+import { publicContentIcon } from "./builds/content-icon-assets"
 import type { GameSessionInfo, StatsOverview, StatsRange } from "@xnlc/types" with { "resolution-mode": "import" }
 
 const DAY_MS = 86_400_000
@@ -109,7 +110,12 @@ export async function buildOverview(range?: StatsRange): Promise<StatsOverview> 
   // сборок) — и делал это на каждом обновлении страницы статистики (раз в 5 с).
   const builds = await dbHelpers.loadBuildsLight()
   const buildNames = new Map(builds.map((b) => [b.id, b.name]))
-  const buildIcons = new Map(builds.map((b) => [b.id, b.icon]))
+  // В БД лежит компактный маркер: в renderer отдаём разрешённый session URL,
+  // иначе <img> статистики не найдёт файл.
+  const buildIcons = new Map<string, string>()
+  for (const build of builds) {
+    buildIcons.set(build.id, build.icon ? await publicContentIcon(build.icon).catch(() => build.icon) : "")
+  }
 
   // Сборки в корзине: запись в `builds` удаляется сразу при перемещении в
   // корзину, а сессии остаются до её очистки. Без снапшота метаданных у такой
@@ -118,9 +124,10 @@ export async function buildOverview(range?: StatsRange): Promise<StatsOverview> 
   const trashedBuilds = await listTrashedBuildMeta()
   const trashedByName = new Map<string, { name?: string; icon?: string }>()
   for (const meta of trashedBuilds) {
+    const icon = meta.icon ? await publicContentIcon(meta.icon).catch(() => meta.icon) : undefined
     if (meta.id && !buildNames.has(meta.id)) buildNames.set(meta.id, meta.name ?? "")
-    if (meta.id && meta.icon && !buildIcons.has(meta.id)) buildIcons.set(meta.id, meta.icon)
-    if (meta.name) trashedByName.set(meta.name, meta)
+    if (meta.id && icon && !buildIcons.has(meta.id)) buildIcons.set(meta.id, icon)
+    if (meta.name) trashedByName.set(meta.name, { ...meta, icon })
   }
 
   /** Иконка сборки: сначала БД, затем снапшот корзины по имени сессии. */

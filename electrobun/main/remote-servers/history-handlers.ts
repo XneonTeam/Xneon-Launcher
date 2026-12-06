@@ -12,6 +12,7 @@ import { inspectJar } from "@xnlc/parser"
 import { archiveService } from "../archives/service"
 import { ShareWorktree } from "../share/worktree"
 import { enrichServerContent } from "./content-presentation"
+import { publicContentIcon } from "../builds/content-icon-assets"
 
 const engines = new Map<string, ServerHistory>()
 const deleting = new Set<string>()
@@ -90,7 +91,10 @@ export function registerServerHistoryHandlers() {
                 }
               }
               const icon = cached?.icon || inspected.metadata?.icon_url
-              const iconUrl = icon && icon.length < maxIconLength && icon.length < budget ? icon : undefined
+              // Маркер/старый base64 превращаем в session URL до проверки
+              // бюджета: иначе в ответ уходили бы мегабайты data-строки.
+              const publicUrl = icon ? await publicContentIcon(icon).catch(() => "") : undefined
+              const iconUrl = publicUrl && publicUrl.length < maxIconLength && publicUrl.length < budget ? publicUrl : undefined
               budget -= iconUrl?.length ?? 0
               presentation[entry.sha256] = { name: name || path.basename(entry.path).replace(/\.jar(?:\.disabled)?$/i, ""), version, author, iconUrl, source: cached?.source === "modrinth" || cached?.source === "curseforge" ? cached.source : "local", projectId: cached?.source === "curseforge" ? String(cached.modId || "") || undefined : cached?.projectId || undefined }
               if (inspected.sha1) metadataEntries.push({ sha1: inspected.sha1, metadata: presentation[entry.sha256] })

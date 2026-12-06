@@ -212,6 +212,16 @@ function createTables() {
       duration INTEGER NOT NULL DEFAULT 0
     )
   `)
+
+  // Маркеры фоновой миграции иконок из base64 в файловое хранилище: строка
+  // появляется только после успешной перезаписи сборки, поэтому прерывание
+  // безопасно повторяется со следующего запуска.
+  run(`
+    CREATE TABLE IF NOT EXISTS content_icon_migrations (
+      build_id TEXT PRIMARY KEY,
+      done_at INTEGER NOT NULL
+    )
+  `)
 }
 
 function addColumnIfMissing(table: string, column: string, ddl: string) {
@@ -294,6 +304,11 @@ function migrateResources() {
   addColumnIfMissing("resources", "fileId", "fileId INTEGER")
   addColumnIfMissing("resources", "cfChecked", "cfChecked INTEGER NOT NULL DEFAULT 0")
   addColumnIfMissing("resources", "parserVersion", "parserVersion TEXT NOT NULL DEFAULT ''")
+  // Отрицательный кэш CurseForge: время последней проверки и уже посчитанный
+  // отпечаток. Без них каждый старт заново читал JAR ради fingerprint, даже
+  // если файла на CurseForge нет.
+  addColumnIfMissing("resources", "cfCheckedAt", "cfCheckedAt INTEGER NOT NULL DEFAULT 0")
+  addColumnIfMissing("resources", "fingerprint", "fingerprint INTEGER")
 }
 
 function migrateSkinLibrary() {
@@ -350,6 +365,12 @@ function createIndexes() {
   run("CREATE INDEX IF NOT EXISTS idx_skin_library_source ON skin_library (accountId, sourceId)")
   run("CREATE INDEX IF NOT EXISTS idx_mc_servers_trashedAt ON mc_servers (trashedAt)")
   run("CREATE INDEX IF NOT EXISTS idx_resources_updatedAt ON resources (updatedAt DESC)")
+  // Точечные выборки исторического содержимого и Share шли полным сканом
+  // resources (десятки тысяч строк). Обе пары — точное совпадение.
+  run("CREATE INDEX IF NOT EXISTS idx_resources_project_version ON resources (projectId, versionId)")
+  run("CREATE INDEX IF NOT EXISTS idx_resources_mod_file ON resources (modId, fileId)")
+  // findBuildByName вызывается на выходе из игры и при восстановлении из корзины.
+  run("CREATE INDEX IF NOT EXISTS idx_builds_name ON builds (name)")
 }
 
 export { DEFAULT_SETTINGS }
@@ -365,7 +386,7 @@ export { DEFAULT_SETTINGS }
  * сама делает PRAGMA table_info), повышение версии — для журнала.
 
  */
-export const SCHEMA_VERSION = 14
+export const SCHEMA_VERSION = 15
 
 function readUserVersion(): number {
   const rows = queryAll<{ user_version?: number }>("PRAGMA user_version")

@@ -54,6 +54,15 @@ describe("реестр адресов без адаптеров", () => {
     }
   })
 
+  test("launcher.mojang.com без зеркала сохраняет адрес: объекты /v1/objects/… отдаёт именно он", () => {
+    delete process.env.XNLC_URL_MOJANG_META
+    const jar = "https://launcher.mojang.com/v1/objects/b6cb68afde1d9cf4a20cbf27fa90d0828bf440a4/client.jar"
+    expect(rewriteMinecraftUrl(jar)).toBe(jar)
+    expect(rewriteMinecraftUrl("https://launchermeta.mojang.com/mc/game/version_manifest_v2.json")).toBe("https://launchermeta.mojang.com/mc/game/version_manifest_v2.json")
+    process.env.XNLC_URL_MOJANG_META = " https://meta.example/base/// "
+    expect(rewriteMinecraftUrl(jar)).toBe("https://meta.example/base/v1/objects/b6cb68afde1d9cf4a20cbf27fa90d0828bf440a4/client.jar")
+  })
+
   test("общие API сохраняют адреса и экранирование имён файлов", () => {
     expect(AUTH_URLS.minecraftProfile).toBe("https://api.minecraftservices.com/minecraft/profile")
     expect(CONTENT_URLS.modrinthApi).toBe("https://api.modrinth.com/v2")

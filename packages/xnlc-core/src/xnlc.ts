@@ -18,22 +18,22 @@ import {
   LoaderInstallResult,
   MojangVersionEntry,
 } from "./types/index.js";
-import { MetaClient } from "./core/meta-client.js";
-import { VersionResolver } from "./core/version-resolver.js";
-import { Downloader } from "./core/downloader.js";
-import { LibrariesManager } from "./core/libraries-manager.js";
-import { AssetsManager } from "./core/assets-manager.js";
-import { NativesExtractor } from "./core/natives-extractor.js";
-import { LaunchBuilder } from "./core/launch-builder.js";
-import { JavaRunner } from "./core/java-runner.js";
-import { JavaManager } from "./core/java-manager.js";
+import { MetaClient } from "./meta/meta-client.js";
+import { VersionResolver } from "./meta/version-resolver.js";
+import { Downloader } from "./install/downloader.js";
+import { LibrariesManager } from "./install/libraries-manager.js";
+import { AssetsManager } from "./install/assets-manager.js";
+import { NativesExtractor } from "./install/natives-extractor.js";
+import { LaunchBuilder } from "./launch/launch-builder.js";
+import { JavaRunner } from "./java/java-runner.js";
+import { JavaManager } from "./java/java-manager.js";
 import { LoaderResolver } from "./loaders/loader-resolver.js";
 import { AuthManager } from "./auth/auth-manager.js";
 import type { OptifineVersion } from "./loaders/optifine-handler.js";
 import { getGameDirStructure, getOSInfo, getRequiredJavaVersion as resolveRequiredJavaVersion } from "./utils/index.js";
-import { XnlcVersionService } from "./services/version-service.js";
-import { XnlcLoaderService } from "./services/loader-service.js";
-import { XnlcLaunchPipeline } from "./services/launch-pipeline.js";
+import { XnlcVersionService } from "./meta/version-service.js";
+import { XnlcLoaderService } from "./install/loader-service.js";
+import { XnlcLaunchPipeline } from "./launch/launch-pipeline.js";
 
 export class Xnlc {
   // Core components (public for backward compat)

@@ -118,6 +118,8 @@ import storage from "../../dist-electrobun-tests/main/data-location.js"
   describe("profile-startup", () => {
     test("снимок сохраняет данные из активного WAL до транзакционной миграции", async t => {
       const { dbPath, run, openWriter } = await fixture(t)
+      const schemaVersion = Number(/SCHEMA_VERSION\s*=\s*(\d+)/.exec(await readFile("electrobun/db/migrations.ts", "utf8"))?.[1])
+      assert.ok(Number.isSafeInteger(schemaVersion) && schemaVersion > 11)
       const writer = openWriter()
       writer.exec("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT)")
       writer.exec("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA user_version=11; INSERT INTO settings VALUES ('profile-marker', 'saved in WAL')")
@@ -127,11 +129,14 @@ import storage from "../../dist-electrobun-tests/main/data-location.js"
     migrations.initializeSchema()
     core.closeDatabase()
   `)
-      const backup = new Database(dbPath + ".electrobun-v11-to-v14.bak", { readonly: true })
+      // Снимок перед миграцией получает уникальное имя: прежняя попытка не перезаписывается.
+      const backupName = (await readdir(path.dirname(dbPath))).find(name => name.startsWith("data.db.electrobun-v11-to-v") && name.endsWith(".bak"))
+      assert.ok(backupName, "backup before migration was not created")
+      const backup = new Database(path.join(path.dirname(dbPath), backupName), { readonly: true })
       try {
         assert.equal(backup.query("PRAGMA user_version").get().user_version, 11)
         assert.equal(backup.query("SELECT value FROM settings WHERE key='profile-marker'").get().value, "saved in WAL")
-        assert.equal(writer.prepare("PRAGMA user_version").get().user_version, 14)
+        assert.equal(writer.prepare("PRAGMA user_version").get().user_version, schemaVersion)
         assert.equal(writer.prepare("SELECT value FROM settings WHERE key='profile-marker'").get().value, "saved in WAL")
       } finally {
         backup.close()

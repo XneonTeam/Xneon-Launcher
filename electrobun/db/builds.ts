@@ -341,11 +341,20 @@ export async function saveAllBuilds(builds: Array<BuildJson | BuildLightJson>): 
     // Тяжёлый контент уже сохранённых сборок: интерфейс может присылать «лёгкие»
     // сборки (списки грузятся по требованию), и тогда пустые
     // mods/resourcepacks/shaders означают «не загружено», а не «удалено».
+    //
+    // Читаем только строки, которые действительно сохраняются: раньше здесь
+    // выбирались все сборки целиком (десятки мегабайт JSON), хотя массовое
+    // сохранение обычно приносит одну новую/импортированную сборку.
     const previousContent = new Map<string, { mods: string; resourcepacks: string; shaders: string; installedMods: string }>()
-    for (const row of queryAll<{ id: string; mods: string; resourcepacks: string; shaders: string; installedMods: string }>(
-      "SELECT id, mods, COALESCE(resourcepacks,'[]') AS resourcepacks, COALESCE(shaders,'[]') AS shaders, COALESCE(installedMods,'{}') AS installedMods FROM builds",
-    )) {
-      previousContent.set(row.id, row)
+    const savedIds = [...new Set(builds.map(build => build.id).filter(Boolean))]
+    if (savedIds.length > 0) {
+      const placeholders = savedIds.map(() => "?").join(",")
+      for (const row of queryAll<{ id: string; mods: string; resourcepacks: string; shaders: string; installedMods: string }>(
+        `SELECT id, mods, COALESCE(resourcepacks,'[]') AS resourcepacks, COALESCE(shaders,'[]') AS shaders, COALESCE(installedMods,'{}') AS installedMods FROM builds WHERE id IN (${placeholders})`,
+        savedIds,
+      )) {
+        previousContent.set(row.id, row)
+      }
     }
     const keepOr = (incoming: unknown, previous: string | undefined, fallback: string): string => {
       const isEmpty = Array.isArray(incoming)
@@ -705,15 +714,24 @@ export async function updateBuildFields(buildId: string, fields: Partial<BuildJs
       // поэтому смысл сброса сохраняется.
       stored = NOT_NULL_TEXT_COLUMNS.has(column) ? "" : null
     }
-    sets.push(`${column === "group" ? "[group]" : column} = ?`)
-    params.push(stored)
+    // Контент, совпавший с уже лежащим в БД, не перезаписываем: JSON на сборку
+    // весит мегабайты, а патч приходит после каждого пересканирования.
+    const unchanged = contentKeys.has(key) && existingRow !== undefined && stored === existingRow[key]
+    if (!unchanged) {
+      sets.push(`${column === "group" ? "[group]" : column} = ?`)
+      params.push(stored)
+    }
 
     // Счётчик пишем вместе со списком (и только если вызывающий не передал его
     // явно): пропущенный guard'ом столбец не должен трогать свой счётчик.
     const counterColumn = contentCounterColumns[key]
     if (counterColumn && Array.isArray(value) && effectiveFields[counterColumn] === undefined) {
-      sets.push(`${counterColumn} = ?`)
-      params.push(value.length)
+      const countUnchanged = existingRow !== undefined
+        && Number(existingRow[counterColumn] ?? NaN) === value.length
+      if (!countUnchanged) {
+        sets.push(`${counterColumn} = ?`)
+        params.push(value.length)
+      }
     }
   }
 
@@ -722,4 +740,42 @@ export async function updateBuildFields(buildId: string, fields: Partial<BuildJs
   // Чтение «existing» и запись идут по одному соединению без await между ними,
   // поэтому промежуточная правка из другого обработчика невозможна.
   run(`UPDATE builds SET ${sets.join(", ")} WHERE id = ?`, params)
+}
+
+/** Сборки, в JSON которых ещё остались встроенные data-URL иконки. */
+export function listBuildsWithLegacyIcons(): Array<{ id: string; mods: string; resourcepacks: string; shaders: string }> {
+  if (!isDbAvailable()) return []
+  return queryAll<{ id: string; mods: string; resourcepacks: string; shaders: string }>(
+    `SELECT id, mods, COALESCE(resourcepacks,'[]') AS resourcepacks, COALESCE(shaders,'[]') AS shaders
+       FROM builds
+      WHERE instr(mods, 'data:image/') > 0
+         OR instr(COALESCE(resourcepacks,''), 'data:image/') > 0
+         OR instr(COALESCE(shaders,''), 'data:image/') > 0`,
+  )
+}
+
+/** Перезапись только изменённых контентных колонок (миграция иконок). */
+export function updateBuildContentColumns(buildId: string, columns: Partial<Record<"mods" | "resourcepacks" | "shaders", string>>): void {
+  if (!isDbAvailable()) return
+  const sets: string[] = []
+  const params: unknown[] = []
+  for (const key of ["mods", "resourcepacks", "shaders"] as const) {
+    const value = columns[key]
+    if (value === undefined) continue
+    sets.push(`${key} = ?`)
+    params.push(value)
+  }
+  if (sets.length === 0) return
+  params.push(buildId)
+  run(`UPDATE builds SET ${sets.join(", ")} WHERE id = ?`, params)
+}
+
+export function listContentIconMigrations(): string[] {
+  if (!isDbAvailable()) return []
+  return queryAll<{ build_id: string }>("SELECT build_id FROM content_icon_migrations").map(row => row.build_id)
+}
+
+export function markContentIconMigration(buildId: string): void {
+  if (!isDbAvailable()) return
+  run("INSERT OR IGNORE INTO content_icon_migrations (build_id, done_at) VALUES (?, ?)", [buildId, Date.now()])
 }

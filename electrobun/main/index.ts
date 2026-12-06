@@ -7,29 +7,11 @@ import { registerShutdownTask, SHUTDOWN_PRIORITY } from "../platform/shutdown"
 import { registerThemeFiles } from "./theme-files.js"
 import "./auth"
 
-import { registerAvatarHandlers } from "./avatar"
-import { registerModsHandlers } from "./mods"
-import { registerBuildHandlers } from "./builds"
-import { registerCloudHandlers } from "./cloud/handlers"
 import { registerSystemHandlers } from "./system"
 import { registerWindowLifecycle } from "./window"
-import { registerMinecraftHandlers } from "./minecraft"
-import { registerWorldsHandlers } from "./worlds"
-import { registerServerHandlers } from "./servers"
-import { registerQuickPlayHandlers } from "./quick-play"
-import { registerAiAgent } from "./ai-agent"
-import { registerSkinsHandlers } from "./skins"
-import { registerShareHandlers } from "./share"
-import { registerMcServerHandlers } from "./mc-server-handlers"
-import { registerRemoteServerHandlers } from "./remote-servers"
-import { registerServerHistoryHandlers } from "./remote-servers/history-handlers"
-import { registerServerHostSettingsHandlers } from "./remote-servers/host-settings"
-import { registerStatsHandlers } from "./stats"
-import { registerStorageHandlers } from "./storage"
 import { xnConnectManager } from "./xn-connect-manager"
-import { registerXnConnectHandlers } from "./xn-connect-handlers"
-import { registerAuthlibHandlers } from "./authlib"
-import { registerLiveopsHandlers } from "./liveops"
+import { markIpcRegistrationComplete } from "../platform/ipc"
+import { logRuntime } from "./runtime"
 import { unixUpdateStartupBarrier } from "../platform/unix-update-startup-barrier"
 
 configureLauncherScan()
@@ -37,30 +19,69 @@ configureLauncherScan()
 configureAccountSecrets(safeStorage)
 registerStagedFileCleanup()
 registerThemeFiles()
+// Критические каналы (окно, настройки, аккаунты, обновления) — сразу: без них
+// renderer не сможет отрисоваться и прочитать базовое состояние.
 registerWindowLifecycle()
 registerSystemHandlers()
-registerModsHandlers()
-registerBuildHandlers()
-registerCloudHandlers()
-registerMinecraftHandlers()
-registerWorldsHandlers()
-registerServerHandlers()
 
-registerQuickPlayHandlers()
-registerAiAgent()
-registerSkinsHandlers()
-registerShareHandlers()
-registerAvatarHandlers()
-registerMcServerHandlers()
-registerRemoteServerHandlers()
-registerServerHistoryHandlers()
-registerServerHostSettingsHandlers()
-registerStatsHandlers()
-registerStorageHandlers()
-// XN-Connect: каналы в своём модуле (раньше жили внутри mc-server-handlers).
-registerXnConnectHandlers()
-registerAuthlibHandlers()
-registerLiveopsHandlers()
+/**
+ * Остальные обработчики регистрируются отложенно: их модули (сборки, скины,
+ * серверы, агент) тянут тяжёлые зависимости и не нужны до первого кадра.
+ * Вызов, пришедший раньше, ждёт `markIpcRegistrationComplete` в platform/ipc,
+ * поэтому «незарегистрированный канал» больше не всплывает как ошибка старта.
+ */
+async function registerDeferredHandlers(): Promise<void> {
+  const [
+    mods, builds, cloud, minecraft, worlds, servers, quickPlay, ai, skins, share, avatar,
+    mcServers, remoteServers, serverHistory, hostSettings, stats, storage, xnConnect, authlib, liveops,
+  ] = await Promise.all([
+    import("./mods"),
+    import("./builds"),
+    import("./cloud/handlers"),
+    import("./minecraft"),
+    import("./worlds"),
+    import("./servers"),
+    import("./quick-play"),
+    import("./ai-agent"),
+    import("./skins"),
+    import("./share"),
+    import("./avatar"),
+    import("./mc-server-handlers"),
+    import("./remote-servers"),
+    import("./remote-servers/history-handlers"),
+    import("./remote-servers/host-settings"),
+    import("./stats"),
+    import("./storage"),
+    import("./xn-connect-handlers"),
+    import("./authlib"),
+    import("./liveops"),
+  ])
+
+  mods.registerModsHandlers()
+  builds.registerBuildHandlers()
+  cloud.registerCloudHandlers()
+  minecraft.registerMinecraftHandlers()
+  worlds.registerWorldsHandlers()
+  servers.registerServerHandlers()
+  quickPlay.registerQuickPlayHandlers()
+  ai.registerAiAgent()
+  skins.registerSkinsHandlers()
+  share.registerShareHandlers()
+  avatar.registerAvatarHandlers()
+  mcServers.registerMcServerHandlers()
+  remoteServers.registerRemoteServerHandlers()
+  serverHistory.registerServerHistoryHandlers()
+  hostSettings.registerServerHostSettingsHandlers()
+  stats.registerStatsHandlers()
+  storage.registerStorageHandlers()
+  xnConnect.registerXnConnectHandlers()
+  authlib.registerAuthlibHandlers()
+  liveops.registerLiveopsHandlers()
+}
+
+void registerDeferredHandlers()
+  .catch(error => logRuntime(`[IPC] Deferred handler registration failed: ${error instanceof Error ? error.message : String(error)}`))
+  .finally(() => markIpcRegistrationComplete())
 
 import("@xnlc/mods").catch(() => {})
 void unixUpdateStartupBarrier.wait().then(() => import("./discord-rpc.js")).catch(() => {})
@@ -70,4 +91,3 @@ void unixUpdateStartupBarrier.wait().then(() => import("./discord-rpc.js")).catc
  * и relay-сессии оставались висеть после закрытия лаунчера.
  */
 registerShutdownTask("xn-connect", () => xnConnectManager.stopAll(), { priority: SHUTDOWN_PRIORITY.network, timeoutMs: 2500 })
-

@@ -362,7 +362,7 @@ import downloads from "../../dist-electrobun-tests/main/content-downloads.js"
       let networkCalls = 0, writes = 0, events = 0
       mock.module("./electrobun/db/index.ts", () => ({ dbHelpers: {
         getFileSnapshots: async () => [{ path: file, size: Number(process.env.CONTENT_TEST_SIZE), mtime: Number(process.env.CONTENT_TEST_MTIME), sha1 }],
-        getResources: async () => [{ sha1, name: "", version: "", description: "", icon: "https://example.invalid/icon.png", author: "", source: "modrinth", projectId: "project", versionId: "version", modId: null, fileId: null, cfChecked: 1 }],
+        getResources: async () => [{ sha1, name: "", version: "", description: "", icon: "https://example.invalid/icon.png", author: "", source: "modrinth", projectId: "project", versionId: "version", modId: null, fileId: null, cfChecked: 1, cfCheckedAt: Date.now() }],
         upsertResources: async values => { if (values.length) writes++ }, upsertFileSnapshots: async () => {},
       } }))
       mock.module("./electrobun/main/builds/helpers.ts", () => ({ loadModsModule: async () => { networkCalls++; throw new Error("unexpected") } }))

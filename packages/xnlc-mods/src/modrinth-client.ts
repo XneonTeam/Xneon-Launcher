@@ -1,5 +1,3 @@
-declare const XNLC_APPLICATION_USER_AGENT: string | undefined
-const XNLC_USER_AGENT = typeof XNLC_APPLICATION_USER_AGENT === "string" ? XNLC_APPLICATION_USER_AGENT : "xnlc-mods"
 // ============================================================
 // XNLC Mods — Modrinth API Client
 // Author: MAINER4IK
@@ -21,41 +19,15 @@ import type {
 import { MOD_SORT_OPTIONS, CONTENT_TYPE_FACETS } from "./types.js";
 
 import { CONTENT_URLS } from "@xnlc/urls";
+import { fetchJsonWithRetry, MODS_USER_AGENT } from "./http.js";
 
 const MODRINTH_API = CONTENT_URLS.modrinthApi;
 const MODS_PER_PAGE = 20;
+/** Повторы для пакетных POST-запросов ниже; GET-запросы идут через общий слой. */
 const MAX_RETRIES = 2;
 
 async function mrFetch(endpoint: string): Promise<unknown> {
-  let lastError: Error | null = null;
-  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-    if (attempt > 0) {
-      await new Promise(r => setTimeout(r, 500 * attempt));
-    }
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15_000);
-    try {
-      const res = await fetch(`${MODRINTH_API}${endpoint}`, {
-        headers: { "User-Agent": XNLC_USER_AGENT },
-        signal: controller.signal,
-      });
-      if (res.status === 429) {
-        clearTimeout(timer);
-        const retryAfter = Math.min(Number(res.headers.get("retry-after") ?? "3") || 3, 8);
-        await new Promise(r => setTimeout(r, retryAfter * 1000));
-        continue;
-      }
-      if (!res.ok) throw new Error(`Modrinth API ${res.status}: ${res.statusText}`);
-      return await res.json();
-    } catch (err: any) {
-      lastError = err;
-      if (err?.name === "AbortError") continue;
-      if (attempt >= MAX_RETRIES) throw err;
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-  throw lastError;
+  return fetchJsonWithRetry(`${MODRINTH_API}${endpoint}`, { label: "Modrinth API", honorRetryAfter: true })
 }
 
 const KNOWN_MR_LOADERS = new Set([
@@ -283,7 +255,7 @@ export async function modrinthGetProjectsByIds(ids: string[]): Promise<Record<st
       const abort = new AbortController();
       const timer = setTimeout(() => abort.abort(), 15_000);
       const res = await fetch(`${MODRINTH_API}/projects?ids=${encodeURIComponent(JSON.stringify(batch))}`, {
-        headers: { "User-Agent": XNLC_USER_AGENT },
+        headers: { "User-Agent": MODS_USER_AGENT },
         signal: abort.signal,
       });
       clearTimeout(timer);
@@ -322,7 +294,7 @@ export async function modrinthGetVersionsByIds(ids: string[]): Promise<Record<st
       const abort = new AbortController();
       const timer = setTimeout(() => abort.abort(), 15_000);
       const res = await fetch(`${MODRINTH_API}/versions?ids=${encodeURIComponent(JSON.stringify(batch))}`, {
-        headers: { "User-Agent": XNLC_USER_AGENT },
+        headers: { "User-Agent": MODS_USER_AGENT },
         signal: abort.signal,
       });
       clearTimeout(timer);
@@ -395,7 +367,7 @@ export async function modrinthGetFilesByHash(sha1s: string[]): Promise<Record<st
       try {
         const res = await fetch(`${MODRINTH_API}/version_files`, {
           method: "POST",
-          headers: { "User-Agent": XNLC_USER_AGENT, "Content-Type": "application/json" },
+          headers: { "User-Agent": MODS_USER_AGENT, "Content-Type": "application/json" },
           body: JSON.stringify({ hashes: batch, algorithm: "sha1" }),
         })
         if (res.status === 429) {
@@ -446,7 +418,7 @@ export async function modrinthCheckUpdates(
       const res = await fetch(`${MODRINTH_API}/version_files/update`, {
         method: "POST",
         headers: {
-          "User-Agent": XNLC_USER_AGENT,
+          "User-Agent": MODS_USER_AGENT,
           "Content-Type": "application/json",
         },
         body: JSON.stringify(payload),

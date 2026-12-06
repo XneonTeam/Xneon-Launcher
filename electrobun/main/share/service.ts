@@ -13,6 +13,7 @@ import { shareConfiguration as config, shareRequest as request, shareSession } f
 import { getShareBinding, saveShareBinding, finishShareInstall, removeSharePublicationBindings } from "../../db/share"
 import { ensureBuildIntentDir, getBuildIntentDirName } from "../builds/helpers"
 import { scanIntentDir } from "../builds/scanner"
+import { embeddedContentIcon, storedContentIcons, storeContentIcon } from "../builds/content-icon-assets"
 import { sendToRenderer } from "../runtime"
 import { describeIncomingShareContent, describeShareContent, describeShareHistory } from "./content-presentation"
 import { serializeLaunchSettings, resolveLaunchSettings } from "./launch-settings"
@@ -68,7 +69,9 @@ export async function executeShare(input: ShareRequest, progress: (event: { stag
     if (!invite.buildId) {
     const buildId = randomUUID(), directory = await ensureBuildIntentDir(name), m = invite.data.manifest.instance
     const launch = m.launchSettings ? resolveLaunchSettings(m.launchSettings, await dbHelpers.loadAccounts(), m.launchSettings.java ? await detectJavaInstallations() : []) : {}
-    await dbHelpers.insertBuild({ id: buildId, name, description: m.description, version: m.gameVersion, modLoader: m.loader, loaderVersion: m.loaderVersion, icon: m.icon ?? m.coverImage ?? "", coverImage: m.coverImage, createdAt: new Date().toISOString(), source: "local", playtime: 0, mods: [], resourcepacks: [], shaders: [], intentPath: directory, ...launch })
+    const initialIcon = await storeContentIcon(m.icon ?? m.coverImage ?? "").catch(() => "")
+    const initialCover = await storeContentIcon(m.coverImage ?? "").catch(() => "")
+    await dbHelpers.insertBuild({ id: buildId, name, description: m.description, version: m.gameVersion, modLoader: m.loader, loaderVersion: m.loaderVersion, icon: initialIcon, coverImage: initialCover, createdAt: new Date().toISOString(), source: "local", playtime: 0, mods: [], resourcepacks: [], shaders: [], intentPath: directory, ...launch })
     invite.buildId = buildId
     }
     const buildId = invite.buildId
@@ -132,7 +135,7 @@ export async function executeShare(input: ShareRequest, progress: (event: { stag
     }
     system.setProgress(progress)
     if (input.action === "publish" || input.action === "push") system.setAbortSignal(signal)
-    const instance: Manifest["instance"] = { name: build.name, description: build.description || "", gameVersion: build.version, loader: build.modLoader, loaderVersion: build.loaderVersion || "", icon: build.icon || "", coverImage: build.coverImage || "" }
+    const instance: Manifest["instance"] = { name: build.name, description: build.description || "", gameVersion: build.version, loader: build.modLoader, loaderVersion: build.loaderVersion || "", icon: build.icon ? await embeddedContentIcon(build.icon).catch(() => "") : "", coverImage: build.coverImage ? await embeddedContentIcon(build.coverImage).catch(() => "") : "" }
     if (input.action === "status" || input.action === "checkLaunch") {
       let repository: Awaited<ReturnType<typeof system.get>> | undefined
       try { repository = link ? await system.get(link.repositoryId) : undefined }
@@ -235,14 +238,16 @@ export async function executeShare(input: ShareRequest, progress: (event: { stag
       const metadata = saved.update.manifest.instance
       const launch = metadata.launchSettings ? resolveLaunchSettings(metadata.launchSettings, await dbHelpers.loadAccounts(), metadata.launchSettings.java ? await detectJavaInstallations() : []) : undefined
       progress({ stage: "index", done: 0, total: 1, bytes: 0 })
-      const scanned = await scanIntentDir(directory)
+      const scanned = (await storedContentIcons(await scanIntentDir(directory)))!
       const next: ShareLink = { ...link, branch: saved.branch ?? link.branch, applied: saved.update.head, latest: saved.update.head, status: "up_to_date" }
       // При первой установке сохраняем имя, выбранное в диалоге импорта.
       const rename = link.applied && metadata.name !== build.name
         ? await prepareSharedRename(directory, build.name, metadata.name, (await dbHelpers.loadBuilds()).filter(item => item.id !== build.id).map(item => item.name), getBuildIntentDirName) : undefined
       try {
         await rename?.move()
-        finishShareInstall(build.id, next, { ...(rename ? { name: rename.name, intentPath: rename.directory } : {}), description: metadata.description, version: metadata.gameVersion, modLoader: metadata.loader, loaderVersion: metadata.loaderVersion, icon: metadata.icon, coverImage: metadata.coverImage, launch, ...scanned })
+        const installIcon = metadata.icon ? await storeContentIcon(metadata.icon).catch(() => "") : metadata.icon
+        const installCover = metadata.coverImage ? await storeContentIcon(metadata.coverImage).catch(() => "") : metadata.coverImage
+        finishShareInstall(build.id, next, { ...(rename ? { name: rename.name, intentPath: rename.directory } : {}), description: metadata.description, version: metadata.gameVersion, modLoader: metadata.loader, loaderVersion: metadata.loaderVersion, icon: installIcon, coverImage: installCover, launch, ...scanned })
       } catch (error) { await rename?.rollback(); throw error }
       if (rename) systems.delete(build.id)
       sendToRenderer("share:installed", { buildId: build.id }); previews.delete(input.previewId)

@@ -238,7 +238,7 @@ async function scanSnapshot(filesByDir: Awaited<ReturnType<typeof readSnapshot>>
       if (folderMetadata && !entry) {
         modEntry.name = folderMetadata.name || modEntry.name
         modEntry.description = folderMetadata.description || modEntry.description
-        modEntry.icon_url = normalizeContentIcon(folderMetadata.icon_url ?? modEntry.icon_url ?? "") || undefined
+        modEntry.icon_url = await normalizeContentIcon(folderMetadata.icon_url ?? modEntry.icon_url ?? "") || undefined
         modEntry.version = folderMetadata.version || modEntry.version
         modEntry.author = folderMetadata.author ?? modEntry.author
         if (folderMetadata.diagnostics?.length) modEntry.diagnostics = folderMetadata.diagnostics

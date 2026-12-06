@@ -7,11 +7,11 @@
 import * as path from "path";
 import * as fs from "fs";
 import { VersionJson, FabricLoaderVersion, LoaderInstallResult, DownloadProgressCallback } from "../types/index.js";
-import { Downloader, DownloadOptions } from "../core/downloader.js";
+import { Downloader, DownloadOptions } from "../install/downloader.js";
 import { getVersionDir, getLibraryDir, ensureDirSync } from "../utils/index.js";
 import { URLS } from "../constants/urls.js";
 import type { ILoaderHandler } from "./types.js";
-import { PROFILE_REVISION } from "../core/profile-builder.js";
+import { PROFILE_REVISION } from "../launch/profile-builder.js";
 
 
 export class FabricLegacyHandler implements ILoaderHandler {

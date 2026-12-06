@@ -2,8 +2,9 @@ import path from "node:path"
 import type { ShareContentPresentation } from "@xnlc/types"
 import { normalizePath } from "@xnlc/share"
 import { resolveContentEntries } from "../builds/content-resolver"
+import { publicContentIcon } from "../builds/content-icon-assets"
 import { dbHelpers } from "../../db"
-import { getResourceForSource } from "../../db/resources"
+import { getResourcesForSources, resourceSourceKey } from "../../db/resources"
 import type { ContentEntry } from "@xnlc/share"
 import { ShareWorktree } from "./worktree"
 
@@ -25,12 +26,13 @@ export async function describeShareContent(directory: string, relativePaths: str
     const previous = cached.get(sha1ByPath.get(file) ?? "")
     const metadata = current ?? previous
     if (!metadata) continue
+    const icon = current?.icon_url || previous?.icon
     result[relative] = {
       // У pack.mcmeta нет обязательного названия: сохраняем иконку даже без него.
       name: metadata.name || path.basename(relative).replace(/\.(jar|zip|litemod)(\.disabled)?$/i, ""),
       version: metadata.version || undefined,
       author: metadata.author || undefined,
-      iconUrl: current?.icon_url || previous?.icon || undefined,
+      iconUrl: icon ? await publicContentIcon(icon).catch(() => "") || undefined : undefined,
       source: metadata.source === "modrinth" || metadata.source === "curseforge" ? metadata.source : "local",
       projectId: metadata.source === "curseforge" ? String(metadata.modId || "") || undefined : metadata.projectId || undefined,
     }
@@ -44,11 +46,15 @@ export async function describeShareHistory(directory: string, entries: ContentEn
     .filter(entry => /^(mods|resourcepacks|shaderpacks)\//.test(entry.path))
   const files = new ShareWorktree(directory)
   const local = await describeShareContent(directory, unique.map(entry => entry.path))
+  // Раньше на каждую историческую запись шёл отдельный SELECT (N+1). Индексы
+  // `(projectId, versionId)` и `(modId, fileId)` позволяют забрать всё батчем.
+  const cachedBySource = getResourcesForSources(unique.flatMap(entry => entry.source ? [entry.source] : []))
   const result: Record<string, ShareContentPresentation> = {}
   for (const entry of unique) {
-    const cached = entry.source ? getResourceForSource(entry.source) : undefined
+    const cached = entry.source ? cachedBySource.get(resourceSourceKey(entry.source)) : undefined
     if (cached?.name) {
-      result[entry.sha256] = { name: cached.name, version: cached.version, author: cached.author, iconUrl: cached.icon || undefined, source: entry.source!.provider as "modrinth" | "curseforge" }
+      const icon = cached.icon ? await publicContentIcon(cached.icon).catch(() => "") || undefined : undefined
+      result[entry.sha256] = { name: cached.name, version: cached.version, author: cached.author, iconUrl: icon, source: entry.source!.provider as "modrinth" | "curseforge" }
     } else if (local[entry.path] && await files.hash(entry.path).then(hashes => hashes.sha256 === entry.sha256).catch(() => false)) {
       result[entry.sha256] = local[entry.path]
     }

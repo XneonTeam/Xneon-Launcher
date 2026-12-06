@@ -211,7 +211,7 @@ describe("repository identity: границы runtime и CI", () => {
     }
     expect(offenders).toEqual([])
     // RetroAuth — внешняя зависимость с закреплённым SHA-256, а не идентичность сборки.
-    expect(fs.readFileSync(path.join(root, "packages/xnlc-core/src/launch-utils.ts"), "utf8")).toContain(RETRO_AUTH)
+    expect(fs.readFileSync(path.join(root, "packages/xnlc-core/src/launch/launch-utils.ts"), "utf8")).toContain(RETRO_AUTH)
   })
 
   test("ключевые runtime-модули не хардкодят официальный owner/repo", () => {

@@ -4,7 +4,7 @@ import path from "node:path"
 import { tmpdir } from "node:os"
 import { pauseScanFiles, runScanWorker, setScanWorkerEntry } from "../src/scan-worker-client"
 
-test("inline fallback ждёт закрытия читаемого файла перед удалением и не публикует устаревший результат", async () => {
+test("inline-путь для малого списка ждёт закрытия читаемого файла перед удалением и не публикует устаревший результат", async () => {
   setScanWorkerEntry()
   const directory = await fs.mkdtemp(path.join(tmpdir(), "xnlc-inline-scan-"))
   const file = path.join(directory, "large.jar")

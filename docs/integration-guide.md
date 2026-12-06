@@ -193,10 +193,13 @@ safeStorage защищает токены при доступном OS keyring; 
 `scripts/build-bun-workers.mjs` собирает Minecraft process entry, archive Worker
 и batch scan-worker. `electrobun.config.ts` копирует `dist-workers` в
 `Resources/app/bun/workers`; имена централизованы в `platform/resources.ts`.
-По умолчанию main использует **inline**: benchmark worker показал рост CPU/RSS.
-`XNLC_SCAN_WORKER=1` явно включает `setScanWorkerEntry` при наличии файла.
-Без entry parser использует inline, а не неявный worker из package lib. Worker-тест обязан
-подтвердить настоящий выбранный путь, отмену и передачу результатов.
+По умолчанию main использует **worker** для списков от 48 файлов: крупный
+разбор JAR переносится из главного потока, мелкие списки остаются inline.
+Порог `SCAN_WORKER_MIN_FILES` централизован в `@xnlc/parser`, лаунчер лишь
+сообщает путь к упакованному entry. Переключателей архитектуры нет; без
+упакованного entry parser берёт module-relative `scan-worker.ts`/`.js`, поэтому
+крупный скан идёт через worker и в dev/test. Worker-тест обязан подтвердить
+настоящий выбранный путь, отмену и передачу результатов.
 
 ArchiveService ограничивает тяжёлые операции двумя одновременно, ожидающие
 задачи отменяются до создания Worker; кооперативная отмена ограничена 5 с,

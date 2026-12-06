@@ -10,6 +10,7 @@ import path from "path"
 import fs from "fs/promises"
 import { dbHelpers } from "../db"
 import { getBuildIntentPath } from "./builds"
+import { publicContentIcon } from "./builds/content-icon-assets"
 import { getInstancesRoot } from "./builds/helpers"
 import { getMcServerDir } from "./paths"
 import type {
@@ -110,7 +111,8 @@ async function scanBuilds(): Promise<BuildStorageEntry[]> {
         buildId: build.id,
         name: build.name,
         path: intentPath,
-        icon: build.icon ?? "",
+        // В БД маркер, в UI — session URL: страница хранилища рисует <img>.
+        icon: build.icon ? await publicContentIcon(build.icon).catch(() => build.icon) : "",
         version: build.version ?? "",
         modLoader: build.modLoader ?? "",
         total,

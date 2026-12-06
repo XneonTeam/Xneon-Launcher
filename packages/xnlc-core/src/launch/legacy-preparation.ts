@@ -4,7 +4,7 @@ import * as path from "node:path";
 import { createHash } from "node:crypto";
 import { listArchiveEntries, packArchive, type ArchiveEntrySource } from "@xnlc/archives";
 import type { DownloadProgressCallback, VersionJson } from "../types/index.js";
-import { Downloader } from "./downloader.js";
+import { Downloader } from "../install/downloader.js";
 import { URLS } from "../constants/urls.js";
 import { getLibraryDir, libraryNameToPath } from "../utils/index.js";
 

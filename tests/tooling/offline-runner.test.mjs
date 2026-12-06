@@ -59,7 +59,7 @@ test('prepared gate не собирает workspace повторно и сохр
   const result = spawnSync(process.execPath, [fileURLToPath(runner), '--list'], { encoding: 'utf8' })
   assert.equal(result.status, 0, result.stderr)
   const groups = JSON.parse(result.stdout)
-  assert.deepEqual(groups.map(group => group.name), ['desktop', 'parser-unit', 'parser-integration', 'archives', 'security-agent', 'share-domain', 'liveops-client', 'tooling'])
+  assert.deepEqual(groups.map(group => group.name), ['desktop', 'parser-unit', 'parser-integration', 'archives', 'core-unit', 'security-agent', 'share-domain', 'liveops-client', 'tooling'])
   assert.ok(groups.every(group => !group.args.includes('run')))
   assert.deepEqual(groups.filter(group => group.name.startsWith('share-')).map(group => group.args), [
     ['test', 'packages/xnlc-share/tests'],

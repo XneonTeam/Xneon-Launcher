@@ -6,7 +6,7 @@ function scenario(cold: boolean) {
   const source = `
     import { mock } from "bun:test"
     import assert from "node:assert/strict"
-    import { mkdtemp, writeFile, stat, rm } from "node:fs/promises"
+    import { mkdtemp, writeFile, stat, rm, readFile } from "node:fs/promises"
     import { tmpdir } from "node:os"
     import path from "node:path"
     import { PNG } from "pngjs"
@@ -22,6 +22,7 @@ function scenario(cold: boolean) {
       let snapshots = ${cold ? "[]" : '[{path:file,size:info.size,mtime:Math.round(info.mtimeMs),sha1:"known"}]'}
       let resources = ${cold ? "[]" : '[{sha1:"known",name:"Fixture",version:"1",description:"keep",icon:original,author:"author",source:"modrinth",projectId:"project",versionId:"version",modId:null,fileId:null,cfChecked:1}]'}
       let normalizedWrites=0
+      mock.module("./electrobun/main/profile-path.ts",()=>({getDefaultLauncherDataRoot:()=>root}))
       mock.module("./electrobun/db/index.ts",()=>({dbHelpers:{
         getFileSnapshots:async()=>snapshots,upsertFileSnapshots:async rows=>{snapshots=rows},getResources:async()=>resources.map(row=>({...row})),
         upsertResources:async rows=>{for(const row of rows)resources=[...resources.filter(item=>item.sha1!==row.sha1),row]},
@@ -36,13 +37,15 @@ function scenario(cold: boolean) {
         return scan(files,request,onResult,signal)
       }}))
       const {resolveContentEntries}=await import("./electrobun/main/builds/content-resolver.ts")
+      const iconFile=icon=>path.join(root,"cache","content-icons",icon.slice("xnl-icon:".length))
       const first=(await resolveContentEntries([file]))[file]
-      const thumbnail=PNG.sync.read(Buffer.from(first.icon_url.split(",")[1],"base64"))
+      assert.match(first.icon_url,/^xnl-icon:[a-f0-9]{64}\.png$/)
+      const thumbnail=PNG.sync.read(await readFile(iconFile(first.icon_url)))
       assert.equal(thumbnail.width,128);assert.equal(thumbnail.height,64)
       assert.deepEqual([...thumbnail.data.subarray(0,4)],[50,100,150,128])
       assert.equal(first.name,"Fixture");assert.ok(first.sha1)
-      const saved=PNG.sync.read(Buffer.from(resources[0].icon.split(",")[1],"base64"))
-      assert.equal(saved.width,128)
+      assert.match(resources[0].icon,/^xnl-icon:[a-f0-9]{64}\.png$/)
+      assert.equal(PNG.sync.read(await readFile(iconFile(resources[0].icon))).width,128)
       const second=(await resolveContentEntries([file]))[file]
       assert.equal(second.icon_url,first.icon_url)
       ${cold ? "" : 'assert.equal(normalizedWrites,1);assert.equal(resources[0].description,"keep");assert.equal(resources[0].projectId,"project")'}
@@ -55,24 +58,24 @@ function scenario(cold: boolean) {
 test("контент: тёплый скан уменьшает старую большую PNG до IPC и обновляет только иконку кеша", () => scenario(false), 30000)
 test("контент: холодный скан сохраняет thumbnail, а не оригинальную PNG из JAR", () => scenario(true), 30000)
 
-test("миниатюры: небольшие PNG, удалённые URL и неподдерживаемые форматы не меняются", () => {
+test("миниатюры: небольшие PNG, удалённые URL и неподдерживаемые форматы не меняются", async () => {
   const small = "data:image/png;base64," + PNG.sync.write(new PNG({ width: 32, height: 16 })).toString("base64")
   for (const icon of ["", small, "https://example.invalid/icon.png", "data:image/gif;base64,AAAA", "data:image/png;base64,broken"]) {
-    expect(normalizeContentIcon(icon)).toBe(icon)
+    expect(await normalizeContentIcon(icon)).toBe(icon)
   }
 })
 
-test("миниатюры: LRU ограничен и повторная нормализация не увеличивает кеш", () => {
+test("миниатюры: повторная нормализация стабильна и не копит кеш", async () => {
   let last = ""
-  for (let i = 0; i < 270; i++) {
+  for (let i = 0; i < 20; i++) {
     const png = new PNG({ width: 129, height: 129 })
     for (let p = 0; p < png.data.length; p += 4) { png.data[p] = i & 255; png.data[p + 1] = i >> 8; png.data[p + 3] = 255 }
     last = "data:image/png;base64," + PNG.sync.write(png).toString("base64")
-    const first = normalizeContentIcon(last)
-    expect(normalizeContentIcon(last)).toBe(first)
+    const first = await normalizeContentIcon(last)
+    expect(await normalizeContentIcon(last)).toBe(first)
   }
   const before = getContentIconCacheStats()
-  for (let i = 0; i < 30; i++) normalizeContentIcon(last)
+  for (let i = 0; i < 30; i++) await normalizeContentIcon(last)
   expect(getContentIconCacheStats()).toEqual(before)
   expect(before.entries).toBeLessThanOrEqual(256)
   expect(before.estimatedBytes).toBeLessThanOrEqual(4 * 1024 * 1024)

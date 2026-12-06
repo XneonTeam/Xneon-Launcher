@@ -2,6 +2,7 @@ import type { Manifest, ContentEntry, DiffEntry, MergeResult, Repository, Reposi
 import { fail, stable, validateManifest, manifestHash } from "./manifest.js"
 import { LAUNCH_SETTING_KEYS, EXTRA_LAUNCH_SETTING_KEYS } from "./launch-settings.js"
 import type { SharedLaunchSettings } from "./types.js"
+import { chooseValue, commonAncestor } from "./snapshot.js"
 
 export function diff(before: Manifest, after: Manifest): DiffEntry[] {
   const old = new Map(before.entries.map(e => [e.path, e]))
@@ -51,10 +52,9 @@ export function diff(before: Manifest, after: Manifest): DiffEntry[] {
 export function merge(base: Manifest, current: Manifest, incoming: Manifest, resolutions: Record<string, "current" | "incoming"> = {}): MergeResult {
   const conflicts: MergeResult["conflicts"] = []
   function choose<T>(path: string, b: T, c: T, i: T): T {
-    if (stable(c) === stable(i) || stable(b) === stable(i)) return c
-    if (stable(b) === stable(c)) return i
-    if (resolutions[path]) return resolutions[path] === "current" ? c : i
-    conflicts.push({ path, base: b, current: c, incoming: i }); return c
+    const result = chooseValue(b, c, i, resolutions[path], (x, y) => stable(x) === stable(y))
+    if (result.conflict) conflicts.push({ path, base: b, current: c, incoming: i })
+    return result.value as T
   }
   const maps = [base, current, incoming].map(m => new Map(m.entries.map(e => [e.path, e])))
   const entries: ContentEntry[] = []
@@ -113,9 +113,7 @@ export function branchHistory(repo: Repository, branchName: string): Commit[] {
   return result.length === reachable.size ? result : []
 }
 export function mergeBase(repo: Repository, a: string, b: string): string {
-  const pending = [a], seen = new Set<string>()
-  while (pending.length) { const id = pending.shift()!; if (isAncestor(repo, id, b)) return id; if (!seen.has(id)) { seen.add(id); pending.push(...(repo.commits[id]?.parents ?? [])) } }
-  return fail("HISTORY", "No common ancestor")
+  return commonAncestor(repo.commits, a, b) ?? fail("HISTORY", "No common ancestor")
 }
 export async function createCommit(input: { repositoryId: string; author: string; message: string; description?: string; manifest: Manifest; parents: Commit[]; now: string; type?: Commit["type"] }, hash: HashPort): Promise<Commit> {
   if (!input.message.trim() || input.message.length > 500 || (input.description?.length ?? 0) > 8000) fail("MESSAGE", "Commit message is required and must fit limits")

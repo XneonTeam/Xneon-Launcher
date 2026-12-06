@@ -2,7 +2,7 @@ import type { LauncherEvent } from "../platform/schema"
 import type { IpcEventMap } from "@xnlc/types"
 import { getLauncherDataRoot } from "./paths"
 import { app, DesktopWindow } from "../platform/desktop"
-import { initializeMinecraftStorageSync } from "./shared-game-cache"
+import { initializeMinecraftStorage } from "./shared-game-cache"
 import fs from "fs/promises"
 import path from "path"
 import { configureRuntimePaths, ensureRuntimeDir, ensureRuntimeTempDir, cleanupRuntimeCaches } from "./runtime-paths"
@@ -93,8 +93,10 @@ export let runtimePathsConfigured: Promise<void> | null = null
 
 export function initRuntimePaths(): Promise<void> {
   if (!runtimePathsConfigured) {
-    runtimePathsConfigured = Promise.resolve().then(() => {
-      initializeMinecraftStorageSync(getLauncherDataRoot())
+    runtimePathsConfigured = Promise.resolve().then(async () => {
+      // Большие деревья `libraries`/`assets` хешируются потоком: синхронная
+      // миграция держала главный поток на секунды при первом запуске.
+      await initializeMinecraftStorage(getLauncherDataRoot())
       return configureRuntimePaths()
     })
     if (process.platform === "linux" && isDev) {

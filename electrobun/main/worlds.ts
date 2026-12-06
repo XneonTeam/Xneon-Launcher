@@ -14,6 +14,7 @@ import type { NBTCompound } from "@xnlc/nbt"
 import { ensureBuildIntentDir, downloadBuffer, sanitizeFileName } from "./builds/helpers"
 import { archiveService } from "./archives/service"
 import { enrichDatapacks, localDatapackDisplay } from "./world-datapack-info"
+import { publicContentIcon } from "./builds/content-icon-assets"
 import type { WorldInfo, DatapackInfo, ScreenshotInfo } from "@xnlc/types" with { "resolution-mode": "import" }
 
 type OpResult = { success: boolean; error?: string }
@@ -494,7 +495,13 @@ export function registerWorldsHandlers(): void {
       const savesDir = path.join(gameDir, "saves")
       const worldPath = resolveWorldPath(savesDir, folder)
       if (!worldPath) return []
-      return await listDatapacks(worldPath)
+      const items = await listDatapacks(worldPath)
+      // Иконка датапака может быть data-URL: в UI она уходит только как файл.
+      return Promise.all(items.map(async item => {
+        if (!item.iconUrl) return item
+        const iconUrl = await publicContentIcon(item.iconUrl).catch(() => "") || undefined
+        return iconUrl === item.iconUrl ? item : { ...item, iconUrl }
+      }))
     } catch {
       return []
     }

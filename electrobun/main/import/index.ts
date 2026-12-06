@@ -4,6 +4,7 @@ import { randomUUID } from "crypto"
 import path from "path"
 import { dbHelpers } from "../../db"
 import { ensureBuildIntentDir, scanIntentDir } from "../builds"
+import { publicContentIcons } from "../builds/content-icon-assets"
 import { sendImportProgress } from "../builds/helpers"
 import { discoverGdLauncherInstances } from "./gdlauncher"
 import { discoverMmcLikeInstances } from "./mmc-like"
@@ -114,11 +115,11 @@ export async function importLauncherInstance(instance: LauncherInstance) {
       sendImportProgress(90, 100, "import.phase.preparing", instance.name)
     }
     sendImportProgress(90, 100, "import.phase.scanning", instance.name)
-    const scanned = await scanIntentDir(intentPath, (done, total) => {
+    const scanned = (await publicContentIcons(await scanIntentDir(intentPath, (done, total) => {
       const fraction = total > 0 ? done / total : 0
       const percent = Math.round(90 + fraction * 10)
       sendImportProgress(percent, 100, "import.phase.scanning", instance.name)
-    })
+    })))!
 
     sendImportProgress(100, 100, "import.phase.complete", instance.name)
 

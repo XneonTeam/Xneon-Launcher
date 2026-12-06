@@ -1,4 +1,5 @@
 import fs from "fs"
+import fsp from "fs/promises"
 import path from "path"
 import { createHash } from "crypto"
 import { isDeepStrictEqual } from "util"
@@ -99,6 +100,116 @@ export function initializeMinecraftStorageSync(dataRoot: string): void {
     }
     // Корень лаунчера и неизвестные пользовательские файлы не удаляем.
     if (sourceRoot === legacy && sourceRoot !== data && fs.readdirSync(sourceRoot).length === 0) fs.rmdirSync(sourceRoot)
+  }
+  process.env.XNLC_RESOURCE_DIR = root
+}
+
+/* ------------------------------------------------------------------
+ * Асинхронная миграция: большие деревья `libraries`/`assets` хешируются
+ * потоком, а не синхронным `readFileSync` в главном потоке. Синхронный
+ * вариант оставлен для worker-процесса запуска игры, где порядок иначе.
+ * ------------------------------------------------------------------ */
+
+async function existsAsync(file: string): Promise<boolean> {
+  try {
+    await fsp.lstat(file)
+    return true
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false
+    throw error
+  }
+}
+
+async function hashFileAsync(file: string): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    const hash = createHash("sha256")
+    const stream = fs.createReadStream(file)
+    stream.on("data", chunk => hash.update(chunk))
+    stream.on("error", reject)
+    stream.on("end", () => resolve(hash.digest("hex")))
+  })
+}
+
+async function sameFileAsync(a: string, b: string): Promise<boolean> {
+  const [aStat, bStat] = await Promise.all([fsp.stat(a), fsp.stat(b)])
+  if (aStat.size === bStat.size) {
+    const [aHash, bHash] = await Promise.all([hashFileAsync(a), hashFileAsync(b)])
+    if (aHash === bHash) return true
+  }
+  // Ядро дополняет Mojang JSON вычисляемым Maven-путём. Это тот же профиль,
+  // даже если в старой копии поле path ещё не было записано.
+  if (path.extname(a) !== ".json" || path.extname(b) !== ".json") return false
+  try {
+    const normalize = (text: string, file: string) => {
+      const data = JSON.parse(text)
+      if (data?.id !== path.basename(file, ".json") || !Array.isArray(data.libraries)) return data
+      for (const lib of data.libraries) {
+        const artifact = lib.downloads?.artifact
+        if (!artifact || artifact.path || typeof lib.name !== "string") continue
+        const [coordinate, extension = "jar"] = lib.name.split("@")
+        const [group, name, version, classifier] = coordinate.split(":")
+        if (!group || !name || !version) continue
+        artifact.path = `${group.replace(/\./g, "/")}/${name}/${version}/${name}-${version}${classifier ? `-${classifier}` : ""}.${extension}`
+      }
+      return data
+    }
+    const [aText, bText] = await Promise.all([fsp.readFile(a, "utf8"), fsp.readFile(b, "utf8")])
+    return isDeepStrictEqual(normalize(aText, a), normalize(bText, b))
+  } catch { return false }
+}
+
+async function checkMergeAsync(source: string, target: string): Promise<void> {
+  const sourceStat = await fsp.lstat(source)
+  if (sourceStat.isSymbolicLink()) throw new Error(`Unexpected resource link: ${source}`)
+  if (!await existsAsync(target)) return
+  const targetStat = await fsp.lstat(target)
+  if (targetStat.isSymbolicLink()) throw new Error(`Unexpected resource link: ${target}`)
+  if (sourceStat.isDirectory() && targetStat.isDirectory()) {
+    for (const name of await fsp.readdir(source)) await checkMergeAsync(path.join(source, name), path.join(target, name))
+  } else if (!sourceStat.isFile() || !targetStat.isFile() || !await sameFileAsync(source, target)) {
+    throw new Error(`Conflicting Minecraft resources: ${source} -> ${target}`)
+  }
+}
+
+async function mergeTreeAsync(source: string, target: string): Promise<void> {
+  if (!await existsAsync(target)) {
+    await fsp.mkdir(path.dirname(target), { recursive: true })
+    await fsp.rename(source, target)
+    return
+  }
+  if ((await fsp.lstat(source)).isDirectory()) {
+    for (const name of await fsp.readdir(source)) await mergeTreeAsync(path.join(source, name), path.join(target, name))
+    await fsp.rmdir(source)
+  } else {
+    // Повторная проверка защищает от изменения файла после предварительной сверки.
+    if (!await sameFileAsync(source, target)) throw new Error(`Resource changed during migration: ${source}`)
+    await fsp.unlink(source)
+  }
+}
+
+/** Асинхронный вариант для старта приложения: не блокирует main на хешировании. */
+export async function initializeMinecraftStorage(dataRoot: string): Promise<void> {
+  const data = path.resolve(dataRoot)
+  const root = path.join(data, "minecraft")
+  await fsp.mkdir(root, { recursive: true })
+  const legacy = path.resolve(process.env.XNEON_SHARED_MC_DIR ?? path.join(data, "shared-minecraft"))
+  for (const sourceRoot of new Set([legacy, data])) {
+    if (sourceRoot === root || !await existsAsync(sourceRoot)) continue
+    const folders = [...RESOURCE_FOLDERS, "runtime", "installers"]
+    for (const folder of folders) {
+      const source = path.join(sourceRoot, folder)
+      const target = path.join(root, folder)
+      const relativeTarget = path.relative(source, target)
+      if (!relativeTarget.startsWith("..") && !path.isAbsolute(relativeTarget)) {
+        throw new Error("Minecraft resource target cannot be inside its source")
+      }
+      if (await existsAsync(source)) await checkMergeAsync(source, target)
+    }
+    for (const folder of folders) {
+      const source = path.join(sourceRoot, folder)
+      if (await existsAsync(source)) await mergeTreeAsync(source, path.join(root, folder))
+    }
+    if (sourceRoot === legacy && sourceRoot !== data && (await fsp.readdir(sourceRoot)).length === 0) await fsp.rmdir(sourceRoot)
   }
   process.env.XNLC_RESOURCE_DIR = root
 }

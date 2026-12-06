@@ -443,7 +443,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 {
   const test = nodeTest
   const require = createRequire(import.meta.url)
-  const source = fs.readFileSync(new URL("../../packages/xnlc-core/src/launch-utils.ts", import.meta.url), "utf8")
+  const source = fs.readFileSync(new URL("../../packages/xnlc-core/src/launch/launch-utils.ts", import.meta.url), "utf8")
   const code = transformSync(source + "\nexport { ensureDownloadedFile };", { loader: "ts", format: "cjs" }).code
   const releaseUrl = "https://github.com/MAINER4IK/RetroAuth-injector/releases/download/1.0.4/retroauth-injector-1.0.4.jar"
   const releaseHash = "8653b24cf088b11630184e574d2258b6ca1d7c4ab89914a636d6785403fad4b0"
@@ -463,9 +463,9 @@ import { renderToStaticMarkup } from "react-dom/server"
     vm.runInNewContext(code, {
       module, exports: module.exports, Buffer, URL, AbortController, setTimeout, clearTimeout, process,
       require(name) {
-        if (name === "./auth/auth-manager.js") return { AuthManager: {} }
-        if (name === "./config.js") return { getAuthlibInjectorAllowedHosts: () => [] }
-        if (name === "./constants/urls.js") return { URLS: { official: {} } }
+        if (name === "../auth/auth-manager.js") return { AuthManager: {} }
+        if (name === "../config.js") return { getAuthlibInjectorAllowedHosts: () => [] }
+        if (name === "../constants/urls.js") return { URLS: { official: {} } }
         return require(name)
       },
       fetch: async (url, options) => {

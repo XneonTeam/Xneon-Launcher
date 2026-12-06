@@ -8,6 +8,7 @@
 
 import { dbHelpers } from "../../db"
 import { loadModsModule } from "./helpers"
+import { publicContentIcon } from "./content-icon-assets"
 import type { BuildJson } from "../../db/builds"
 import type { ModVersion } from "@xnlc/mods" with { "resolution-mode": "import" }
 import type {
@@ -260,6 +261,31 @@ function compactUpdatesForCache(result: BuildContentUpdates): BuildContentUpdate
 /** Размер строки кэша, после которого она переписывается в сжатом виде. */
 const CACHE_COMPACT_THRESHOLD = 1_000_000
 
+/**
+ * Кэш хранит компактный маркер (`xnl-icon:<sha256>`), а не адрес asset-сервера:
+ * порт выдаётся случайно при каждом запуске, поэтому сохранённый http-URL
+ * после перезапуска указывал бы в никуда. В публичный вид переводим только на
+ * границе IPC, когда значение уходит в интерфейс.
+ */
+async function publicIconUrl(iconUrl: string | undefined): Promise<string | undefined> {
+  if (!iconUrl) return undefined
+  return await publicContentIcon(iconUrl).catch(() => iconUrl)
+}
+
+export async function publicContentUpdates(result: BuildContentUpdates): Promise<BuildContentUpdates> {
+  if (!result.updates.some(update => update.iconUrl)) return result
+  const updates = await Promise.all(result.updates.map(async update => {
+    const iconUrl = await publicIconUrl(update.iconUrl)
+    return iconUrl === update.iconUrl ? update : { ...update, iconUrl }
+  }))
+  return { ...result, updates }
+}
+
+export async function publicContentUpdatesCache(cache: Record<string, BuildContentUpdates>): Promise<Record<string, BuildContentUpdates>> {
+  const entries = await Promise.all(Object.entries(cache).map(async ([buildId, entry]) => [buildId, await publicContentUpdates(entry)] as const))
+  return Object.fromEntries(entries)
+}
+
 export async function readUpdatesCache(): Promise<Record<string, BuildContentUpdates>> {
   if (updatesCacheMemo) return updatesCacheMemo
   try {
@@ -341,6 +367,22 @@ async function performContentUpdateCheck(buildId: string, channel: UpdateChannel
   const mods = await loadModsModule()
   const tasks: Array<() => Promise<void>> = []
 
+  // CurseForge: один пакетный запрос на всю сборку вместо `/mods/{id}/files`
+  // по каждому моду (каждый со своей пагинацией истории файлов).
+  const cfModIds = CONTENT_LIST_KEYS.flatMap((key) =>
+    ((build[key] ?? []) as CheckableItem[])
+      .filter((item) => item.source === "curseforge" && item.modId)
+      .map((item) => item.modId!),
+  )
+  let cfVersionsById: Record<number, ModVersion[]> = {}
+  if (cfModIds.length > 0) {
+    try {
+      cfVersionsById = await mods.curseforgeGetLatestVersionsByIds(cfModIds)
+    } catch (err) {
+      console.warn("[Updates] CurseForge batch check failed, falling back to individual checks:", err)
+    }
+  }
+
   for (const contentType of CONTENT_LIST_KEYS) {
     const items = (build[contentType] ?? []) as CheckableItem[]
     let resourceMap = new Map<string, Awaited<ReturnType<typeof dbHelpers.getResources>>[number]>()
@@ -404,8 +446,13 @@ async function performContentUpdateCheck(buildId: string, channel: UpdateChannel
             // Если в batch не вернулся (например другой лоадер/версия), делаем единичный фоллбек
             versions = await mods.modrinthGetVersions(item.projectId)
           } else if (item.source === "curseforge" && item.modId) {
-            const details = await mods.curseforgeGetDetails(item.modId)
-            versions = details?.versions ?? []
+            const batch = cfVersionsById[item.modId]
+            if (batch && batch.length > 0) {
+              versions = batch
+            } else {
+              const details = await mods.curseforgeGetDetails(item.modId)
+              versions = details?.versions ?? []
+            }
           } else {
             return
           }

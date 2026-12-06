@@ -13,13 +13,13 @@ import type {
   VersionJsonLibrary,
   InstallationPhase,
 } from "../types/index.js";
-import { Downloader } from "../core/downloader.js";
-import { MetaClient } from "../core/meta-client.js";
+import { Downloader } from "../install/downloader.js";
+import { MetaClient } from "../meta/meta-client.js";
 import { ensureDirSync, getLibraryDir, getVersionDir } from "../utils/index.js";
 import { URLS } from "../constants/urls.js";
 import { listArchiveEntries, readArchiveEntry, readArchiveEntryText } from "@xnlc/archives";
 import type { ILoaderHandler } from "./types.js";
-import { PROFILE_REVISION } from "../core/profile-builder.js";
+import { PROFILE_REVISION } from "../launch/profile-builder.js";
 
 const launchwrapperUrl = () => `${URLS.official.mojang.libraries}/net/minecraft/launchwrapper/1.12/launchwrapper-1.12.jar`;
 const LAUNCHWRAPPER_PATH = "net/minecraft/launchwrapper/1.12/launchwrapper-1.12.jar";

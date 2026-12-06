@@ -1,12 +1,47 @@
 import { contentMetadataEvents } from "./content-metadata-events"
-import { normalizeContentIcon } from "./content-icon"
+import { storeContentIcon, storeContentIconBytes } from "./content-icon-assets"
 import fs from "fs/promises"
 import { loadModsModule } from "./helpers"
 import { runScanWorker, type JarInspection } from "@xnlc/parser"
+import { ArchiveOperationBudget } from "../archives/operation-budget"
 import parserPackage from "../../../packages/xnlc-parser/package.json"
 import { dbHelpers } from "../../db"
 
 const parserVersion = `@xnlc/parser@${parserPackage.version}`
+
+/**
+ * Иконка уходит в content-addressed хранилище: одинаковые картинки разных
+ * модов дают один файл, а в памяти и SQLite остаётся короткий маркер.
+ * Для кэша ресурсов ошибка означает «превью нет» — мегабайтную строку туда
+ * не пишем; для ответа сканеру сохраняем исходное значение.
+ */
+async function compactIcon(icon: string | undefined, onError: "empty" | "keep"): Promise<string> {
+  if (!icon) return ""
+  try {
+    return await storeContentIcon(icon)
+  } catch {
+    return onError === "empty" ? "" : icon
+  }
+}
+
+/**
+ * Иконка, пришедшая из worker: байты не превращаются в base64 в main.
+ * Ограничиваем число одновременных превью — нормализация нативная, но
+ * исходные буферы должны освобождаться, а не копиться на всю пачку.
+ */
+const iconGate = new ArchiveOperationBudget(4)
+type IconSource = { bytes: Uint8Array; mime: string } | { icon: string }
+
+async function storeIconSource(source: IconSource): Promise<string> {
+  try {
+    return "bytes" in source
+      ? await storeContentIconBytes(source.bytes, source.mime)
+      : await storeContentIcon(source.icon)
+  } catch {
+    // Ошибка записи превью не должна скрывать содержимое сборки.
+    return ""
+  }
+}
 
 export type ResolvedContentEntry = {
   diagnostics?: import("@xnlc/parser").ParserDiagnostic[]
@@ -28,6 +63,8 @@ type CfCandidate = {
   sha1: string
   size: number
   mtimeMs: number
+  /** Ранее посчитанный отпечаток: тогда JAR повторно не читается. */
+  fingerprint?: number | null
 }
 
 type CfMatch = {
@@ -36,28 +73,41 @@ type CfMatch = {
   isAvailable?: boolean
 }
 
+/** Негативный кэш CurseForge: «файла нет» тоже стареет, иначе новый мод не найдётся. */
+const CF_NEGATIVE_TTL_MS = 7 * 24 * 60 * 60 * 1000
+
 /**
  * Batch-resolves CurseForge matches by fingerprint (sha1 as fallback), mirroring XMCL.
- * Returns `{ ok, matches }` — `ok` is false when the API call itself failed, so the
- * caller can avoid persisting the "checked" mark and retry on the next scan.
+ * Returns `{ ok, matches, fingerprints }` — `ok` is false when the API call itself
+ * failed, so the caller can avoid persisting the "checked" mark and retry on the
+ * next scan. `fingerprints` contains every known/computed value, so the caller
+ * can store them and skip reading the JAR next time.
  */
-async function resolveCurseforgeMatches(candidates: CfCandidate[]): Promise<{ ok: boolean; matches: Record<string, CfMatch> }> {
+async function resolveCurseforgeMatches(candidates: CfCandidate[]): Promise<{ ok: boolean; matches: Record<string, CfMatch>; fingerprints: Map<string, number> }> {
   const matches: Record<string, CfMatch> = {}
-  if (candidates.length === 0) return { ok: true, matches }
+  const fingerprints = new Map<string, number>()
+  if (candidates.length === 0) return { ok: true, matches, fingerprints }
 
   // Отпечаток читается по тому же снимку файла, которому принадлежит SHA-1.
-  const fingerprints = new Map<string, number>()
-  const candidatesByPath = new Map(candidates.map(candidate => [candidate.filePath, candidate]))
-  try {
-    await runScanWorker(candidates, { curseforgeFingerprint: true }, result => {
-      const candidate = candidatesByPath.get(result.filePath)
-      const fingerprint = result.inspection?.curseforgeFingerprint
-      if (candidate && typeof fingerprint === "number") fingerprints.set(candidate.sha1, fingerprint)
-    })
-  } catch { return { ok: false, matches } }
+  const missing: CfCandidate[] = []
+  for (const candidate of candidates) {
+    const known = candidate.fingerprint
+    if (typeof known === "number" && Number.isFinite(known) && known > 0) fingerprints.set(candidate.sha1, known)
+    else missing.push(candidate)
+  }
+  if (missing.length > 0) {
+    const candidatesByPath = new Map(missing.map(candidate => [candidate.filePath, candidate]))
+    try {
+      await runScanWorker(missing, { curseforgeFingerprint: true }, result => {
+        const candidate = candidatesByPath.get(result.filePath)
+        const fingerprint = result.inspection?.curseforgeFingerprint
+        if (candidate && typeof fingerprint === "number") fingerprints.set(candidate.sha1, fingerprint)
+      })
+    } catch { return { ok: false, matches, fingerprints } }
+  }
 
   const values = [...new Set([...fingerprints.values()])].filter(n => Number.isFinite(n) && n > 0)
-  if (values.length === 0) return { ok: false, matches }
+  if (values.length === 0) return { ok: false, matches, fingerprints }
 
   try {
     const mods = await loadModsModule()
@@ -74,10 +124,10 @@ async function resolveCurseforgeMatches(candidates: CfCandidate[]): Promise<{ ok
       }
     }
   } catch {
-    return { ok: false, matches }
+    return { ok: false, matches, fingerprints }
   }
 
-  return { ok: fingerprints.size === candidates.length, matches }
+  return { ok: fingerprints.size === candidates.length, matches, fingerprints }
 }
 
 /**
@@ -210,12 +260,9 @@ export async function resolveContentEntries(filePaths: string[], onProgress?: (p
       if (sha1 && item.inspection) {
         hashed.push({ ...file, sha1 })
         // SQLite сохраняет metadata, поэтому парсер не держит второй набор
-        // оригинальных PNG. Здесь тоже сохраняем только готовое превью, а не
-        // собираем полноразмерные иконки всей папки до конца холодного прохода.
-        const metadata = item.inspection.metadata
-        if (metadata) coldInspections.set(file.filePath, metadata.icon_url ? {
-          ...item.inspection, metadata: { ...metadata, icon_url: normalizeContentIcon(metadata.icon_url) },
-        } : item.inspection)
+        // оригинальных PNG. Превью строится позже, когда иконка реально
+        // записывается в хранилище, а не собирается для всей папки сразу.
+        if (item.inspection.metadata) coldInspections.set(file.filePath, item.inspection)
       }
       else markUnreadable(file.filePath, item.error ?? item.inspection?.diagnostics?.[0]?.message ?? "Cannot hash content file")
       report(++processed, totalFiles)
@@ -246,7 +293,10 @@ export async function resolveContentEntries(filePaths: string[], onProgress?: (p
   // иначе каждый rescan снова сериализует мегабайты base64 в renderer.
   const iconUpdates: Array<{ sha1: string; previous: string; icon: string }> = []
   for (let i = 0; i < resources.length; i++) {
-    const resource = resources[i], icon = normalizeContentIcon(resource.icon)
+    const resource = resources[i]
+    // Старые БД содержат base64. Нормализуем и сразу переносим в файловое
+    // хранилище: следующий скан уже читает короткий маркер, а не мегабайты.
+    const icon = await compactIcon(resource.icon, "empty")
     if (icon !== resource.icon) {
       iconUpdates.push({ sha1: resource.sha1, previous: resource.icon, icon })
       resource.icon = icon
@@ -285,6 +335,7 @@ export async function resolveContentEntries(filePaths: string[], onProgress?: (p
           modId: null,
           fileId: null,
           cfChecked: 0,
+          cfCheckedAt: 0,
         })
         resourceBySha1.delete(r.sha1)
       }
@@ -330,18 +381,28 @@ export async function resolveContentEntries(filePaths: string[], onProgress?: (p
   // Ресурсы кэшируем одной транзакцией после разбора всей пачки: коммит на
   // каждый файл превращался в fsync на каждый файл.
   const resourcesToCache: Array<Parameters<typeof dbHelpers.upsertResource>[0]> = []
+  /** Маркер иконки пишется в тот же entry/payload, когда запись завершится. */
+  const iconTargets: Array<{
+    entry: ResolvedContentEntry
+    payload: Parameters<typeof dbHelpers.upsertResource>[0] | null
+    icon: Promise<string>
+  }> = []
   const entryFromMetadata = (
     sha1: string,
-    metadata: { name?: string; description?: string; version?: string; icon_url?: string; author?: string },
+    metadata: { name?: string; description?: string; version?: string; icon_url?: string; author?: string; icon_bytes?: Uint8Array; icon_mime?: string },
     cacheable = false,
-  ): { entry: ResolvedContentEntry; cachePayload: Parameters<typeof dbHelpers.upsertResource>[0] | null } => {
+  ): {
+    entry: ResolvedContentEntry
+    cachePayload: Parameters<typeof dbHelpers.upsertResource>[0] | null
+    iconSource: IconSource | null
+  } => {
     const existing = resourceBySha1.get(sha1)
     const entry: ResolvedContentEntry = {
       sha1,
       name: metadata.name || existing?.name || "",
       description: metadata.description || existing?.description || "",
       version: metadata.version || existing?.version || "local",
-      icon_url: normalizeContentIcon(metadata.icon_url || existing?.icon || "") || undefined,
+      icon_url: existing?.icon || undefined,
       author: metadata.author || existing?.author || undefined,
       source: (existing?.source as ResolvedContentEntry["source"]) ?? "local",
       projectId: existing?.projectId ?? undefined,
@@ -349,13 +410,18 @@ export async function resolveContentEntries(filePaths: string[], onProgress?: (p
       modId: existing?.modId ?? undefined,
       fileId: existing?.fileId ?? undefined,
     }
+    // Байты из worker имеют приоритет: data URL в metadata остаётся только у
+    // старых/внешних вызовов парсера.
+    const iconSource: IconSource | null = metadata.icon_bytes && metadata.icon_mime
+      ? { bytes: metadata.icon_bytes, mime: metadata.icon_mime }
+      : metadata.icon_url ? { icon: metadata.icon_url } : null
     const cachePayload = cacheable
       ? {
           sha1,
           name: entry.name,
           description: entry.description,
           version: entry.version,
-          icon: entry.icon_url ?? "",
+          icon: existing?.icon ?? "",
           author: entry.author ?? "",
           source: entry.source,
           projectId: existing?.projectId ?? null,
@@ -366,14 +432,23 @@ export async function resolveContentEntries(filePaths: string[], onProgress?: (p
           parserVersion,
         }
       : null
-    return { entry, cachePayload }
+    return { entry, cachePayload, iconSource }
   }
 
   const acceptInspection = (file: typeof toParse[number], inspection?: JarInspection, error?: string, counted = false) => {
-    const { entry, cachePayload } = entryFromMetadata(file.sha1, inspection?.metadata ?? {}, !!inspection?.metadata && !inspection.diagnostics?.length)
+    const { entry, cachePayload, iconSource } = entryFromMetadata(file.sha1, inspection?.metadata ?? {}, !!inspection?.metadata && !inspection.diagnostics?.length)
     const diagnostics = error ? [{ code: "SCAN_ERROR", message: error }] : inspection?.diagnostics
-    parsed.push({ filePath: file.filePath, entry: { ...entry, diagnostics } })
+    const stored: ResolvedContentEntry = { ...entry, diagnostics }
+    parsed.push({ filePath: file.filePath, entry: stored })
     if (cachePayload) resourcesToCache.push(cachePayload)
+    if (iconSource) {
+      // Запись стартует сразу: превью нормализуется и пишется, пока worker
+      // ещё сканирует. Байты освобождаются после сохранения, а не копятся
+      // на всю пачку. Если скан прервётся раньше, отклонение уже обработано.
+      const icon = iconGate.run(() => storeIconSource(iconSource), signal)
+      void icon.catch(() => {})
+      iconTargets.push({ entry: stored, payload: cachePayload, icon })
+    }
     if (!counted) report(++processed, totalFiles)
     signal?.throwIfAborted()
   }
@@ -387,7 +462,7 @@ export async function resolveContentEntries(filePaths: string[], onProgress?: (p
     await runScanWorker([...parseFiles.values()].map(file => {
       const stat = fileStats.get(file.filePath)
       return { ...file, size: stat?.size, mtimeMs: stat ? Math.round(stat.mtimeMs) : undefined }
-    }), { metadata: true, cacheMetadata: false }, item => {
+    }), { metadata: true, cacheMetadata: false, iconBytes: true }, item => {
       const file = parseFiles.get(item.filePath)
       if (!file) return
       parseFiles.delete(item.filePath)
@@ -401,11 +476,24 @@ export async function resolveContentEntries(filePaths: string[], onProgress?: (p
   for (const file of parseFiles.values()) parsed.push({ filePath: file.filePath, entry: { ...entryFromMetadata(file.sha1, {}).entry, diagnostics: [{ code: "SCAN_ERROR", message: "Scan worker did not return a result" }] } })
 
   signal?.throwIfAborted()
+  // Превью писались параллельно скану; здесь дожидаемся их и раскладываем
+  // маркеры в ответ и кэш ресурсов. В SQLite base64 не попадает вовсе.
+  await Promise.all(iconTargets.map(async target => {
+    const icon = await target.icon
+    if (icon) target.entry.icon_url = icon
+    if (target.payload) target.payload.icon = icon || target.payload.icon
+  }))
+  signal?.throwIfAborted()
   await dbHelpers.upsertResources(resourcesToCache)
   signal?.throwIfAborted()
 
   for (const { filePath, entry } of parsed) {
     result[filePath] = entry
+  }
+  // Ответ сканера тоже несёт маркеры: границы IPC переводят их в session URL,
+  // а сохранение сборки пишет их в SQLite как есть.
+  for (const entry of Object.values(result)) {
+    if (entry.icon_url) entry.icon_url = await compactIcon(entry.icon_url, "keep") || undefined
   }
 
   // Network enrichment (Modrinth/CurseForge) runs in the background so the
@@ -420,7 +508,8 @@ export async function resolveContentEntries(filePaths: string[], onProgress?: (p
   enrichWithCurseforgeInBackground(
     valid
       .map(({ filePath, stat }) => ({ filePath, sha1: sha1ByPath.get(filePath) ?? "", size: stat.size, mtimeMs: Math.round(stat.mtimeMs) }))
-      .filter((candidate) => candidate.sha1 && needsCurseforgeCheck(candidate.sha1, resourceBySha1)),
+      .filter((candidate) => candidate.sha1 && needsCurseforgeCheck(candidate.sha1, resourceBySha1))
+      .map((candidate) => ({ ...candidate, fingerprint: resourceBySha1.get(candidate.sha1)?.fingerprint ?? null })),
   )
 
   return result
@@ -428,16 +517,21 @@ export async function resolveContentEntries(filePaths: string[], onProgress?: (p
 
 /**
  * Нужно ли перепроверять файл на CurseForge: только если он не сопоставлен с
- * проектом и ранее не был помечен как проверенный.
+ * проектом и негативная отметка не истекла. Раньше `cfChecked` был вечным:
+ * мод, добавленный на CurseForge позже, больше никогда не находился.
  */
 function needsCurseforgeCheck(
   sha1: string,
-  resourceBySha1: Map<string, { modId?: number | null; cfChecked?: number | null }>,
+  resourceBySha1: Map<string, { modId?: number | null; cfChecked?: number | null; cfCheckedAt?: number | null }>,
+  now = Date.now(),
 ): boolean {
   const resource = resourceBySha1.get(sha1)
   if (!resource) return true
   if (resource.modId) return false
-  return resource.cfChecked !== 1
+  if (resource.cfChecked !== 1) return true
+  const checkedAt = Number(resource.cfCheckedAt ?? 0)
+  // Записи прежней схемы без времени проверки перепроверяем один раз.
+  return checkedAt <= 0 || now - checkedAt > CF_NEGATIVE_TTL_MS
 }
 
 /** Background Modrinth icon fetch for already-cached entries without an icon. */
@@ -493,6 +587,15 @@ function enrichWithCurseforgeInBackground(candidates: CfCandidate[]): void {
   void (async () => {
     try {
       const cfResolution = await resolveCurseforgeMatches(pending)
+      // Отпечатки сохраняем даже при сбое API: они зависят только от файла и
+      // избавят следующую попытку от повторного чтения JAR.
+      if (cfResolution.fingerprints.size > 0) {
+        try {
+          await dbHelpers.setResourcesCurseforgeFingerprints(
+            [...cfResolution.fingerprints].map(([sha1, fingerprint]) => ({ sha1, fingerprint })),
+          )
+        } catch {}
+      }
       const cfMap = cfResolution.matches
       const cfModIds = [...new Set(Object.values(cfMap).filter(m => m.isAvailable !== false).map(m => m.modId))]
       let cfProjectInfoMap: Record<number, { name: string; iconUrl: string; author?: string }> = {}
@@ -512,6 +615,7 @@ function enrichWithCurseforgeInBackground(candidates: CfCandidate[]): void {
       const checkedSha1s: string[] = []
       const cfMatches: Array<{ sha1: string; modId: number; fileId: number }> = []
       const updates: Array<Parameters<typeof dbHelpers.upsertResource>[0]> = []
+      const checkedAt = Date.now()
 
       for (const { sha1 } of pending) {
         const match = cfMap[sha1]
@@ -537,6 +641,7 @@ function enrichWithCurseforgeInBackground(candidates: CfCandidate[]): void {
               modId: match.modId,
               fileId: match.fileId,
               cfChecked: 1,
+              cfCheckedAt: checkedAt,
             })
           }
         } else if (cfResolution.ok) {

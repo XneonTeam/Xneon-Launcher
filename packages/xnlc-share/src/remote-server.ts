@@ -1,8 +1,14 @@
+import type { ServerPermission, ServerPermissions } from "@xnlc/types"
 import { ShareError } from "./types.js"
 
-export const SERVER_PERMISSION_KEYS = ["start", "stop", "console", "readFiles", "writeFiles", "properties", "settings", "players", "invite", "versions"] as const
-export type ServerPermission = typeof SERVER_PERMISSION_KEYS[number]
-export type ServerPermissions = Record<ServerPermission, boolean>
+export type { ServerPermission, ServerPermissions }
+// Record заставляет перечислить все права: новый ключ в типе не соберётся,
+// пока его не добавят и в этот список.
+const PERMISSION_KEYS: Record<ServerPermission, true> = {
+  start: true, stop: true, console: true, readFiles: true, writeFiles: true,
+  properties: true, settings: true, players: true, invite: true, versions: true,
+}
+export const SERVER_PERMISSION_KEYS = Object.keys(PERMISSION_KEYS) as ServerPermission[]
 export const serverPermissions = (enabled = false): ServerPermissions => Object.fromEntries(SERVER_PERMISSION_KEYS.map(key => [key, enabled])) as ServerPermissions
 export function validateServerPermissions(value: unknown): ServerPermissions {
   if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).some(key => !SERVER_PERMISSION_KEYS.includes(key as ServerPermission))) throw new ShareError("PERMISSIONS", "Invalid server permissions")

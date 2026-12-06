@@ -1,5 +1,5 @@
 import { registerSettingsHandlers } from "./settings-handlers"
-import { publicContentIcons, storedContentIcons } from "./builds/content-icon-assets"
+import { publicContentIcon, publicContentIcons, storedContentIcons } from "./builds/content-icon-assets"
 import { registerAccountHandlers } from "./account-service"
 import { assertBuildMetadataIdle } from "./builds/modpack-persistence"
 import { openExternalLink } from "./external-links"
@@ -176,7 +176,16 @@ export function registerSystemHandlers() {
 
   registerAccountHandlers()
   // Лёгкий список для интерфейса: без тяжёлых mods/shaders (они грузятся по сборке).
-  rpcRegistry.handle("db:load-builds-light", async () => dbHelpers.loadBuildsLight())
+  // Иконки обложек переводятся в session URL, чтобы base64 не попадал в IPC.
+  rpcRegistry.handle("db:load-builds-light", async () => {
+    const builds = await dbHelpers.loadBuildsLight()
+    return Promise.all(builds.map(async build => {
+      if (!build.icon && !build.coverImage) return build
+      const icon = build.icon ? await publicContentIcon(build.icon).catch(() => build.icon) : build.icon
+      const coverImage = build.coverImage ? await publicContentIcon(build.coverImage).catch(() => build.coverImage) : build.coverImage
+      return icon === build.icon && coverImage === build.coverImage ? build : { ...build, icon, coverImage }
+    }))
+  })
   rpcRegistry.handle("db:load-build-content", async (_event, buildId: string) => publicContentIcons(await dbHelpers.loadBuildContent(buildId)))
   rpcRegistry.handle("db:save-builds", async (_event, builds) => {
     const incoming = Array.isArray(builds) ? await Promise.all(builds.map(async build => (await storedContentIcons(build))!)) : []
@@ -275,7 +284,8 @@ export function registerSystemHandlers() {
       return { success: true, imported: 0 }
     }
 
-    await dbHelpers.saveAllBuilds(importedBuilds)
+    const storedBuilds = await Promise.all(importedBuilds.map(async build => (await storedContentIcons(build))!))
+    await dbHelpers.saveAllBuilds(storedBuilds)
     return { success: true, imported: importedBuilds.length }
   })
   rpcRegistry.handle("launcher:import-instances", async (_event, ids: string[]) => {
@@ -301,7 +311,8 @@ export function registerSystemHandlers() {
       return { success: true, imported: 0 }
     }
 
-    await dbHelpers.saveAllBuilds(importedBuilds)
+    const storedBuilds = await Promise.all(importedBuilds.map(async build => (await storedContentIcons(build))!))
+    await dbHelpers.saveAllBuilds(storedBuilds)
     return { success: true, imported: importedBuilds.length }
   })
   registerSettingsHandlers()

@@ -10,6 +10,7 @@ import { cleanupOrphanGameSessions } from "./stats"
 import { loadInstancesRoot } from "./builds/helpers"
 import { recoverManagedModpackInstalls } from "./builds/modpack-persistence"
 import { migrateIntentDirNames } from "./builds/dir-migration"
+import { migrateLegacyContentIcons } from "./builds/content-icon-migration"
 import { launcherOperations } from "../platform/operation-gate"
 import { cli } from "./cli"
 import { consumeOpenTab, consumePlayLast, setLauncherIntentHandler } from "./launcher-intent"
@@ -113,6 +114,9 @@ async function startLauncher() {
   clearSettingsCache()
   await loadInstancesRoot()
   logRuntime("[App] database initialized")
+  // Иконки контента: фоновая и безопасно повторяемая миграция из base64 в
+  // файловое хранилище. Не блокирует старт — старый формат читается как есть.
+  void migrateLegacyContentIcons().catch(error => logRuntime(`[Icons] ${error instanceof Error ? error.message : String(error)}`))
   // Задачи панели задач читают lastLaunched/language из базы, поэтому после initDatabase().
   void refreshJumpList()
   void import("./remote-servers/index.js").then(({ startRemoteServerHosts }) => {

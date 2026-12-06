@@ -17,6 +17,7 @@ import type {
 } from "./types.js";
 import { MOD_SORT_OPTIONS, CONTENT_TYPE_FACETS } from "./types.js";
 import { CONTENT_URLS, curseforgeDownloadUrl } from "@xnlc/urls";
+import { fetchJsonWithRetry } from "./http.js";
 
 // Ключ CurseForge API уже входит в бандл лаунчера. CF_API_KEY — основной override,
 // CURSEFORGE_API_KEY — прежнее имя, которым пользуется Share; оба читаются здесь,
@@ -32,6 +33,7 @@ const CF_API_KEY = curseforgeApiKey();
 const CF_BASE = CONTENT_URLS.curseforgeApi;
 const CF_GAME_ID_MINECRAFT = 432;
 const MODS_PER_PAGE = 20;
+/** Повторы для пакетных запросов отпечатков; обычные GET идут через общий слой. */
 const MAX_RETRIES = 2;
 let cfCategoriesCache: Array<{ id: number; slug: string; name: string; classId: number }> | null = null;
 
@@ -56,31 +58,9 @@ const CF_MOD_LOADER_TYPES: Record<string, number> = {
 };
 
 export async function cfFetch(endpoint: string, params: Record<string, string> = {}): Promise<unknown> {
-  let lastError: Error | null = null;
-  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-    if (attempt > 0) {
-      await new Promise(r => setTimeout(r, 500 * attempt));
-    }
-    const url = new URL(`${CF_BASE}${endpoint}`);
-    Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15_000);
-    try {
-      const res = await fetch(url.toString(), {
-        headers: { "x-api-key": CF_API_KEY },
-        signal: controller.signal,
-      });
-      if (!res.ok) throw new Error(`CF API ${res.status}: ${res.statusText}`);
-      return await res.json();
-    } catch (err: any) {
-      lastError = err;
-      if (err?.name === "AbortError") continue;
-      if (attempt >= MAX_RETRIES) throw err;
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-  throw lastError;
+  const url = new URL(`${CF_BASE}${endpoint}`);
+  Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
+  return fetchJsonWithRetry(url.toString(), { label: "CF API", headers: { "x-api-key": CF_API_KEY } });
 }
 
 function normalizeCFCategories(categories: unknown[]): string[] {
@@ -663,8 +643,42 @@ export async function curseforgeGetProjectsByIds(modIds: number[]): Promise<Reco
   return result;
 }
 
-export async function curseforgeGetCategories(): Promise<ModCategory[]> {
-  if (cfCategoriesFullCache) return cfCategoriesFullCache;
+/**
+ * Пакетная проверка обновлений: `POST /v1/mods` (в клиенте — тот же GET с
+ * `modIds`, что и у `curseforgeGetProjectsByIds`) отдаёт `latestFiles` для
+ * каждого мода. Раньше Update Checker вызывал `/mods/{id}/files` по каждому
+ * моду отдельно и листал всю историю файлов — на сборку из 400 модов это
+ * сотни запросов. Для поиска более новой версии достаточно свежих файлов:
+ * установленная версия сравнивается по id/дате/семверу.
+ */
+export async function curseforgeGetLatestVersionsByIds(modIds: number[]): Promise<Record<number, ModVersion[]>> {
+  const result: Record<number, ModVersion[]> = {}
+  const uniqueIds = [...new Set(modIds.filter(n => Number.isFinite(n) && n > 0))]
+  if (uniqueIds.length === 0) return result
+
+  const CHUNK = 50
+  for (let i = 0; i < uniqueIds.length; i += CHUNK) {
+    const chunk = uniqueIds.slice(i, i + CHUNK)
+    try {
+      const data = await cfFetch("/mods", {
+        modIds: JSON.stringify(chunk),
+        gameId: String(CF_GAME_ID_MINECRAFT),
+      }) as { data?: Array<Record<string, unknown>> }
+      for (const mod of (data.data ?? [])) {
+        const id = Number(mod.id ?? 0)
+        if (!id) continue
+        const files = Array.isArray(mod.latestFiles) ? mod.latestFiles : []
+        result[id] = files.map(normalizeCFVersion)
+      }
+    } catch {
+      // Один неудачный батч не отменяет остальные: отсутствующие моды
+      // обработает единичный фоллбек в вызывающем коде.
+    }
+  }
+  return result
+}
+
+export async function curseforgeGetCategories(): Promise<ModCategory[]> {  if (cfCategoriesFullCache) return cfCategoriesFullCache;
   try {
     const data = (await cfFetch("/categories", { gameId: String(CF_GAME_ID_MINECRAFT) })) as {
       data?: Array<{ id: number; name: string; slug: string; classId: number; parentId: number; url: string; iconUrl: string }>;

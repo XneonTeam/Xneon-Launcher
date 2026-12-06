@@ -6,7 +6,8 @@
   "license": "MIT",
   "exports": {
     ".": { "types": "./lib/index.d.ts", "default": "./lib/index.js" },
-    "./minecraft": { "types": "./lib/minecraft.d.ts", "default": "./lib/minecraft.js" }
+    "./minecraft": { "types": "./lib/minecraft.d.ts", "default": "./lib/minecraft.js" },
+    "./retry": { "types": "./lib/retry.d.ts", "default": "./lib/retry.js" }
   },
   "main": "./lib/index.js",
   "types": "./lib/index.d.ts",

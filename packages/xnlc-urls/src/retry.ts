@@ -1,7 +1,8 @@
 // ============================================================
 // XNLC — Retry / Backoff utilities
 // Shared network retry helpers used across XNLC packages and
-// Electron main process. Author: MAINER4IK
+// the Electrobun main process. Kept dependency-free so leaf
+// packages (e.g. @xnlc/skins) do not depend on @xnlc/core.
 // ============================================================
 
 export interface RetryOptions {
@@ -42,8 +43,8 @@ export function fetchWithRetry(input: string | URL, init?: RequestInit, options:
 }
 
 /**
- * fetch с жёстким таймаутом. Нужен для проверок при запуске: без него
- * недоступная сеть может держать запуск десятки секунд.
+ * fetch с таймаутом через AbortController. Таймаут по умолчанию не задан:
+ * бесконечное ожидание сохраняется, пока вызывающий явно не ограничит время.
  */
 export async function fetchWithTimeout(input: string | URL, init?: RequestInit, timeoutMs?: number): Promise<Response> {
   if (!timeoutMs || timeoutMs <= 0) return fetch(input, init)

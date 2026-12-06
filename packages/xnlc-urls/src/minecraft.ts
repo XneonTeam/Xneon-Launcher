@@ -63,8 +63,10 @@ export function rewriteMinecraftUrl(value: string): string {
       return joinUrl(base, suffix) + search
     }
     switch (hostname) {
-      case "launchermeta.mojang.com":
-      case "launcher.mojang.com": return append(sources.mojang.meta)
+      case "launchermeta.mojang.com": return append(sources.mojang.meta)
+      // launcher.mojang.com до сих пор отдаёт /v1/objects/… (200), а launchermeta на этот путь отвечает 404.
+      // Поэтому без зеркала адрес не трогаем, а с зеркалом уводим на тот же базовый хост, что и piston-data.
+      case "launcher.mojang.com": return environment().XNLC_URL_MOJANG_META?.trim() ? append(sources.mojang.meta) : value
       case "piston-meta.mojang.com":
       case "piston-data.mojang.com": return environment().XNLC_URL_MOJANG_META?.trim() ? append(sources.mojang.meta) : value
       case "resources.download.minecraft.net": return append(sources.mojang.assets)

@@ -46,6 +46,11 @@
       "import": "./lib/launcher-ipc-catalog.js",
       "require": "./lib-cjs/launcher-ipc-catalog.js"
     },
+    "./catalog": {
+      "types": "./lib/launcher-ipc-catalog.d.ts",
+      "import": "./lib/launcher-ipc-catalog.js",
+      "require": "./lib-cjs/launcher-ipc-catalog.js"
+    },
     "./protocol": {
       "types": "./lib/protocol.d.ts",
       "import": "./lib/protocol.js",

@@ -31,9 +31,13 @@ bun run test:offline # desktop + parser + archives + security/agent + Share
 
 Актуальное руководство: [docs/integration-guide.md](docs/integration-guide.md).
 `prepare:desktop` генерирует credentials/catalog до единственной сборки workspaces.
-Batch scan по умолчанию inline (меньше CPU/RSS по локальному benchmark).
-`XNLC_SCAN_WORKER=1` явно включает проверенный `setScanWorkerEntry`; entry
-упаковывается в `bun/workers/scan-worker.js`. Это opt-in, не гарантия более низкой памяти.
+Batch scan идёт через worker при списке от 48 файлов: крупный разбор JAR
+уходит с main-потока, мелкие списки остаются inline (старт потока дороже
+работы). Порог `SCAN_WORKER_MIN_FILES` живёт внутри `@xnlc/parser`, лаунчер
+только передаёт путь к упакованному entry через `setScanWorkerEntry(entry)`
+(`bun/workers/scan-worker.js`). Переключателей архитектуры нет: worker — часть
+лаунчера, а не пользовательская настройка. Inline-путь использует те же
+функции `@xnlc/archives`.
 Измерительные сценарии в `benchmarks/` хранятся только локально и игнорируются Git.
 Результаты/внутренние аудиты — в игнорируемой `.local-research/`, не в public docs
 и не в package publish files.
