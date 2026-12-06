@@ -27,7 +27,7 @@ export function InstanceBuildLaunch({ build, updateBuild }: InstanceBuildLaunchP
   return (
     <div data-ui="instance-instance-build-launch-div-1" data-component="instance-build-launch" className="grid gap-4">
       <div data-ui="instance-instance-build-launch-div-2" className="launcher-settings-panel">
-        <div data-ui="instance-instance-build-launch-div-3" className="flex items-start justify-between gap-4">
+        <div data-ui="instance-instance-build-launch-div-3" className="flex items-center justify-between gap-4">
           <div data-ui="instance-instance-build-launch-div-4">
             <div data-ui="instance-instance-build-launch-div-5" className="launcher-settings-heading flex items-center gap-2 font-semibold text-foreground">
               <IconTerminal2 className="h-5 w-5 text-primary" strokeWidth={1.75} />

@@ -2,7 +2,7 @@ import type { MojangVersionEntry, MojangVersionManifest } from "../types/index.j
 import { URLS } from "../constants/urls.js";
 
 // Боевые тесты опубликованы отдельно от манифеста Mojang. Идентификаторы
-// соответствуют компонентам net.minecraft в Prism, а не именам ZIP-архивов.
+// соответствуют компонентам net.minecraft каталога метаданных, а не именам ZIP-архивов.
 const COMBAT_VERSIONS = [
   ["1.16_combat-6", "2020-08-26"],
   ["1.16_combat-5", "2020-08-21"],

@@ -26,6 +26,12 @@ export type LaunchRequestOptions = {
   javaPath?: string;
   width?: number;
   height?: number;
+  /** Экспериментальная подмена версии LWJGL 3 (компонент org.lwjgl3). */
+  lwjglVersion?: string;
+  /** Свой client.jar сборки (путь относительно каталога сборки). */
+  customJar?: string;
+  /** Jar-моды сборки (пути относительно каталога сборки, в порядке применения). */
+  jarMods?: string[];
 };
 
 export type ResolvedLaunchRequest = {
@@ -38,6 +44,9 @@ export type ResolvedLaunchRequest = {
   javaPath?: string;
   width: number;
   height: number;
+  lwjglVersion?: string;
+  customJar?: string;
+  jarMods?: string[];
 };
 
 export type MinecraftRootOptions = {
@@ -334,6 +343,9 @@ export function resolveLaunchRequest(options: LaunchRequestOptions): ResolvedLau
     javaPath: options.javaPath,
     width: options.width ?? 1280,
     height: options.height ?? 720,
+    lwjglVersion: options.lwjglVersion,
+    customJar: options.customJar,
+    jarMods: options.jarMods,
   };
 }
 

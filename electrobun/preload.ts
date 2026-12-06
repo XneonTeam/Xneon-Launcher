@@ -240,6 +240,7 @@ installDesktopApi({
   getSpongeSupported: (spongeType?: string) => desktopRpc.invoke('minecraft:get-sponge-supported', spongeType) as Promise<string[]>,
   getSpongeVersions: (spongeType: string, mcVersion: string) => desktopRpc.invoke('minecraft:get-sponge-versions', spongeType, mcVersion) as Promise<{ value: string; label: string; stable?: boolean; recommended?: boolean }[]>,
   getCustomVersions: invoke('minecraft:get-custom-versions'),
+  getLwjgl3Versions: invoke('minecraft:get-lwjgl-versions'),
 
   // ── Minecraft Auth & Launch ────────────────────────────
   setOfflineAuth: (username: string) => desktopRpc.invoke('minecraft:set-offline-auth', username) as Promise<AuthSession | null>,
@@ -269,6 +270,8 @@ installDesktopApi({
 
   // ── Build Intent Operations ────────────────────────────
   getBuildIntentPath: (buildId: string) => desktopRpc.invoke('build:get-intent-path', buildId) as Promise<string>,
+  pickBuildJar: (buildId: string, kind: 'client' | 'mod') => desktopRpc.invoke('build:pick-jar', buildId, kind) as Promise<{ success: boolean; files?: Array<{ file: string; name: string }>; error?: string }>,
+  deleteBuildJarFile: (buildId: string, relativePath: string) => desktopRpc.invoke('build:delete-jar-file', buildId, relativePath) as Promise<{ success: boolean; error?: string }>,
   getDataMoveStatus: () => desktopRpc.invoke("launcher:data-move-status") as Promise<{ pendingRoot?: string; error?: string }>,
   restartForDataMove: () => desktopRpc.invoke("launcher:restart-for-data-move") as Promise<{ success: boolean; error?: string }>,
   getInstancesRoot: () => desktopRpc.invoke('build:get-instances-root') as Promise<string>,
@@ -342,6 +345,7 @@ installDesktopApi({
   // ── Java ───────────────────────────────────────────────
   detectJavaInstallations: (force?: boolean) => desktopRpc.invoke('java:detect', force) as Promise<JavaDetectResult[]>,
   pickJavaFile: invoke('java:pick-file'),
+  pickAgentJar: invoke('java:pick-agent-jar'),
 
   // ── AI ─────────────────────────────────────────────────
   agentClipboardFiles: () => desktopRpc.invoke("agent:clipboard-files") as Promise<Array<{ name: string; dataUrl: string }>>,

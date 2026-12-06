@@ -14,6 +14,21 @@ export function mbToMemory(mb: number): string {
   return `${value}M`
 }
 
+/**
+ * Приводит ручное значение памяти к виду, который понимает JVM: «2048» → «2048M»,
+ * «4g» → «4G». Пустая строка, ноль и мусор дают undefined — тогда аргумент не
+ * добавляется и остаётся значение из настроек лаунчера.
+ */
+export function normalizeMemorySize(value: string | undefined | null): string | undefined {
+  const trimmed = value?.trim()
+  if (!trimmed) return undefined
+  const match = trimmed.toUpperCase().match(/^(\d+)([MG])?$/)
+  if (!match) return undefined
+  const amount = Number.parseInt(match[1], 10)
+  if (!Number.isFinite(amount) || amount <= 0) return undefined
+  return `${amount}${match[2] ?? "M"}`
+}
+
 export function getSnapPoints(maxMb: number): number[] {
   const points: number[] = []
   let memory = 2048

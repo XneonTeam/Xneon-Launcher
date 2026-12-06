@@ -36,13 +36,13 @@ export interface LoaderSelectionResolution {
 
 export interface LoaderSelectionOptions {
   /**
-   * Не ходить в сеть за индексами Prism. Нужно, когда проверка манифеста
+   * Не ходить в сеть за индексами каталога метаданных. Нужно, когда проверка манифеста
    * Mojang уже показала, что интернета нет: запуск не должен ждать таймауты.
    */
   skipNetworkChecks?: boolean;
 }
 
-/** Компонент Prism meta, которым представлен загрузчик. */
+/** Компонент каталога метаданных, которым представлен загрузчик. */
 const LOADER_META_UID: Partial<Record<LoaderType, string>> = {
   forge: "net.minecraftforge",
   neoforge: "net.neoforged",
@@ -264,7 +264,7 @@ export class XnlcLoaderService {
 
     // Fabric и Quilt не привязаны к версии MC: их зависимость — intermediary,
     // который существует отдельной версией на каждую версию Minecraft. Для
-    // fabric-legacy проверка версии по индексу Prism не годится: её версии
+    // fabric-legacy проверка версии по индексу каталога метаданных не годится: её версии
     // приходят из Fabric API.
     if (uid === "net.fabricmc.fabric-loader" || uid === "org.quiltmc.quilt-loader") {
       if (loaderType !== "fabric-legacy") {

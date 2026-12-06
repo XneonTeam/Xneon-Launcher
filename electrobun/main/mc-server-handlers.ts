@@ -406,7 +406,7 @@ export function registerMcServerHandlers() {
       })
       if (picked.canceled || !picked.filePath) return { success: false, error: t("runtime.server.exportCancelled") }
 
-      // Category → top-level entries of a server directory (Prism-style filter).
+      // Category → top-level entries of a server directory (фильтр по категориям).
       const CATEGORY_ENTRIES: Record<string, Set<string>> = {
         world: new Set(["world", "world_nether", "world_the_end"]),
         mods: new Set(["mods"]),

@@ -448,6 +448,10 @@ async function launchMinecraft(payload: WorkerLaunchPayload): Promise<void> {
   })
   xnlc.javaRunner.setPipeOutputToConsole(true)
   debug("XNLC instance created and java runner configured to pipe output")
+  if (payload.options.lwjglVersion) {
+    xnlc.setLwjglVersionOverride(payload.options.lwjglVersion)
+    debug(`LWJGL override: ${payload.options.lwjglVersion}`)
+  }
   const requiredJavaVersion = await resolveRequiredJavaVersionForPayload(xnlc, payload)
   if (requiredJavaVersion !== null) {
     debug(`Early required Java version resolved: ${requiredJavaVersion}`)
@@ -599,6 +603,8 @@ async function launchMinecraft(payload: WorkerLaunchPayload): Promise<void> {
       gameArgs: extraGameArgs,
       env: gameEnv,
       wrapperCommand: substituteLaunchVars((payload.options.wrapperCommand ?? "").trim(), launchVarContext) || undefined,
+      customJar: payload.options.customJar,
+      jarMods: payload.options.jarMods,
     },
     (progress: XnlcLaunchProgress) => {
       send({

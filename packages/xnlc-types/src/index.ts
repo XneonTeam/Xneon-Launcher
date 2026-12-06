@@ -146,6 +146,7 @@ export type {
   JavaProgress,
   LaunchRequestOptions,
   ResolvedLaunchRequest,
+  LwjglVersionInfo,
 } from "./launch-types.js"
 
 // Worker types

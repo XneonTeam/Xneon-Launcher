@@ -238,6 +238,10 @@ export class Xnlc {
       height?: number;
       env?: Record<string, string>;
       wrapperCommand?: string;
+      /** Свой client.jar сборки (путь относительно gameDir). */
+      customJar?: string;
+      /** Jar-моды сборки (пути относительно gameDir, в порядке применения). */
+      jarMods?: string[];
     } = {},
     onProgress?: DownloadProgressCallback,
   ): Promise<LaunchResult> {
@@ -248,6 +252,18 @@ export class Xnlc {
 
   createOfflineAuth(username: string): LaunchAuth {
     return AuthManager.createOfflineAuth(username);
+  }
+
+  // ---------- LWJGL ----------
+
+  /** Подменяет LWJGL 3 в этой сборке (null — штатная версия из метадаты). */
+  setLwjglVersionOverride(version?: string | null): void {
+    this.metaClient.setLwjglVersionOverride(version);
+  }
+
+  /** Версии компонента org.lwjgl3 для выбора; `recommended` — для этой версии MC. */
+  async getLwjgl3Versions(mcVersion?: string) {
+    return this.metaClient.getLwjgl3Versions(mcVersion);
   }
 
   // ---------- Getters ----------

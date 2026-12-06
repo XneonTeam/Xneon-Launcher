@@ -12,6 +12,7 @@ import { describeModrinthImportFiles, describeCurseforgeImportFiles, describeFtb
 import { toErrorMessage, opFailure } from "../errors"
 import { app, dialog, rpcRegistry } from "../../platform/desktop"
 import path from "path"
+import { randomUUID } from "node:crypto"
 import fs from "fs/promises"
 import { collectDirectorySources } from "@xnlc/archives"
 import type { ArchiveServicePackSource } from "../archives/service"
@@ -327,6 +328,59 @@ export function registerBuildHandlers() {
 
   rpcRegistry.handle("build:get-instances-root", async (): Promise<string> => getInstancesRoot())
 
+  /** Каталог сборки по id: явный абсолютный intentPath или стандартная папка. */
+  async function resolveBuildIntentDirById(buildId: string): Promise<string> {
+    const build = await dbHelpers.findBuildById(buildId)
+    if (!build) throw new Error("Build not found")
+    return build.intentPath && path.isAbsolute(build.intentPath)
+      ? build.intentPath
+      : ensureBuildIntentDir(build.name)
+  }
+
+  // JAR-патчи сборки: выбранные файлы копируются внутрь каталога сборки
+  // (jarmods/), поэтому сборка переносится и архивируется целиком.
+  rpcRegistry.handle("build:pick-jar", async (_event, buildId: string, kind: "client" | "mod"): Promise<{ success: boolean; files?: Array<{ file: string; name: string }>; error?: string }> => {
+    try {
+      const win = getMainWindow()
+      if (!win) throw new Error("No window")
+      const picked = await dialog.showOpenDialog(win, {
+        title: kind === "client" ? "Выбрать client.jar" : "Выбрать jar-моды",
+        properties: kind === "mod" ? ["openFile", "multiSelections"] : ["openFile"],
+        // Jar-моды принимают .jar и .zip (это архивы с классами),
+        // свой client.jar — только .jar.
+        filters: kind === "client"
+          ? [{ name: "Minecraft JAR", extensions: ["jar"] }]
+          : [{ name: "JAR и ZIP", extensions: ["jar", "zip"] }],
+      })
+      if (picked.canceled || picked.filePaths.length === 0) return { success: true, files: [] }
+      const intentDir = await resolveBuildIntentDirById(buildId)
+      const jarmodsDir = path.join(intentDir, "jarmods")
+      await fs.mkdir(jarmodsDir, { recursive: true })
+      const files: Array<{ file: string; name: string }> = []
+      for (const source of picked.filePaths) {
+        const target = path.join(jarmodsDir, `${randomUUID()}.jar`)
+        await fs.copyFile(source, target)
+        files.push({ file: `jarmods/${path.basename(target)}`, name: path.basename(source) })
+      }
+      return { success: true, files }
+    } catch (error) {
+      return { success: false, error: toErrorMessage(error) }
+    }
+  })
+
+  rpcRegistry.handle("build:delete-jar-file", async (_event, buildId: string, relativePath: string): Promise<{ success: boolean; error?: string }> => {
+    try {
+      const intentDir = path.resolve(await resolveBuildIntentDirById(buildId))
+      const jarmodsRoot = path.join(intentDir, "jarmods")
+      const target = path.resolve(intentDir, relativePath)
+      if (!target.startsWith(jarmodsRoot + path.sep)) throw new Error("Invalid JAR path")
+      await fs.rm(target, { force: true })
+      return { success: true }
+    } catch (error) {
+      return { success: false, error: toErrorMessage(error) }
+    }
+  })
+
   let dataMoveRestartPending = false
   const storageBusy = async () => {
     if (isLaunchActive() || isImportInProgress() || hasActiveContentDownloads()) return true
@@ -628,7 +682,7 @@ export function registerBuildHandlers() {
       })
       if (picked.canceled || !picked.filePath) return { success: false, error: t("runtime.server.exportCancelled") }
 
-      // Prism Launcher excludes logs, crash-reports and caches when exporting (ExportInstanceDialog.cpp).
+      // Логи, crash-report и кэши при экспорте сборки не включаются.
       const LOG_ENTRIES = new Set(["logs", "crash-reports", ".cache", ".fabric", ".quilt"])
       // Shared game files are reconstructed from the build's version metadata on
       // import — and they're junctions to a shared cache, so they must never be zipped.

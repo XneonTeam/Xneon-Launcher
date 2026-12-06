@@ -103,7 +103,7 @@ const LIGHT_BUILD_FIELDS = [
   "name", "description", "version", "modLoader", "loaderVersion", "icon", "coverImage",
   "createdAt", "source", "projectSlug", "modpackVersion", "modpackVersionId", "locked",
   "modId", "fileId", "intentPath", "playtime", "javaOverride", "javaPath", "javaArgs",
-  "memoryMin", "memoryMax", "serverOverride", "server", "serverPort", "group",
+  "memoryMin", "memoryMax", "memoryMode", "permGen", "javaAgents", "lwjglVersion", "customJar", "jarMods", "serverOverride", "server", "serverPort", "group",
   "preLaunchCommand", "postLaunchCommand", "wrapperCommand", "customEnv",
   "windowOverride", "windowWidth", "windowHeight", "defaultAccountId",
 ] as const

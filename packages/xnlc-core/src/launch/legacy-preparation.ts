@@ -38,10 +38,22 @@ export function legacyFmlLibraries(mcVersion: string): string[][] {
     : [];
 }
 
+/** Пользовательские JAR-патчи сборки: свой client.jar и jar-моды. */
+export type LegacyPreparationExtras = {
+  /** Свой client.jar вместо ванильного (абсолютный путь). */
+  customJarPath?: string;
+  /** Jar-моды в порядке применения (абсолютные пути, последний побеждает). */
+  jarMods?: string[];
+};
+
 export class LegacyPreparation {
   constructor(private gameDir: string, private downloader = new Downloader(), private resourceDir = gameDir) {}
 
-  async prepare(version: VersionJson, onProgress?: DownloadProgressCallback): Promise<string | undefined> {
+  async prepare(
+    version: VersionJson,
+    onProgress?: DownloadProgressCallback,
+    extras: LegacyPreparationExtras = {},
+  ): Promise<string | undefined> {
     const base = version.jar ?? version.xnlcBaseVersion ?? version.inheritsFrom ?? version.id;
     if (version.traits?.includes("legacyFML")) {
       for (const [filename, sha1] of legacyFmlLibraries(base)) {
@@ -62,12 +74,25 @@ export class LegacyPreparation {
       await fs.copyFile(source, destination);
     }
 
-    if (!version.jarMods?.length) return undefined;
-    if (version.traits?.includes("no_vjar")) throw new Error("Jar mods require a Minecraft client jar");
-    const source = path.join(this.resourceDir, "versions", base, `${base}.jar`);
-    const inputs = [source, ...version.jarMods.map(mod =>
-      path.join(getLibraryDir(this.resourceDir), mod.downloads?.artifact?.path ?? libraryNameToPath(mod.name)))];
-    // Хэш включает содержимое и порядок патчей; ванильный JAR остаётся неизменным.
+    if (!version.jarMods?.length && !extras.jarMods?.length) {
+      // Без jar-модов свой client.jar используется как есть, а не копируется.
+      return extras.customJarPath;
+    }
+    if (!extras.customJarPath && version.traits?.includes("no_vjar")) {
+      throw new Error("Jar mods require a Minecraft client jar");
+    }
+    const source = extras.customJarPath
+      ?? path.join(this.resourceDir, "versions", base, `${base}.jar`);
+    // Порядок применения: базовый JAR, затем jar-моды
+    // из метаданных загрузчика, затем пользовательские. Поздний вход перекрывает
+    // более ранний, поэтому последний jar-мод побеждает ванильный класс.
+    const inputs = [
+      source,
+      ...(version.jarMods ?? []).map(mod =>
+        path.join(getLibraryDir(this.resourceDir), mod.downloads?.artifact?.path ?? libraryNameToPath(mod.name))),
+      ...(extras.jarMods ?? []),
+    ];
+    // Хэш включает содержимое и порядок патчей; исходные JAR остаются неизменными.
     const hashes: string[] = [];
     for (const file of inputs) hashes.push(await this.hashFile(file));
     const fingerprint = createHash("sha1").update(hashes.join(":")).digest("hex");

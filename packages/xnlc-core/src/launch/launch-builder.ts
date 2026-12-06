@@ -39,6 +39,8 @@ export class LaunchBuilder {
       extraJvmArgs?: string[];
       extraGameArgs?: string[];
       clientJarPath?: string;
+      /** Применены пользовательские jar-моды — нужны FML-флаги. */
+      hasJarMods?: boolean;
     }
   ): string[] {
     const { javaPath, memoryMin, memoryMax, width, height, extraJvmArgs = [], extraGameArgs = [] } = options;
@@ -56,6 +58,7 @@ export class LaunchBuilder {
       extraJvmArgs,
       javaMajorVersion: options.javaMajorVersion,
       java8PerformancePack: options.java8PerformancePack,
+      hasJarMods: options.hasJarMods,
     });
 
     const gameArgs = this.buildGameArgs(versionJson, auth, {
@@ -142,7 +145,7 @@ export class LaunchBuilder {
       args.push(...jvmArgs);
     }
 
-    if (versionJson.traits?.includes("legacyFML") || versionJson.jarMods?.length) {
+    if (versionJson.traits?.includes("legacyFML") || versionJson.jarMods?.length || context.hasJarMods) {
       args.push("-Dfml.ignoreInvalidMinecraftCertificates=true");
       args.push("-Dfml.ignorePatchDiscrepancies=true");
     }

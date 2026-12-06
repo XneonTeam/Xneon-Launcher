@@ -120,6 +120,18 @@ const versionHandlers: IpcHandlerDef[] = [
   ctxHandler("minecraft:get-custom-versions", "get custom versions", [],
     (handler) => handler.getCustomVersions()),
 
+  // Экспериментальная подмена LWJGL 3: список версий компонента org.lwjgl3.
+  // Сеть недоступна — возвращаем пустой список, сборка остаётся на штатной.
+  ctxHandler("minecraft:get-lwjgl-versions", "get LWJGL versions", [],
+    async (handler, mcVersion) => {
+      try {
+        return await handler.getLwjgl3Versions(mcVersion)
+      } catch (error) {
+        console.error("[Minecraft] Failed to load LWJGL versions:", error)
+        return []
+      }
+    }),
+
   ctxHandler("minecraft:get-quilt-supported", "get supported Quilt versions", [],
     (handler) => handler.getQuiltSupportedVersions()),
 

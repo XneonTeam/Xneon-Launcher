@@ -356,6 +356,18 @@ export function registerSystemHandlers() {
     return result.filePaths[0]
   })
 
+  rpcRegistry.handle("java:pick-agent-jar", async (): Promise<string | null> => {
+    const win = getMainWindow()
+    if (!win) return null
+    const result = await dialog.showOpenDialog(win, {
+      title: "Выбрать JAR-файл Java-агента",
+      properties: ["openFile"],
+      filters: [{ name: "Java agent", extensions: ["jar"] }, { name: "Все файлы", extensions: ["*"] }],
+    })
+    if (result.canceled || !result.filePaths.length) return null
+    return result.filePaths[0]
+  })
+
   // Файл для фона темы: картинка или видео.
   rpcRegistry.handle("common:pick-file", async (_event, options?: { title?: string; kind?: "image" | "video" }): Promise<string | null> => {
     const win = getMainWindow()

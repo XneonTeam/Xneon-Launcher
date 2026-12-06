@@ -10,11 +10,13 @@ export class VersionResolver {
 
   async resolveVersion(versionId: string, osInfo: OSInfo): Promise<VersionJson> {
     const versionJson = await this.metaClient.fetchVersionJson(versionId);
-    return this.resolveInheritance(versionJson, osInfo);
+    const resolved = await this.resolveInheritance(versionJson, osInfo);
+    return this.metaClient.applyLwjglOverride(resolved);
   }
 
   async resolveVersionFromJson(versionJson: VersionJson, osInfo: OSInfo): Promise<VersionJson> {
-    return this.resolveInheritance(versionJson, osInfo);
+    const resolved = await this.resolveInheritance(versionJson, osInfo);
+    return this.metaClient.applyLwjglOverride(resolved);
   }
 
   private async resolveInheritance(versionJson: VersionJson, osInfo: OSInfo, ancestry = new Set<string>()): Promise<VersionJson> {

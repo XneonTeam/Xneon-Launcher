@@ -110,6 +110,18 @@ export type DbBuild = {
   javaArgs?: string
   memoryMin?: string
   memoryMax?: string
+  /** Как задаётся память: ползунком (как в общих настройках) или вручную (Xms/Xmx). */
+  memoryMode?: "slider" | "manual"
+  /** -XX:MaxPermSize для Java 8 и ниже; пусто — не добавлять. */
+  permGen?: string
+  /** Java-агенты сборки: -javaagent:<path>[=<args>]. */
+  javaAgents?: Array<{ id: string; name?: string; path: string; args?: string; enabled?: boolean }>
+  /** Экспериментальная подмена LWJGL 3: версия компонента org.lwjgl3. */
+  lwjglVersion?: string
+  /** Свой client.jar сборки (файл внутри каталога сборки). */
+  customJar?: { file: string; name: string }
+  /** Jar-моды сборки в порядке применения (последний побеждает). */
+  jarMods?: Array<{ id: string; name: string; file: string; enabled: boolean }>
   /** Per-build auto-join server: use build-specific address instead of global settings */
   serverOverride?: boolean
   server?: string

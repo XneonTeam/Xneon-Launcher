@@ -211,6 +211,12 @@ export class XnlcHandler {
     return this.xnlc.getCustomVersions();
   }
 
+  // ============ LWJGL ============
+
+  async getLwjgl3Versions(mcVersion?: string) {
+    return this.xnlc.getLwjgl3Versions(mcVersion);
+  }
+
   // ============ Authentication ============
 
   setOfflineAuth(username: string): void {

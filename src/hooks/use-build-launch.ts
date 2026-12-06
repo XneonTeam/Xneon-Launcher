@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next"
 import type { Account } from "@/src/AccountsContext"
 import { useAccounts } from "@/src/AccountsContext"
 import { useLaunchControls } from "@/src/LaunchLogsContext"
+import { normalizeMemorySize } from "@/lib/memory"
 
 export type BuildLaunchParams = {
   id: string
@@ -17,6 +18,15 @@ export type BuildLaunchParams = {
   javaArgs?: string
   memoryMin?: string
   memoryMax?: string
+  memoryMode?: "slider" | "manual"
+  permGen?: string
+  javaAgents?: Array<{ id?: string; name?: string; path: string; args?: string; enabled?: boolean }>
+  /** Экспериментальная подмена LWJGL 3 (компонент org.lwjgl3). */
+  lwjglVersion?: string
+  /** Свой client.jar сборки (путь относительно каталога сборки). */
+  customJar?: { file: string; name: string }
+  /** Jar-моды сборки в порядке применения. */
+  jarMods?: Array<{ id?: string; name?: string; file: string; enabled?: boolean }>
   windowOverride?: boolean
   windowWidth?: number
   windowHeight?: number
@@ -79,6 +89,11 @@ export function saveLastLaunchedSetting(entry: LastLaunchedEntry) {
 export function normalizeJavaPath(javaPath?: string) {
   if (!javaPath) return javaPath
   return javaPath.replace(/(^|[\\/])javaw\.exe$/i, "$1java.exe")
+}
+
+/** Кавычки для JVM-аргумента: пути с пробелами воркер разбирает по кавычкам. */
+function quoteJvmArg(value: string): string {
+  return /\s/.test(value) ? `"${value.replace(/"/g, "")}"` : value
 }
 
 export function formatLoaderLabel(modLoader: string, loaderVersion?: string) {
@@ -197,13 +212,37 @@ export function useBuildLaunch({ account: activeAccount }: { account?: Account }
 
     // Per-build Java override (memory, java path, extra JVM args)
     const useBuildJava = build.javaOverride === true
-    const memoryMin = useBuildJava && build.memoryMin ? build.memoryMin : settings.savedMemoryMin || "512M"
-    const memoryMax = useBuildJava && build.memoryMax ? build.memoryMax : settings.savedMemoryMax || "4G"
+    const manualMemory = useBuildJava && build.memoryMode === "manual"
+    const manualMin = manualMemory ? normalizeMemorySize(build.memoryMin) : undefined
+    const manualMax = manualMemory ? normalizeMemorySize(build.memoryMax) : undefined
+    const memoryMin = manualMemory
+      ? (manualMin ?? "512M")
+      : (useBuildJava && build.memoryMin ? build.memoryMin : settings.savedMemoryMin || "512M")
+    const memoryMax = manualMemory
+      ? (manualMax ?? (settings.savedMemoryMax || "4G"))
+      : (useBuildJava && build.memoryMax ? build.memoryMax : settings.savedMemoryMax || "4G")
     const buildJavaPath = useBuildJava && build.javaPath ? build.javaPath : undefined
     const normalizedJavaPath = normalizeJavaPath(buildJavaPath ?? await window.electrobunAPI.getSetting("javaPath"))
-    const javaArgs = useBuildJava
-      ? (build.javaArgs ?? "")
-      : (settings.savedJavaArgs ?? "")
+
+    // Java-агенты — обычные JVM-аргументы -javaagent:<jar>[=<args>]. Они
+    // принадлежат сборке, а не профилю Java, поэтому не зависят от javaOverride.
+    const agentArgs = (Array.isArray(build.javaAgents) ? build.javaAgents : [])
+      .filter(agent => agent?.enabled !== false && typeof agent?.path === "string" && agent.path.trim())
+      .map(agent => {
+        const args = agent.args?.trim()
+        // Кавычки вокруг всего аргумента: воркер разбирает строку по пробелам,
+        // а путь и параметры агента могут их содержать.
+        return quoteJvmArg(`-javaagent:${agent.path.trim()}${args ? `=${args}` : ""}`)
+      })
+    // PermGen существует только до Java 9: вручную задаётся вместе с памятью.
+    const permGenArg = useBuildJava && build.permGen?.trim()
+      ? `-XX:MaxPermSize=${normalizeMemorySize(build.permGen) ?? build.permGen.trim()}`
+      : ""
+    const javaArgs = [
+      useBuildJava ? (build.javaArgs ?? "") : (settings.savedJavaArgs ?? ""),
+      permGenArg,
+      ...agentArgs,
+    ].filter(Boolean).join(" ")
 
     patchLaunchUi({
       isLaunching: true,
@@ -235,6 +274,11 @@ export function useBuildLaunch({ account: activeAccount }: { account?: Account }
       gameDir: intentPath,
       ...(normalizedJavaPath ? { javaPath: normalizedJavaPath } : {}),
       ...(javaArgs ? { javaArgs } : {}),
+      ...(build.lwjglVersion?.trim() ? { lwjglVersion: build.lwjglVersion.trim() } : {}),
+      ...(build.customJar?.file ? { customJar: build.customJar.file } : {}),
+      ...(Array.isArray(build.jarMods) && build.jarMods.some(mod => mod?.enabled !== false && mod?.file)
+        ? { jarMods: build.jarMods.filter(mod => mod?.enabled !== false && mod?.file).map(mod => mod.file) }
+        : {}),
       ...quickPlayParams,
       ...(build.preLaunchCommand ? { preLaunchCommand: build.preLaunchCommand } : {}),
       ...(build.postLaunchCommand ? { postLaunchCommand: build.postLaunchCommand } : {}),

@@ -59,6 +59,12 @@ export type WorkerLaunchPayload = {
     buildId?: string
     quickPlaySingleplayer?: string
     quickPlayMultiplayer?: string
+    /** Экспериментальная подмена версии LWJGL 3 (компонент org.lwjgl3). */
+    lwjglVersion?: string
+    /** Свой client.jar сборки (путь относительно каталога сборки). */
+    customJar?: string
+    /** Jar-моды сборки (пути относительно каталога сборки, в порядке применения). */
+    jarMods?: string[]
   }
 }
 

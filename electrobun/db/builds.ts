@@ -1,6 +1,98 @@
 import { queryAll, run, prepare, transactionImmediate, isDbAvailable, inMemoryBuilds, requireTestDatabaseStorage } from "./core"
 import { logRuntime } from "../main/runtime"
 
+/** Режим выделения памяти в настройках сборки. */
+export type BuildMemoryMode = "slider" | "manual"
+
+/** Java-агент сборки: JAR подключается как -javaagent:<path>[=<args>]. */
+export type BuildJavaAgent = {
+  id: string
+  name?: string
+  path: string
+  args?: string
+  enabled?: boolean
+}
+
+/** Свой client.jar сборки: файл лежит внутри каталога сборки. */
+export type BuildCustomJar = {
+  /** Путь относительно каталога сборки. */
+  file: string
+  name: string
+}
+
+/** Jar-мод сборки: применяется к client.jar в порядке массива. */
+export type BuildJarMod = {
+  id: string
+  name: string
+  /** Путь относительно каталога сборки. */
+  file: string
+  enabled: boolean
+}
+
+/** Разбирает JSON колонки customJar: `{ file, name }` или undefined. */
+export function parseBuildCustomJar(raw: string | null | undefined): BuildCustomJar | undefined {
+  if (!raw) return undefined
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return undefined
+    const value = parsed as Record<string, unknown>
+    if (typeof value.file !== "string" || !value.file.trim()) return undefined
+    return {
+      file: value.file,
+      name: typeof value.name === "string" && value.name.trim() ? value.name : value.file.split(/[\\/]/).pop() || value.file,
+    }
+  } catch {
+    return undefined
+  }
+}
+
+/** Разбирает JSON колонки jarMods, отбрасывая записи без файла. */
+export function parseBuildJarMods(raw: string | null | undefined): BuildJarMod[] | undefined {
+  if (!raw) return undefined
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return undefined
+    const mods = parsed.flatMap((item, index): BuildJarMod[] => {
+      if (!item || typeof item !== "object") return []
+      const value = item as Record<string, unknown>
+      if (typeof value.file !== "string" || !value.file.trim()) return []
+      return [{
+        id: typeof value.id === "string" && value.id ? value.id : `jarmod-${index}`,
+        name: typeof value.name === "string" && value.name.trim() ? value.name : value.file.split(/[\\/]/).pop() || value.file,
+        file: value.file,
+        enabled: value.enabled !== false,
+      }]
+    })
+    return mods.length > 0 ? mods : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Разбирает JSON колонки javaAgents, отбрасывая мусор и записи без пути. */
+export function parseBuildJavaAgents(raw: string | null | undefined): BuildJavaAgent[] | undefined {
+  if (!raw) return undefined
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return undefined
+    const agents = parsed.flatMap((item): BuildJavaAgent[] => {
+      if (!item || typeof item !== "object") return []
+      const value = item as Record<string, unknown>
+      if (typeof value.path !== "string" || !value.path.trim()) return []
+      return [{
+        id: typeof value.id === "string" && value.id ? value.id : value.path,
+        name: typeof value.name === "string" && value.name ? value.name : undefined,
+        path: value.path,
+        args: typeof value.args === "string" && value.args ? value.args : undefined,
+        enabled: value.enabled !== false,
+      }]
+    })
+    return agents.length > 0 ? agents : undefined
+  } catch {
+    return undefined
+  }
+}
+
 export type BuildJson = {
   id: string
   name: string
@@ -30,6 +122,18 @@ export type BuildJson = {
   javaArgs?: string
   memoryMin?: string
   memoryMax?: string
+  /** Как задаётся память: ползунком (как в общих настройках) или вручную (Xms/Xmx). */
+  memoryMode?: BuildMemoryMode
+  /** -XX:MaxPermSize для Java 8 и ниже; пусто — не добавлять. */
+  permGen?: string
+  /** Java-агенты сборки: -javaagent:<path>[=<args>]. */
+  javaAgents?: BuildJavaAgent[]
+  /** Экспериментальная подмена LWJGL 3: версия компонента org.lwjgl3. */
+  lwjglVersion?: string
+  /** Свой client.jar сборки (вместо ванильного). */
+  customJar?: BuildCustomJar
+  /** Jar-моды сборки в порядке применения (последний побеждает). */
+  jarMods?: BuildJarMod[]
   serverOverride?: boolean
   server?: string
   serverPort?: string
@@ -82,6 +186,12 @@ type BuildRow = {
   javaArgs: string | null
   memoryMin: string | null
   memoryMax: string | null
+  memoryMode: string | null
+  permGen: string | null
+  javaAgents: string | null
+  lwjglVersion: string | null
+  customJar: string | null
+  jarMods: string | null
   serverOverride: number | null
   server: string | null
   serverPort: string | null
@@ -130,6 +240,12 @@ function rowToBuild(row: BuildRow): BuildJson {
     javaArgs: row.javaArgs || undefined,
     memoryMin: row.memoryMin || undefined,
     memoryMax: row.memoryMax || undefined,
+    memoryMode: row.memoryMode === "manual" ? "manual" : "slider",
+    permGen: row.permGen || undefined,
+    javaAgents: parseBuildJavaAgents(row.javaAgents),
+    lwjglVersion: row.lwjglVersion || undefined,
+    customJar: parseBuildCustomJar(row.customJar),
+    jarMods: parseBuildJarMods(row.jarMods),
     serverOverride: row.serverOverride === 1,
     server: row.server || undefined,
     serverPort: row.serverPort || undefined,
@@ -177,6 +293,7 @@ export type BuildLightJson = Omit<BuildJson, "mods" | "resourcepacks" | "shaders
 const LIGHT_COLUMNS = `id, name, description, version, modLoader, loaderVersion, icon, coverImage,
   createdAt, source, projectSlug, modpackVersion, modpackVersionId, locked, modId, fileId,
   intentPath, customVersionPath, playtime, javaOverride, javaPath, javaArgs, memoryMin, memoryMax,
+  memoryMode, permGen, javaAgents, lwjglVersion, customJar, jarMods,
   serverOverride, server, serverPort, [group], preLaunchCommand, postLaunchCommand,
   wrapperCommand, customEnv, windowOverride, windowWidth, windowHeight, defaultAccountId,
   modsCount, resourcepacksCount, shadersCount`
@@ -384,8 +501,8 @@ export async function saveAllBuilds(builds: Array<BuildJson | BuildLightJson>): 
  * у массового сохранения и у точечной вставки новой сборки.
  */
 const INSERT_BUILD_SQL = `
-  INSERT OR REPLACE INTO builds (id, name, description, version, modLoader, loaderVersion, customVersionPath, icon, coverImage, mods, resourcepacks, shaders, intentPath, installedMods, createdAt, source, projectSlug, modpackVersion, modpackVersionId, locked, modId, fileId, playtime, javaOverride, javaPath, javaArgs, memoryMin, memoryMax, serverOverride, server, serverPort, [group], preLaunchCommand, postLaunchCommand, wrapperCommand, customEnv, windowOverride, windowWidth, windowHeight, modsCount, resourcepacksCount, shadersCount, defaultAccountId)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  INSERT OR REPLACE INTO builds (id, name, description, version, modLoader, loaderVersion, customVersionPath, icon, coverImage, mods, resourcepacks, shaders, intentPath, installedMods, createdAt, source, projectSlug, modpackVersion, modpackVersionId, locked, modId, fileId, playtime, javaOverride, javaPath, javaArgs, memoryMin, memoryMax, memoryMode, permGen, javaAgents, lwjglVersion, customJar, jarMods, serverOverride, server, serverPort, [group], preLaunchCommand, postLaunchCommand, wrapperCommand, customEnv, windowOverride, windowWidth, windowHeight, modsCount, resourcepacksCount, shadersCount, defaultAccountId)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 /** Ленивое подготовленное выражение: `prepare` требует инициализированной БД. */
@@ -454,6 +571,12 @@ function buildInsertParams(
     build.javaArgs ?? "",
     build.memoryMin ?? "",
     build.memoryMax ?? "",
+    build.memoryMode === "manual" ? "manual" : "slider",
+    build.permGen ?? "",
+    JSON.stringify(build.javaAgents ?? []),
+    build.lwjglVersion ?? "",
+    build.customJar ? JSON.stringify(build.customJar) : "",
+    build.jarMods?.length ? JSON.stringify(build.jarMods) : "",
     build.serverOverride ? 1 : 0,
     build.server ?? "",
     build.serverPort ?? "",
@@ -570,6 +693,11 @@ const NOT_NULL_TEXT_COLUMNS = new Set([
   "javaArgs",
   "memoryMin",
   "memoryMax",
+  "memoryMode",
+  "permGen",
+  "lwjglVersion",
+  "customJar",
+  "jarMods",
   "server",
   "serverPort",
   "preLaunchCommand",
@@ -620,6 +748,12 @@ export async function updateBuildFields(buildId: string, fields: Partial<BuildJs
     javaArgs: "javaArgs",
     memoryMin: "memoryMin",
     memoryMax: "memoryMax",
+    memoryMode: "memoryMode",
+    permGen: "permGen",
+    javaAgents: "javaAgents",
+    lwjglVersion: "lwjglVersion",
+    customJar: "customJar",
+    jarMods: "jarMods",
     serverOverride: "serverOverride",
     server: "server",
     serverPort: "serverPort",
@@ -705,6 +839,14 @@ export async function updateBuildFields(buildId: string, fields: Partial<BuildJs
       stored = value === undefined ? null : value ? 1 : 0
     } else if (key === "javaOverride" || key === "serverOverride" || key === "windowOverride") {
       stored = value ? 1 : 0
+    } else if (key === "javaAgents") {
+      // Список агентов — JSON-массив; пустой список хранится как '[]', а не NULL.
+      stored = JSON.stringify(Array.isArray(value) ? value : [])
+    } else if (key === "customJar") {
+      // undefined очищает свой client.jar (колонка NOT NULL DEFAULT '').
+      stored = value && typeof value === "object" ? JSON.stringify(value) : ""
+    } else if (key === "jarMods") {
+      stored = Array.isArray(value) && value.length > 0 ? JSON.stringify(value) : ""
     } else if (value === undefined) {
       // Часть текстовых колонок объявлена NOT NULL DEFAULT '' (javaPath,
       // javaArgs, memory*, server, команды запуска). Запись NULL падала с

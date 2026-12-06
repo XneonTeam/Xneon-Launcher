@@ -20,6 +20,12 @@ export type MinecraftLaunchParams = {
   memory: { min: string; max: string }
   javaPath?: string
   javaArgs?: string
+  /** Экспериментальная подмена версии LWJGL 3 (компонент org.lwjgl3). */
+  lwjglVersion?: string
+  /** Свой client.jar сборки (путь относительно каталога сборки). */
+  customJar?: string
+  /** Jar-моды сборки (пути относительно каталога сборки, в порядке применения). */
+  jarMods?: string[]
   width?: number
   height?: number
   gameDirectory?: string
@@ -45,6 +51,15 @@ export type MinecraftLaunchParams = {
   customEnv?: Record<string, string>
   /** Offline username override (launch as offline with a specific nickname) */
   offlineUsername?: string
+}
+
+/** Версия LWJGL 3, доступная для выбора в сборке (экспериментально). */
+export type LwjglVersionInfo = {
+  version: string
+  releaseTime?: string
+  type?: string
+  /** Версия, которую метадата Minecraft предлагает для этой версии игры. */
+  recommended: boolean
 }
 
 export type MinecraftProgress = {
@@ -101,6 +116,12 @@ export type LaunchRequestOptions = {
   javaPath?: string
   width?: number
   height?: number
+  /** Экспериментальная подмена версии LWJGL 3 (компонент org.lwjgl3). */
+  lwjglVersion?: string
+  /** Свой client.jar сборки (путь относительно каталога сборки). */
+  customJar?: string
+  /** Jar-моды сборки (пути относительно каталога сборки, в порядке применения). */
+  jarMods?: string[]
 }
 
 export type ResolvedLaunchRequest = {
@@ -113,4 +134,9 @@ export type ResolvedLaunchRequest = {
   javaPath?: string
   width: number
   height: number
+  lwjglVersion?: string
+  /** Свой client.jar сборки (путь относительно каталога сборки). */
+  customJar?: string
+  /** Jar-моды сборки (пути относительно каталога сборки, в порядке применения). */
+  jarMods?: string[]
 }

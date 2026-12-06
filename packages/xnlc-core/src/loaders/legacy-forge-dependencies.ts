@@ -14,7 +14,7 @@ export function legacyForgeMods(mcVersion: string): VersionJsonLibrary[] {
   }];
 }
 
-/** Зависимости старого Forge, отсутствующие в его компоненте Prism meta. */
+/** Зависимости старого Forge, отсутствующие в его компоненте каталога метаданных. */
 export function legacyForgeJarMods(mcVersion: string, forgeVersion: string): VersionJsonLibrary[] {
   const historical: Record<string, Array<[string, string, string, string, number]>> = {
     "1.2.3:1.4.1.64": [

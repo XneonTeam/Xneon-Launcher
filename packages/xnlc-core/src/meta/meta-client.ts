@@ -8,6 +8,7 @@ import { MojangVersionManifest, MojangVersionEntry, VersionJson } from "../types
 import { URLS } from "../constants/urls.js";
 import { rewriteMinecraftUrl } from "@xnlc/urls/minecraft";
 import type { LoaderMetaClient } from "./loader-meta-client.js";
+import type { Lwjgl3VersionInfo } from "./loader-meta-client.js";
 import { getLoaderMetaClient } from "./loader-meta-client-singleton.js";
 import { withRetry, fetchWithTimeout } from "../net/retry.js";
 import * as path from "path";
@@ -82,9 +83,65 @@ export class MetaClient {
   private cache: Map<string, VersionJson> = new Map();
   private manifestCache: MojangVersionManifest | null = null;
   private loaderClient: LoaderMetaClient;
+  /** Выбранная в сборке версия LWJGL 3; null — штатная из version.json. */
+  private lwjglVersionOverride: string | null = null;
+  /** Библиотеки компонента org.lwjgl3 по версии: один запуск может резолвить её дважды. */
+  private lwjglLibrariesCache: Map<string, VersionJsonLibrary[]> = new Map();
 
   constructor(private resourceDir?: string) {
     this.loaderClient = getLoaderMetaClient();
+  }
+
+  /** Включает подмену LWJGL 3 на выбранную версию компонента `org.lwjgl3`. */
+  setLwjglVersionOverride(version?: string | null): void {
+    const normalized = version?.trim();
+    this.lwjglVersionOverride = normalized ? normalized : null;
+  }
+
+  getLwjglVersionOverride(): string | null {
+    return this.lwjglVersionOverride;
+  }
+
+  async getLwjgl3Versions(mcVersion?: string): Promise<Lwjgl3VersionInfo[]> {
+    return this.loaderClient.getLwjgl3Versions(mcVersion);
+  }
+
+  /**
+   * Заменяет все библиотеки группы `org.lwjgl:` на выбранную версию LWJGL 3.
+   *
+   * Работает только с версиями, где уже есть LWJGL 3: у старых версий
+   * (LWJGL 2, группа `org.lwjgl.lwjgl:`) подмена сломала бы запуск. Ошибка
+   * сети не отменяет запуск — сборка остаётся на штатной версии из метадаты.
+   */
+  async applyLwjglOverride(versionJson: VersionJson): Promise<VersionJson> {
+    const version = this.lwjglVersionOverride;
+    if (!version) return versionJson;
+    const libraries = versionJson.libraries ?? [];
+    if (!libraries.some(library => library.name.startsWith("org.lwjgl:"))) return versionJson;
+
+    try {
+      const componentLibraries = await this.getLwjglLibraries(version);
+      if (componentLibraries.length === 0) return versionJson;
+      const kept = libraries.filter(library => !library.name.startsWith("org.lwjgl:"));
+      console.log(
+        `[MetaClient] LWJGL override ${version} for ${versionJson.id}: ` +
+        `${libraries.length - kept.length} → ${componentLibraries.length} libraries`,
+      );
+      return { ...versionJson, libraries: [...kept, ...componentLibraries] };
+    } catch (error) {
+      console.warn(
+        `[MetaClient] Не удалось подменить LWJGL на ${version}, используется штатная версия: ${errorMessage(error)}`,
+      );
+      return versionJson;
+    }
+  }
+
+  private async getLwjglLibraries(version: string): Promise<VersionJsonLibrary[]> {
+    const cached = this.lwjglLibrariesCache.get(version);
+    if (cached) return cached;
+    const libraries = await this.loaderClient.fetchLwjgl3Libraries(version, { timeoutMs: 15_000, retries: 1 });
+    this.lwjglLibrariesCache.set(version, libraries);
+    return libraries;
   }
 
   async fetchManifest(options: FetchManifestOptions = {}): Promise<MojangVersionManifest> {
@@ -315,7 +372,7 @@ export class MetaClient {
     }
 
     const libraries: VersionJsonLibrary[] = [...(component.libraries ?? []), ...(component["+libraries"] ?? [])];
-    // Prism хранит LWJGL отдельным обязательным компонентом. Без него JAR
+    // Каталог метаданных хранит LWJGL отдельным обязательным компонентом. Без него JAR
     // скачивается, но запуск заканчивается ClassNotFoundException.
     for (const requirement of component.requires ?? []) {
       const requiredVersion = requirement.equals ?? (requirement as { suggests?: string }).suggests;
@@ -344,7 +401,7 @@ export class MetaClient {
   }
 
   private normalizeLegacyVersion(data: VersionJson, versionId: string): void {
-    // Компоненты Prism допускают отсутствие path; процессоры старого Forge
+    // Компоненты каталога метаданных допускают отсутствие path; процессоры старого Forge
     // читают vanilla JSON напрямую и требуют явного downloads.artifact.path.
     for (const library of data.libraries ?? []) {
       const artifact = library.downloads?.artifact;
@@ -353,7 +410,7 @@ export class MetaClient {
         if (!entry.path) entry.path = libraryNameToPath(library.name).replace(/\.jar$/, `-${classifier}.jar`);
       }
     }
-    // Для старого Mojang JSON эти признаки нужны даже без доступа к Prism meta.
+    // Для старого Mojang JSON эти признаки нужны даже без доступа к каталогу метаданных.
     if (/^1\.[0-5](?:\.\d+)?$/.test(versionId) || data.type === "old_beta") {
       data.traits = Array.from(new Set([...(data.traits ?? []), "legacyLaunch"]));
     }

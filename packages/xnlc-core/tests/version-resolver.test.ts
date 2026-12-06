@@ -22,6 +22,8 @@ function resolverFor(versions: VersionJson[]): VersionResolver {
       if (!found) throw new Error(`unknown version ${id}`)
       return found
     },
+    // Подмена LWJGL по умолчанию выключена — резолвер возвращает версию как есть.
+    applyLwjglOverride: async (resolved: VersionJson) => resolved,
   }
   return new VersionResolver(metaClient as any)
 }

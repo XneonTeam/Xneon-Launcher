@@ -32,7 +32,7 @@ export function InstanceBuildWindow({ build, updateBuild }: InstanceBuildWindowP
 
   return (
     <div data-ui="instance-instance-build-window-div-1" data-component="instance-build-window" className="launcher-settings-panel">
-      <div data-ui="instance-instance-build-window-div-2" className="flex items-start justify-between gap-4">
+      <div data-ui="instance-instance-build-window-div-2" className="flex items-center justify-between gap-4">
         <div data-ui="instance-instance-build-window-div-3">
           <div data-ui="instance-instance-build-window-div-4" className="launcher-settings-heading flex items-center gap-2 font-semibold text-foreground">
             <IconDeviceDesktop className="h-5 w-5 text-primary" strokeWidth={1.75} />

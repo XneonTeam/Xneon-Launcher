@@ -163,7 +163,7 @@ export interface VersionJson {
   xnlcBaseVersion?: string;
   /**
    * sha1 исходного JSON из манифеста Mojang. Позволяет понять, что установленная
-   * метадата устарела: файл обогащается данными Prism, поэтому сравнивать его
+   * метадата устарела: файл обогащается данными каталога метаданных, поэтому сравнивать его
    * с манифестом побайтово нельзя.
    */
   xnlcSourceSha1?: string;
@@ -285,7 +285,7 @@ export interface LoaderMetaVersion {
   version: string;
   name: string;
   releaseTime: string;
-  requires: Array<{ uid: string; equals?: string }>;
+  requires: Array<{ uid: string; equals?: string; suggests?: string }>;
   libraries?: LoaderMetaLibrary[];
   jarMods?: LoaderMetaLibrary[];
   agents?: LoaderMetaLibrary[];

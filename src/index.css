@@ -323,6 +323,16 @@ svg[data-icon] > :not(title) {
   input, textarea, [contenteditable], code, pre {
     user-select: text;
   }
+
+  /*
+    Картинки (иконки модов, скины, аватары) не должны перетаскиваться: нативный
+    drag картинки перехватывал зажатие и «утаскивал» её вместо прокрутки или
+    выделения текста рядом.
+  */
+  img {
+    -webkit-user-drag: none;
+    user-select: none;
+  }
 }
 
 /*

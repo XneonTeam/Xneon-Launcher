@@ -287,6 +287,20 @@ function migrateBuilds() {
   addColumnIfMissing("builds", "modsCount", "modsCount INTEGER NOT NULL DEFAULT 0")
   addColumnIfMissing("builds", "resourcepacksCount", "resourcepacksCount INTEGER NOT NULL DEFAULT 0")
   addColumnIfMissing("builds", "shadersCount", "shadersCount INTEGER NOT NULL DEFAULT 0")
+  // Память: режим «ползунок» (как в общих настройках) или ручные значения Xms/Xmx
+  // плюс MaxPermSize для Java 8 и ниже. Java-агенты хранятся списком
+  // {id, name, path, args, enabled} и превращаются в -javaagent при запуске.
+  addColumnIfMissing("builds", "memoryMode", "memoryMode TEXT NOT NULL DEFAULT 'slider'")
+  addColumnIfMissing("builds", "permGen", "permGen TEXT NOT NULL DEFAULT ''")
+  addColumnIfMissing("builds", "javaAgents", "javaAgents TEXT NOT NULL DEFAULT '[]'")
+  // Экспериментальная подмена LWJGL 3: версия компонента org.lwjgl3 или пусто —
+  // штатная версия из метадаты Minecraft.
+  addColumnIfMissing("builds", "lwjglVersion", "lwjglVersion TEXT NOT NULL DEFAULT ''")
+  // JAR-патчи сборки: свой client.jar ({file,name}) и упорядоченные jar-моды
+  // ({id,name,file,enabled}). Файлы лежат внутри каталога сборки, в колонках —
+  // относительные пути.
+  addColumnIfMissing("builds", "customJar", "customJar TEXT NOT NULL DEFAULT ''")
+  addColumnIfMissing("builds", "jarMods", "jarMods TEXT NOT NULL DEFAULT ''")
   try {
     run(`
       UPDATE builds SET
@@ -384,9 +398,13 @@ export { DEFAULT_SETTINGS }
  * счётчики расхода в `ai_sessions`, таблица `ai_usage`. Сама схема AI
  * применяется безусловно через `ensureAiSchemaCore()` (идемпотентна и
  * сама делает PRAGMA table_info), повышение версии — для журнала.
-
+ *
+ * v17 — настройки сборки: память (`memoryMode`, `permGen`), Java-агенты
+ * (`javaAgents`) и экспериментальная подмена LWJGL (`lwjglVersion`).
+ *
+ * v18 — JAR-патчи сборки: свой client.jar (`customJar`) и jar-моды (`jarMods`).
  */
-export const SCHEMA_VERSION = 15
+export const SCHEMA_VERSION = 18
 
 function readUserVersion(): number {
   const rows = queryAll<{ user_version?: number }>("PRAGMA user_version")

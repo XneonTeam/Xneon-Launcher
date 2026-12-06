@@ -71,6 +71,10 @@ export class XnlcLaunchPipeline {
       height?: number;
       env?: Record<string, string>;
       wrapperCommand?: string;
+      /** Свой client.jar сборки (путь относительно gameDir). */
+      customJar?: string;
+      /** Jar-моды сборки (пути относительно gameDir, в порядке применения). */
+      jarMods?: string[];
     } = {},
     onProgress?: DownloadProgressCallback,
   ): Promise<LaunchResult> {
@@ -88,7 +92,7 @@ export class XnlcLaunchPipeline {
     // Свежий манифест до разрешения версии: Mojang правит sha1 метадаты, когда
     // обновляет библиотеку уже выпущенной версии. Суточный кэш манифеста иначе
     // откладывал бы такое обновление до следующего дня. Если сети нет, проверка
-    // Prism-индексов ниже пропускается, чтобы не ждать второй таймаут.
+    // индексов каталога метаданных ниже пропускается, чтобы не ждать второй таймаут.
     const manifestAvailable = await this.versionService.revalidateVersionManifest();
 
     const resolvedSelection = await this.loaderService.resolveSelection(selection, {
@@ -138,8 +142,15 @@ export class XnlcLaunchPipeline {
     // Step 5: Download libraries for resolved version
     await this.librariesManager.downloadLibraries(resolvedJson, withStage("libraries", tracker.onProgress));
     const libraries = this.librariesManager.resolveLibraries(resolvedJson);
+    // JAR-патчи сборки: файлы лежат внутри каталога сборки, поэтому путь из БД
+    // резолвится относительно gameDir и не может выйти за его пределы.
+    const customJarPath = this.resolveBuildFile(config.customJar);
+    const userJarMods = (config.jarMods ?? []).map((file) => this.resolveBuildFile(file)).filter((file): file is string => Boolean(file));
     const clientJarPath = await new LegacyPreparation(this.options.gameDir, undefined, this.options.resourceDir).prepare(
-      resolvedJson, withStage("libraries", tracker.onProgress));
+      resolvedJson,
+      withStage("libraries", tracker.onProgress),
+      { customJarPath, jarMods: userJarMods },
+    );
 
     // Step 6: Download assets
     await this.assetsManager.downloadAssets(resolvedJson, this.options.resourceDir ?? this.options.gameDir, withStage("assets", tracker.onProgress), this.options.gameDir);
@@ -174,6 +185,7 @@ export class XnlcLaunchPipeline {
         javaMajorVersion: javaRuntime.version,
         java8PerformancePack,
         clientJarPath,
+        hasJarMods: userJarMods.length > 0,
         memoryMin: config.memoryMin,
         memoryMax: config.memoryMax,
         width: config.width,
@@ -194,6 +206,18 @@ export class XnlcLaunchPipeline {
   }
 
   // ---------- Private Helpers ----------
+
+  /** Резолвит путь JAR-патча сборки внутри gameDir, не выпуская за его пределы. */
+  private resolveBuildFile(relative?: string): string | undefined {
+    if (!relative || !relative.trim()) return undefined;
+    const root = path.resolve(this.options.gameDir);
+    const resolved = path.resolve(root, relative);
+    if (resolved !== root && !resolved.startsWith(root + path.sep)) {
+      throw new Error(`Build JAR is outside the instance directory: ${relative}`);
+    }
+    if (!fs.existsSync(resolved)) throw new Error(`Build JAR not found: ${relative}`);
+    return resolved;
+  }
 
   private async resolveLaunchVersion(
     selection: VersionSelection,
