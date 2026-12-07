@@ -425,8 +425,9 @@ test('updateChangelogIndex ставит запись сверху и не дуб
 
 test('CLI release-notes пишет тело, файл версии и индекс за один прогон', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'xnlc-changelog-'))
+  const version = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8')).version
   const bodyPath = path.join(dir, 'release-notes.md')
-  const documentPath = path.join(dir, 'CHANGELOG-1.0.8.md')
+  const documentPath = path.join(dir, `CHANGELOG-${version}.md`)
   const indexPath = path.join(dir, 'CHANGELOG.md')
   await fs.writeFile(indexPath, '# Changelog\n\nИсторические записи о выпусках:\n\n- [1.0.7](CHANGELOG-1.0.7.md)\n')
 
@@ -476,13 +477,13 @@ test('CLI release-notes пишет тело, файл версии и индек
   assert.ok(!body.includes(intro), 'вступление остаётся только в файле версии')
 
   const document = await fs.readFile(documentPath, 'utf8')
-  assert.ok(document.startsWith('# Xneon Launcher 1.0.8'))
+  assert.ok(document.startsWith(`# Xneon Launcher ${version}`))
   assert.ok(document.includes(intro))
   assert.match(document, /Изменения перечислены относительно версии \*\*1\.0\.8\*\*/)
   assert.ok(document.includes('---\n\n## ✨ Что нового'))
 
   const index = await fs.readFile(indexPath, 'utf8')
-  assert.ok(index.indexOf('- [1.0.8](CHANGELOG-1.0.8.md)') < index.indexOf('- [1.0.7](CHANGELOG-1.0.7.md)'))
+  assert.ok(index.indexOf(`- [${version}](CHANGELOG-${version}.md)`) < index.indexOf('- [1.0.7](CHANGELOG-1.0.7.md)'))
 
   await fs.rm(dir, { recursive: true, force: true })
 })

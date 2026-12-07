@@ -3,6 +3,7 @@ import TestZip from "../../../tests/helpers/zip"
 import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import parserPackage from "../package.json"
 
 test("устаревшие локальные metadata обновляются без потери внешних идентификаторов", async () => {
   const dir = await mkdtemp(join(tmpdir(), "xnlc-cache-"))
@@ -47,7 +48,7 @@ test("устаревшие локальные metadata обновляются б
       assert.equal(row.modId, 42)
       assert.equal(row.fileId, 43)
       assert.equal(row.cfChecked, 1)
-      assert.equal(row.parserVersion, "@xnlc/parser@1.0.0")
+      assert.equal(row.parserVersion, process.env.XNLC_TEST_PARSER_VERSION)
       assert.equal(writes, 1)
       await resolveContentEntries([process.env.XNLC_TEST_FILE])
       assert.equal(writes, 1)
@@ -78,7 +79,7 @@ test("устаревшие локальные metadata обновляются б
       assert.equal(scanned[missing].diagnostics[0].code, "SCAN_ERROR")
       for (const path of batch) assert.equal(scanned[path].name, "Updated")
     `
-    const processResult = Bun.spawnSync([process.execPath, "-e", code], { env: { ...process.env, XNLC_TEST_FILE: file, XNLC_TEST_UNNAMED: unnamed, XNLC_TEST_BATCH: JSON.stringify(batch) }, stdout: "pipe", stderr: "pipe" })
+    const processResult = Bun.spawnSync([process.execPath, "-e", code], { env: { ...process.env, XNLC_TEST_FILE: file, XNLC_TEST_UNNAMED: unnamed, XNLC_TEST_BATCH: JSON.stringify(batch), XNLC_TEST_PARSER_VERSION: `@xnlc/parser@${parserPackage.version}` }, stdout: "pipe", stderr: "pipe" })
     expect({ exitCode: processResult.exitCode, stderr: processResult.stderr.toString() }).toEqual({ exitCode: 0, stderr: "" })
   } finally { await rm(dir, { recursive: true, force: true }) }
 }, 30000)
