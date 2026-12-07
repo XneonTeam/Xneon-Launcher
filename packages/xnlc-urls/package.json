@@ -1,6 +1,6 @@
 {
   "name": "@xnlc/urls",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Общие адреса сервисов XNLC и настройки источников Minecraft",
   "type": "module",
   "license": "MIT",

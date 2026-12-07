@@ -1,6 +1,6 @@
 {
   "name": "@xnlc/archives",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "XNLC archive toolkit — ZIP extraction/packing on fflate plus Minecraft JAR, datapack and metadata analysis",
   "type": "module",
   "author": "MAINER4IK",

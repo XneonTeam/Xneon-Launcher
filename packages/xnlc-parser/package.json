@@ -1,6 +1,6 @@
 {
   "name": "@xnlc/parser",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "license": "MIT",
   "engines": { "bun": ">=1.4.4" },

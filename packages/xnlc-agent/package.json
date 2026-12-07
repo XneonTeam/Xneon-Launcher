@@ -1,6 +1,6 @@
 {
   "name": "@xnlc/agent",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "XNLC Agent — инструменты, диалоги, контекст и адаптеры AI-провайдеров",
   "type": "module",
   "author": "MAINER4IK",
