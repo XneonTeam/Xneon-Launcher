@@ -78,8 +78,29 @@ export function HomePage() {
   // Play на карточке сборки привёл сюда с заявкой на запуск: ждём, пока выбор
   // сборки реально применится (список сборок грузится асинхронно), и стартуем
   // один раз. Если игра уже запущена — заявку просто гасим, без сюрпризов.
-  const [autoLaunchBuild] = useState(() => consumeAutoLaunchBuild())
+  const [autoLaunchBuild, setAutoLaunchBuild] = useState(() => consumeAutoLaunchBuild())
   const autoLaunchHandledRef = useRef(false)
+
+  // Ярлык/CLI `--launch` открывает главную с выбранной сборкой. При холодном
+  // старте выбор приходит из localStorage; если главная уже смонтирована —
+  // обновляем его событием, а с `launch: true` ещё и запускаем игру.
+  useEffect(() => {
+    const onSelectBuild = (event: Event) => {
+      const detail = (event as CustomEvent<{ name?: string; launch?: boolean }>).detail
+      const name = detail?.name
+      if (!name) return
+      setSelectedModLoader("instance")
+      setSelectedVersion(name)
+      if (detail?.launch) {
+        autoLaunchHandledRef.current = false
+        setAutoLaunchBuild(name)
+        // Заявку из localStorage снимаем: её уже обработали событием.
+        try { localStorage.removeItem("xneon-launcher:autoLaunchBuild") } catch {}
+      }
+    }
+    window.addEventListener("launcher:select-build", onSelectBuild)
+    return () => window.removeEventListener("launcher:select-build", onSelectBuild)
+  }, [setSelectedVersion])
 
   useEffect(() => {
     if (!autoLaunchBuild || autoLaunchHandledRef.current) return

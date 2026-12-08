@@ -272,6 +272,7 @@ installDesktopApi({
   getBuildIntentPath: (buildId: string) => desktopRpc.invoke('build:get-intent-path', buildId) as Promise<string>,
   pickBuildJar: (buildId: string, kind: 'client' | 'mod') => desktopRpc.invoke('build:pick-jar', buildId, kind) as Promise<{ success: boolean; files?: Array<{ file: string; name: string }>; error?: string }>,
   deleteBuildJarFile: (buildId: string, relativePath: string) => desktopRpc.invoke('build:delete-jar-file', buildId, relativePath) as Promise<{ success: boolean; error?: string }>,
+  createBuildShortcut: (buildName: string) => desktopRpc.invoke('build:create-shortcut', buildName) as Promise<{ success: boolean; path?: string; error?: string }>,
   getDataMoveStatus: () => desktopRpc.invoke("launcher:data-move-status") as Promise<{ pendingRoot?: string; error?: string }>,
   restartForDataMove: () => desktopRpc.invoke("launcher:restart-for-data-move") as Promise<{ success: boolean; error?: string }>,
   getInstancesRoot: () => desktopRpc.invoke('build:get-instances-root') as Promise<string>,

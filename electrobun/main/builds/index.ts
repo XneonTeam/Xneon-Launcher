@@ -11,6 +11,7 @@ import { cancelContentDownload, runContentDownload, hasActiveContentDownloads } 
 import { describeModrinthImportFiles, describeCurseforgeImportFiles, describeFtbImportFiles, withImportFileProgress } from "./import-file-progress"
 import { toErrorMessage, opFailure } from "../errors"
 import { app, dialog, rpcRegistry } from "../../platform/desktop"
+import { createDesktopShortcut } from "../../platform/desktop-shortcuts"
 import path from "path"
 import { randomUUID } from "node:crypto"
 import fs from "fs/promises"
@@ -80,6 +81,50 @@ export { ensureBuildIntentDir, getBuildIntentDirName, getBuildIntentPath, scanIn
  * из-за конфликта имён. Позволяет продолжить установку без повторного выбора файла.
  */
 let pendingLocalImport: { filePath: string; format: "modpack" | "curseforge" | "xneon" } | null = null
+
+/** Скачивает иконку по https-адресу с ограничением размера. */
+async function fetchShortcutImage(url: string): Promise<{ data: Buffer; mime: string } | null> {
+  try {
+    const response = await fetch(url, { headers: { "User-Agent": "XneonLauncher" } })
+    if (!response.ok) return null
+    const data = Buffer.from(await response.arrayBuffer())
+    const mime = (response.headers.get("content-type") ?? "image/png").split(";")[0].trim()
+    return data.length > 0 && data.length <= 4_000_000 ? { data, mime } : null
+  } catch {
+    return null
+  }
+}
+
+function isPngBytes(data: Buffer): boolean {
+  return data.length >= 8 && data[0] === 0x89 && data[1] === 0x50 && data[2] === 0x4e && data[3] === 0x47
+}
+
+/** Иконка сборки для ярлыка: data URL из БД, локальный маркер или https-адрес. */
+async function shortcutIconForBuild(buildName: string): Promise<{ data: Buffer; mime: string } | null> {
+  const match = await dbHelpers.findBuildByName(buildName)
+  const build = match ? await dbHelpers.findBuildById(match.id) : null
+  const stored = build?.icon?.trim()
+  if (!stored) return null
+  const source = (await embeddedContentIcon(stored).catch(() => stored)) || stored
+  const dataUrl = source.match(/^data:(image\/[a-z0-9.+-]+);base64,([\s\S]+)$/i)
+  if (dataUrl) {
+    const data = Buffer.from(dataUrl[2], "base64")
+    return data.length > 0 && data.length <= 4_000_000 ? { data, mime: dataUrl[1] } : null
+  }
+  if (/^https:\/\//i.test(source)) {
+    const primary = await fetchShortcutImage(source)
+    if (primary && isPngBytes(primary.data)) return primary
+    // Modrinth CDN отдаёт уменьшенный `.webp`; оригинал доступен как `.png`
+    // без суффикса размера — он нужен для ICO на Windows.
+    const pngVariant = source.replace(/_\d+\.webp$/i, ".png")
+    if (pngVariant !== source) {
+      const png = await fetchShortcutImage(pngVariant)
+      if (png && isPngBytes(png.data)) return { data: png.data, mime: "image/png" }
+    }
+    return primary
+  }
+  return null
+}
 
 function escapeHtml(value: string): string {
   return value
@@ -376,6 +421,20 @@ export function registerBuildHandlers() {
       if (!target.startsWith(jarmodsRoot + path.sep)) throw new Error("Invalid JAR path")
       await fs.rm(target, { force: true })
       return { success: true }
+    } catch (error) {
+      return { success: false, error: toErrorMessage(error) }
+    }
+  })
+
+  // Ярлык на рабочем столе для запуска конкретной сборки (`--launch <имя>`).
+  rpcRegistry.handle("build:create-shortcut", async (_event, buildName: string): Promise<{ success: boolean; path?: string; error?: string }> => {
+    try {
+      const icon = await shortcutIconForBuild(buildName)
+      const result = await createDesktopShortcut(buildName, {
+        icon: icon ?? undefined,
+        iconDirectory: path.join(getLauncherDataRoot(), "shortcut-icons"),
+      })
+      return { success: true, path: result.path }
     } catch (error) {
       return { success: false, error: toErrorMessage(error) }
     }

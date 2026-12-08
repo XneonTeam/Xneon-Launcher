@@ -84,7 +84,6 @@ export function Launcher({ onReady }: LauncherProps) {
     window.addEventListener("app:hydrated", warm, { once: true })
     return () => { stop(); window.removeEventListener("app:hydrated", warm) }
   }, [])
-  const [startupBuild, setStartupBuild] = useState<{ id: string; build: string } | null>(null)
   useEffect(() => {
     let active = true
     const api = window.electrobunAPI
@@ -98,8 +97,22 @@ export function Launcher({ onReady }: LauncherProps) {
         ])
         if (!active) return
         if (build) {
-          setStartupBuild(build)
-          setActiveTab("builds")
+          // Ярлык/CLI `--launch`: открываем главную с выбранной сборкой, но
+          // игру не запускаем. Заявку подтверждаем сразу, чтобы второй
+          // экземпляр лаунчера не ждал результата запуска.
+          const claimed = await api.startupLaunchBuild({ kind: "claim", id: build.id }).catch(() => null)
+          if (!claimed) return
+          try {
+            localStorage.setItem("xneon-launcher:lastModLoader", "instance")
+            localStorage.setItem("xneon-launcher:lastVersion", claimed.build)
+            localStorage.removeItem("xneon-launcher:lastLoaderVersion")
+            localStorage.setItem("xneon-launcher:autoLaunchBuild", claimed.build)
+          } catch {
+            // localStorage может быть недоступен — переход всё равно делаем.
+          }
+          setActiveTab("home")
+          window.dispatchEvent(new CustomEvent("launcher:select-build", { detail: { name: claimed.build, launch: true } }))
+          void api.startupLaunchBuild({ kind: "finish", id: claimed.id })
           return
         }
         if (openTab) {
@@ -273,7 +286,7 @@ export function Launcher({ onReady }: LauncherProps) {
   const renderPage = (tab: TabId) => {
     switch (tab) {
       case "home": return <HomePage />
-      case "builds": return <InstancePage active={activeTab === "builds"} rootResetToken={sectionResetTokens.builds} startupBuild={startupBuild} />
+      case "builds": return <InstancePage active={activeTab === "builds"} rootResetToken={sectionResetTokens.builds} />
       case "logs": return <LogsPage focus={logsFocus} />
       case "agent": return <AgentPage />
       case "stats": return <StatsPage />

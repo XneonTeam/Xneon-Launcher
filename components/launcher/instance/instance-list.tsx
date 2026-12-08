@@ -8,7 +8,7 @@ import {
   IconChevronDown, IconChevronRight,
   IconPencil, IconPuzzle, IconSparkles, IconMap,
   IconSettings, IconBug, IconFolder, IconLayoutGrid, IconLayoutList, IconRefreshDot, IconPhoto,
-  IconLoader2, IconPlayerPlay,
+  IconLoader2, IconPlayerPlay, IconLink,
 } from "@tabler/icons-react"
 import { cn } from "@/lib/utils"
 import { ExportCategoriesDialog } from "../export-categories-dialog"
@@ -26,6 +26,7 @@ import { usePersistentLayout } from "@/src/hooks/use-persistent-layout"
 import { EntityIcon } from "./entity-icon"
 import { InstanceTrashToast } from "./instance-trash-toast"
 import type { CategoryIconMap } from "@/src/hooks/use-category-icons"
+import { useActivityCenter } from "@/src/ActivityCenterContext"
 
 interface InstanceListProps {
   builds: Build[]
@@ -81,6 +82,7 @@ export const InstanceList = memo(function InstanceList({
   updatesCountByBuild,
 }: InstanceListProps) {
   const { t } = useTranslation()
+  const { pushNotification } = useActivityCenter()
   const exportCategoryOptions = buildExportCategories(t)
   const [trashedName, setTrashedName] = useState<string | null>(null)
   // Сборка, которую сейчас отправляем в корзину: перемещение папки на диске занимает
@@ -249,6 +251,27 @@ export const InstanceList = memo(function InstanceList({
     const result = await onExportModlist(id, format)
     if (!result.success && result.error) console.warn("[Сборки] Экспорт модлиста не удался:", result.error)
   }, [onExportModlist])
+
+  const handleCreateShortcut = useCallback(async (id: string) => {
+    const build = builds.find(item => item.id === id)
+    if (!build) return
+    const result = await window.electrobunAPI?.createBuildShortcut?.(build.name)
+    if (result?.success) {
+      pushNotification({
+        kind: "success",
+        source: "install",
+        title: t("instanceList.createShortcut"),
+        message: t("instanceList.shortcutCreated", { name: build.name }),
+      })
+    } else {
+      pushNotification({
+        kind: "error",
+        source: "install",
+        title: t("instanceList.createShortcut"),
+        message: result?.error || t("instanceList.shortcutFailed"),
+      })
+    }
+  }, [builds, pushNotification, t])
 
   const handleGroupContextMenu = useCallback((e: React.MouseEvent, group: string) => {
     e.preventDefault()
@@ -646,6 +669,11 @@ export const InstanceList = memo(function InstanceList({
             onClick={() => { setAssignMenu({ id: buildContextMenu.id }); setBuildContextMenu(null) }}>
             <IconCategoryPlus className="w-4 h-4 text-muted-foreground" />
             {t("categoryMenu.title")}
+          </button>
+          <button data-ui="instance-instance-list-button-25" type="button" className="flex items-center gap-2 w-full px-3 py-2 text-sm rounded-lg hover:bg-muted text-foreground"
+            onClick={() => { void handleCreateShortcut(buildContextMenu.id); setBuildContextMenu(null) }}>
+            <IconLink className="w-4 h-4 text-muted-foreground" />
+            {t("instanceList.createShortcut")}
           </button>
           <div data-ui="instance-instance-list-div-40" className="mx-2 my-1 border-t border-border" />
           <button data-ui="instance-instance-list-button-22" type="button" className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-foreground transition-colors hover:bg-muted"

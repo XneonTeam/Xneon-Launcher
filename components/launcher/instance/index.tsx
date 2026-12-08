@@ -19,12 +19,10 @@ import { useBuilds } from "./use-builds"
 import { useModSearch, type SelectedModCategory } from "./use-mod-search"
 import type { CategoriesDialogCategory } from "./categories-dialog"
 import { useMinecraftVersionOptions } from "@/src/hooks/use-minecraft-version-options"
-import { useAccounts } from "@/src/AccountsContext"
-import { useBuildLaunch } from "@/src/hooks/use-build-launch"
 import type { ViewMode, DetailTab, ModSearchResult, ModVersion, ModSort } from "./types"
 import { SORT_OPTIONS_BY_SOURCE } from "./sort-options"
 
-export function InstancePage({ active = true, rootResetToken, startupBuild }: { active?: boolean; rootResetToken?: number; startupBuild?: { id: string; build: string } | null }) {
+export function InstancePage({ active = true, rootResetToken }: { active?: boolean; rootResetToken?: number }) {
   const [view, setView] = useState<ViewMode>("my")
   const [detailTab, setDetailTab] = useState<DetailTab>("general")
   const [createOpen, setCreateOpen] = useState(false)
@@ -32,9 +30,6 @@ export function InstancePage({ active = true, rootResetToken, startupBuild }: { 
   /** Имя только что удалённой сборки — для плашки с отменой. */
   const [trashedNotice, setTrashedNotice] = useState<string | null>(null)
   const trashedNoticeTimerRef = useRef<number | null>(null)
-
-  const { activeAccount, accountsHydrated } = useAccounts()
-  const { launchInstance } = useBuildLaunch({ account: activeAccount ?? undefined })
 
   const [mrSearch, setMrSearch] = useState("")
   const [mrResults, setMrResults] = useState<ModSearchResult[]>([])
@@ -119,26 +114,6 @@ export function InstancePage({ active = true, rootResetToken, startupBuild }: { 
   useEffect(() => {
     if (view === "my") void refreshUpdatesCount()
   }, [view, refreshUpdatesCount])
-
-  useEffect(() => {
-    if (!startupBuild || !buildsHydrated || !accountsHydrated) return
-    const api = window.electrobunAPI
-    if (!api) return
-    const build = builds.find(item => item.name === startupBuild.build)
-    void api.startupLaunchBuild({ kind: "claim", id: startupBuild.id }).then(async claimed => {
-      if (!claimed) return
-      const finish = (error?: string) => api.startupLaunchBuild({ kind: "finish", id: claimed.id, error }).then(() => {})
-      try {
-        if (!build) throw new Error(`Build not found: ${claimed.build}`)
-        setActiveBuildId(build.id)
-        setView("detail")
-        setDetailTab("general")
-        await launchInstance(build, { acknowledge: finish })
-      } catch (error) {
-        await finish(error instanceof Error ? error.message : String(error))
-      }
-    }).catch(error => console.error("[CLI] Launch failed", error))
-  }, [startupBuild, buildsHydrated, accountsHydrated, builds, launchInstance, setActiveBuildId])
 
   const {
     modSearch, setModSearch, modLoading,

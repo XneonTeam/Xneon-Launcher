@@ -214,6 +214,8 @@ export interface IpcInvokeMap {
   /** Копирует выбранные JAR в каталог сборки: свой client.jar или jar-моды. */
   "build:pick-jar": { args: [buildId: string, kind: "client" | "mod"]; return: { success: boolean; files?: Array<{ file: string; name: string }>; error?: string } }
   "build:delete-jar-file": { args: [buildId: string, relativePath: string]; return: { success: boolean; error?: string } }
+  /** Ярлык на рабочем столе для запуска сборки. */
+  "build:create-shortcut": { args: [buildName: string]; return: { success: boolean; path?: string; error?: string } }
   "launcher:data-move-status": { args: []; return: { pendingRoot?: string; error?: string } }
   "launcher:restart-for-data-move": { args: []; return: { success: boolean; error?: string } }
   "build:get-instances-root": { args: []; return: string }
@@ -766,6 +768,8 @@ export interface ElectrobunAPIExplicit {
   /** Свой client.jar или jar-моды сборки: файлы копируются в её каталог. */
   pickBuildJar: (...args: IpcInvokeMap["build:pick-jar"]["args"]) => Promise<IpcInvokeMap["build:pick-jar"]["return"]>
   deleteBuildJarFile: (...args: IpcInvokeMap["build:delete-jar-file"]["args"]) => Promise<IpcInvokeMap["build:delete-jar-file"]["return"]>
+  /** Создаёт ярлык запуска сборки на рабочем столе. */
+  createBuildShortcut: (buildName: string) => Promise<{ success: boolean; path?: string; error?: string }>
   listWorlds: (buildName: string) => Promise<WorldInfo[]>
   renameWorld: (buildName: string, folder: string, newName: string) => Promise<{ success: boolean; error?: string }>
   deleteWorld: (buildName: string, folder: string) => Promise<{ success: boolean; error?: string }>

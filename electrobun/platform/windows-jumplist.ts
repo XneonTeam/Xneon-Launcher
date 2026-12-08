@@ -20,6 +20,7 @@ const IID_OBJECT_ARRAY = "cd9dca922256ba4ba8055e9f541bd8c9"
 const CLSID_SHELL_LINK = "0114020000000000c000000000000046"
 const IID_SHELL_LINK_W = "f914020000000000c000000000000046"
 const IID_PROPERTY_STORE = "eb8e6d88f28c46448d02cdba1dbdcf99"
+const IID_PERSIST_FILE = "0b01000000000000c000000000000046"
 const PKEY_APP_USER_MODEL_ID = "55284c9f799f394ba8d0e1d42de1d5f3"
 const APP_USER_MODEL_ID_PROPERTY = 5
 /** System.Title — именно это значение Windows показывает как имя задачи. */
@@ -68,6 +69,7 @@ function shellLinkMethods(object: Pointer) {
   return linkSymbols({
     queryInterface: { ptr: methodPointer(object, 0), args: ["ptr", "ptr", "ptr"], returns: "i32" },
     setDescription: { ptr: methodPointer(object, 7), args: ["ptr", "ptr"], returns: "i32" },
+    setWorkingDirectory: { ptr: methodPointer(object, 9), args: ["ptr", "ptr"], returns: "i32" },
     setArguments: { ptr: methodPointer(object, 11), args: ["ptr", "ptr"], returns: "i32" },
     setIconLocation: { ptr: methodPointer(object, 17), args: ["ptr", "ptr", "i32"], returns: "i32" },
     setPath: { ptr: methodPointer(object, 20), args: ["ptr", "ptr"], returns: "i32" },
@@ -78,6 +80,13 @@ function propertyStoreMethods(object: Pointer) {
   return linkSymbols({
     setValue: { ptr: methodPointer(object, 6), args: ["ptr", "ptr", "ptr"], returns: "i32" },
     commit: { ptr: methodPointer(object, 7), args: ["ptr"], returns: "i32" },
+  })
+}
+
+/** IPersistFile: IUnknown(0..2), GetClassID(3), IsDirty(4), Load(5), Save(6). */
+function persistFileMethods(object: Pointer) {
+  return linkSymbols({
+    save: { ptr: methodPointer(object, 6), args: ["ptr", "ptr", "i32"], returns: "i32" },
   })
 }
 
@@ -206,6 +215,71 @@ export function setWindowsJumpList(appId: string, tasks: JumpListTask[]): void {
   } finally {
     release(collection)
     release(destination)
+    ole32.close()
+  }
+}
+
+export type WindowsShortcutSpec = {
+  /** Куда сохранить `.lnk`. */
+  path: string
+  /** Исполняемый файл, на который указывает ярлык. */
+  target: string
+  /** Аргументы запуска. */
+  args?: string
+  /** Подпись во всплывающей подсказке. */
+  description?: string
+  /** Рабочий каталог. */
+  workingDirectory?: string
+  /** Файл иконки (`.ico`). */
+  icon?: string
+}
+
+/**
+ * Создаёт ярлык `.lnk` на рабочем столе через COM Shell Link.
+ *
+ * В отличие от Jump List, объект сохраняется на диск вызовом
+ * `IPersistFile::Save`, а не добавляется в список задач панели задач.
+ */
+export function saveWindowsShortcut(spec: WindowsShortcutSpec): void {
+  if (process.platform !== "win32") throw new Error("Windows shortcuts are supported on Windows only")
+  const ole32 = dlopen("ole32.dll", {
+    CoInitializeEx: { args: ["ptr", "u32"], returns: "i32" },
+    CoCreateInstance: { args: ["ptr", "ptr", "u32", "ptr", "ptr"], returns: "i32" },
+  })
+  let link: Pointer | null = null
+  let persist: Pointer | null = null
+  try {
+    ole32.symbols.CoInitializeEx(null, COINIT_APARTMENTTHREADED)
+    const created = Buffer.alloc(8)
+    assertOk(ole32.symbols.CoCreateInstance(
+      ptr(Buffer.from(CLSID_SHELL_LINK, "hex")), null, CLSCTX_INPROC_SERVER,
+      ptr(Buffer.from(IID_SHELL_LINK_W, "hex")), ptr(created),
+    ), "CoCreateInstance(ShellLink)")
+    link = read.ptr(ptr(created)) as Pointer
+    const shellLink = shellLinkMethods(link)
+    try {
+      assertOk(shellLink.symbols.setPath(link, ptr(wide(spec.target))), "IShellLinkW::SetPath")
+      if (spec.args) assertOk(shellLink.symbols.setArguments(link, ptr(wide(spec.args))), "IShellLinkW::SetArguments")
+      if (spec.description) assertOk(shellLink.symbols.setDescription(link, ptr(wide(spec.description))), "IShellLinkW::SetDescription")
+      if (spec.workingDirectory) assertOk(shellLink.symbols.setWorkingDirectory(link, ptr(wide(spec.workingDirectory))), "IShellLinkW::SetWorkingDirectory")
+      if (spec.icon) assertOk(shellLink.symbols.setIconLocation(link, ptr(wide(spec.icon)), 0), "IShellLinkW::SetIconLocation")
+
+      const persisted = Buffer.alloc(8)
+      assertOk(shellLink.symbols.queryInterface(link, ptr(Buffer.from(IID_PERSIST_FILE, "hex")), ptr(persisted)), "IShellLinkW::QueryInterface(IPersistFile)")
+      persist = read.ptr(ptr(persisted)) as Pointer
+      const file = persistFileMethods(persist)
+      try {
+        // fRemember = true: путь .lnk запоминается как текущий файл объекта.
+        assertOk(file.symbols.save(persist, ptr(wide(spec.path)), 1), "IPersistFile::Save")
+      } finally {
+        file.close()
+      }
+    } finally {
+      shellLink.close()
+    }
+  } finally {
+    release(persist)
+    release(link)
     ole32.close()
   }
 }
