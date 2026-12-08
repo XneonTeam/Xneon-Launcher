@@ -479,7 +479,10 @@ test('CLI release-notes пишет тело, файл версии и индек
   const document = await fs.readFile(documentPath, 'utf8')
   assert.ok(document.startsWith(`# Xneon Launcher ${version}`))
   assert.ok(document.includes(intro))
-  assert.match(document, /Изменения перечислены относительно версии \*\*1\.0\.8\*\*/)
+  // Точная предыдущая версия зависит от git-тегов окружения: после релиза
+  // changelog-коммит бота стоит поверх тега, и `HEAD^` указывает на сам тег.
+  // Поэтому проверяем наличие строки, а не конкретную версию.
+  assert.match(document, /Изменения перечислены относительно версии \*\*[^*]+\*\*/)
   assert.ok(document.includes('---\n\n## ✨ Что нового'))
 
   const index = await fs.readFile(indexPath, 'utf8')
