@@ -277,8 +277,10 @@ export const InstanceContentTab = memo(function InstanceContentTab({
   const contentUiRef=useRef({search:installedSearch,page:installedPage,selected:[...selectedInstalled],scrollTop:initialContentUi?.scrollTop??0})
   contentUiRef.current={search:installedSearch,page:installedPage,selected:[...selectedInstalled],scrollTop:contentUiRef.current.scrollTop}
   const contentScrollNode=useRef<HTMLDivElement|null>(null)
+  const listRef=useRef<HTMLDivElement|null>(null)
+  const loadMoreRef=useRef<HTMLDivElement|null>(null)
   const pendingContentScroll=useRef(initialContentUi?.scrollTop??null)
-  const restoreContentScroll=useCallback((node:HTMLDivElement|null)=>{contentScrollNode.current=node;if(node)node.scrollTop=contentUiRef.current.scrollTop},[])
+  const restoreContentScroll=useCallback((node:HTMLDivElement|null)=>{contentScrollNode.current=node;listRef.current=node;if(node)node.scrollTop=contentUiRef.current.scrollTop},[])
   useEffect(()=>{if(installedItems.length&&pendingContentScroll.current!==null&&contentScrollNode.current){contentScrollNode.current.scrollTop=pendingContentScroll.current;pendingContentScroll.current=null}},[installedItems.length])
   useEffect(()=>()=>{saveContentUi(contentUiKey,contentUiRef.current)},[contentUiKey])
 
@@ -382,22 +384,34 @@ export const InstanceContentTab = memo(function InstanceContentTab({
    * обработчиками в DOM, что заметно тормозило открытие вкладки. Правая
    * половина (результаты поиска) пагинацию уже имела — приводим к одному виду.
    */
-  const installedTotalPages = Math.max(1, Math.ceil(filteredInstalled.length / MODS_PER_PAGE))
-  // Страница могла «повиснуть» после удаления модов или смены фильтра —
-  // подрезаем её к актуальному числу страниц вместо пустого экрана.
-  const installedPageSafe = Math.min(installedPage, installedTotalPages - 1)
-  const pagedInstalled = useMemo(
-    () => filteredInstalled.slice(installedPageSafe * MODS_PER_PAGE, (installedPageSafe + 1) * MODS_PER_PAGE),
-    [filteredInstalled, installedPageSafe],
+  // Бесконечная прокрутка: `installedPage` — сколько «страниц» уже подгружено.
+  const visibleCount = (installedPage + 1) * MODS_PER_PAGE
+  const visibleInstalled = useMemo(
+    () => filteredInstalled.slice(0, visibleCount),
+    [filteredInstalled, visibleCount],
   )
 
-  // Новый поисковый запрос, другая сборка или другой тип контента — всегда
-  // начинаем с первой страницы.
-  const lastInstalledSearch=useRef(deferredInstalledSearch)
+  // Смена поиска/сборки/типа контента — начинаем подгрузку с начала.
+  const listResetKey = `${activeBuild.id}:${type}:${deferredInstalledSearch}`
+  const lastResetKey = useRef(listResetKey)
   useEffect(() => {
-    if(lastInstalledSearch.current!==deferredInstalledSearch)setInstalledPage(0)
-    lastInstalledSearch.current=deferredInstalledSearch
-  }, [deferredInstalledSearch, activeBuild.id, type])
+    if (lastResetKey.current === listResetKey) return
+    lastResetKey.current = listResetKey
+    setInstalledPage(0)
+  }, [listResetKey])
+
+  // Подгружаем следующую порцию, когда дозорный элемент показался в списке.
+  useEffect(() => {
+    const root = listRef.current
+    const sentinel = loadMoreRef.current
+    if (!root || !sentinel) return
+    if (filteredInstalled.length <= visibleCount) return
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) setInstalledPage(page => page + 1)
+    }, { root, rootMargin: "240px 0px" })
+    observer.observe(sentinel)
+    return () => observer.disconnect()
+  }, [filteredInstalled.length, visibleCount])
   const [versionPickerItem, setVersionPickerItem] = useState<BuildMod | null>(null)
   const [versionPickerVersions, setVersionPickerVersions] = useState<ModVersion[]>([])
   const [versionPickerLoading, setVersionPickerLoading] = useState(false)
@@ -638,7 +652,7 @@ export const InstanceContentTab = memo(function InstanceContentTab({
                   title={t("builds.searchInstalledNoMatch")}
                   className="min-h-[120px] rounded-none border-0 bg-transparent"
                 />
-              ) : pagedInstalled.map((item) => {
+              ) : visibleInstalled.map((item) => {
                 const isEnabled = item.enabled ?? true
                 return (
                 <div data-ui="instance-instance-content-tab-div-18" key={item.id} className={`rounded-xl border bg-card p-3 transition-opacity ${selectedInstalled.has(item.id) ? 'border-primary ring-1 ring-primary/25' : isEnabled ? 'border-border' : 'border-border/50 opacity-55'}`}>
@@ -733,6 +747,11 @@ export const InstanceContentTab = memo(function InstanceContentTab({
                   </div>
                 </div>
               )})}
+              {filteredInstalled.length > visibleInstalled.length && (
+                <div ref={loadMoreRef} className="flex items-center justify-center py-3 text-muted-foreground" aria-hidden="true">
+                  <IconLoader2 className="h-4 w-4 animate-spin" />
+                </div>
+              )}
             </div>
 
             {installedItems.length > 0 && (
@@ -761,12 +780,6 @@ export const InstanceContentTab = memo(function InstanceContentTab({
                 )}
               </div>
             )}
-            <Pagination
-              currentPage={installedPageSafe}
-              totalPages={installedTotalPages}
-              onPageChange={setInstalledPage}
-              className="mt-3 shrink-0"
-            />
           </div>
 
           <div data-ui="instance-instance-content-tab-div-25" className="flex min-h-0 min-w-0 flex-col rounded-2xl border border-border bg-card/40 p-4">
