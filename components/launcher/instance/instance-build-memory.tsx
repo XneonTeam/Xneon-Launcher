@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next"
-import { cn } from "@/lib/utils"
 import { IconCpu } from "@tabler/icons-react"
-import { RamAllocation } from "@/components/launcher/ram-allocation"
+import { MemorySettings, type MemoryField, type MemoryMode } from "@/components/launcher/memory-settings"
+import { SettingsSwitch } from "@/components/launcher/settings/settings-switch"
 import { normalizeMemorySize } from "@/lib/memory"
 import type { Build, BuildMemoryMode } from "./types"
 
@@ -11,90 +11,60 @@ interface InstanceBuildMemoryProps {
 }
 
 /**
- * Память сборки в двух режимах: ползунок (как в общих настройках лаунчера) или
- * ручные Xms/Xmx. MaxPermSize — отдельное поле: он существует только до Java 9,
- * поэтому не входит в общий «размер памяти».
+ * Память сборки отдельной панелью: свой тумблер, независимый от «своей Java».
+ * Два режима — ползунок (как в общих настройках) или ручные Xms/Xmx/PermGen.
  */
 export function InstanceBuildMemory({ build, updateBuild }: InstanceBuildMemoryProps) {
   const { t } = useTranslation()
   const mode: BuildMemoryMode = build.memoryMode === "manual" ? "manual" : "slider"
+  const override = build.memoryOverride === true
 
-  const setMode = (next: BuildMemoryMode) => {
+  const patch = (fields: Partial<Build>) => updateBuild(build.id, fields)
+
+  const setMode = (next: MemoryMode) => {
     if (next === mode) return
     if (next === "manual") {
-      updateBuild(build.id, {
+      patch({
         memoryMode: "manual",
         memoryMin: normalizeMemorySize(build.memoryMin) ?? "512M",
         memoryMax: normalizeMemorySize(build.memoryMax) ?? "4G",
       })
       return
     }
-    updateBuild(build.id, { memoryMode: "slider" })
+    patch({ memoryMode: "slider" })
   }
 
-  const commitMemory = (field: "memoryMin" | "memoryMax" | "permGen") => (raw: string) => {
-    const normalized = normalizeMemorySize(raw)
-    updateBuild(build.id, { [field]: normalized ?? raw.trim() } as Partial<Build>)
-  }
+  const onChange = (field: MemoryField, value: string) => patch({ [field]: value } as Partial<Build>)
+  const normalize = (field: MemoryField, raw: string) => normalizeMemorySize(raw) ?? raw.trim()
 
   return (
-    <div data-component="instance-build-memory" className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <label className="flex items-center gap-2 text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground">
-          <IconCpu className="h-4 w-4 shrink-0 text-primary" strokeWidth={1.75} aria-hidden="true" />
-          {t("build.java.memory")}
-        </label>
-        <div className="flex items-center gap-1 rounded-xl border border-border bg-muted/30 p-1">
-          {(["slider", "manual"] as const).map(option => (
-            <button
-              key={option}
-              type="button"
-              onClick={() => setMode(option)}
-              aria-pressed={mode === option}
-              className={cn(
-                "rounded-lg px-3 py-1.5 text-xs font-medium transition-colors",
-                mode === option ? "bg-primary/15 text-primary" : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {t(option === "slider" ? "build.memory.slider" : "build.memory.manual")}
-            </button>
-          ))}
+    <div data-component="instance-build-memory" className="launcher-settings-panel">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <div className="launcher-settings-heading flex items-center gap-2 font-semibold text-foreground">
+            <IconCpu className="h-5 w-5 text-primary" strokeWidth={1.75} />
+            {t("build.memory.title")}
+          </div>
+          <p className="mt-1 text-sm text-muted-foreground">{t("build.memory.desc")}</p>
         </div>
+        <SettingsSwitch
+          checked={override}
+          onCheckedChange={next => patch({ memoryOverride: next })}
+          label={t("build.memory.overrideOn")}
+        />
       </div>
 
-      {mode === "slider" ? (
-        <RamAllocation
-          memoryMax={build.memoryMax ?? "4G"}
-          onChange={memoryMax => updateBuild(build.id, { memoryMax })}
-          variant="settings-panel"
-          withHeader={false}
-        />
-      ) : (
-        <div className="grid gap-3 sm:grid-cols-3">
-          {([
-            ["memoryMin", t("build.memory.xms"), "512M"],
-            ["memoryMax", t("build.memory.xmx"), "4G"],
-            ["permGen", t("build.memory.permgen"), "256M"],
-          ] as const).map(([field, label, placeholder]) => (
-            <label key={field} className="block">
-              <span className="mb-1.5 block text-xs text-muted-foreground">{label}</span>
-              <input
-                value={build[field] ?? ""}
-                onChange={e => updateBuild(build.id, { [field]: e.target.value } as Partial<Build>)}
-                onBlur={e => commitMemory(field)(e.target.value)}
-                placeholder={placeholder}
-                inputMode="text"
-                spellCheck={false}
-                className="h-10 w-full rounded-xl border border-border bg-muted/40 px-3 text-sm text-foreground placeholder:text-muted-foreground/50 focus:border-primary focus:outline-none"
-              />
-            </label>
-          ))}
-          <p className="text-xs text-muted-foreground sm:col-span-3">
-            {t("build.memory.manualDesc")}
-          </p>
-          <p className="text-xs text-muted-foreground sm:col-span-3">
-            {t("build.memory.permgenHint")}
-          </p>
+      {override && (
+        <div className="mt-4">
+          <MemorySettings
+            mode={mode}
+            min={build.memoryMin ?? ""}
+            max={build.memoryMax ?? ""}
+            permGen={build.permGen ?? ""}
+            onModeChange={setMode}
+            onChange={onChange}
+            normalize={normalize}
+          />
         </div>
       )}
     </div>

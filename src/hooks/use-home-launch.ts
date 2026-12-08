@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next"
 import type { Account } from "@/src/AccountsContext"
 import { useLaunchControls } from "@/src/LaunchLogsContext"
 import { useBuildLaunch, saveLastLaunchedPrefs, saveLastLaunchedSetting, formatLoaderLabel, normalizeJavaPath, loadLaunchSettings, resolveLaunchDimensions, toQuickPlayParams, type BuildLaunchParams, type QuickPlayLaunchRequest } from "@/src/hooks/use-build-launch"
+import { normalizeMemorySize } from "@/lib/memory"
 
 type UseHomeLaunchParams = {
   account?: Account
@@ -24,6 +25,9 @@ export function useHomeLaunch({ account, selectedVersion, selectedModLoader, sel
     const normalizedJavaPath = normalizeJavaPath(await window.electrobunAPI.getSetting("javaPath"))
     const settings = await loadLaunchSettings()
     const { width, height } = resolveLaunchDimensions(settings)
+    // PermGen из общих настроек (только Java 8 и ниже).
+    const permGenValue = settings.savedPermGen?.trim() ?? ""
+    const permGenArg = permGenValue ? `-XX:MaxPermSize=${normalizeMemorySize(permGenValue) ?? permGenValue}` : ""
     const server = settings.savedAutoJoinServer === "true" ? (settings.savedServer ?? "") : ""
     const serverPort = settings.savedServerPort ?? ""
     // Быстрая игра из карточки важнее авто-подключения из настроек.
@@ -56,7 +60,7 @@ export function useHomeLaunch({ account, selectedVersion, selectedModLoader, sel
       authlibInjectorEnabled: usesSkinInjector && settings.authlibEnabled !== "false",
       retroauthInjectorEnabled: usesSkinInjector,
       ...(normalizedJavaPath ? { javaPath: normalizedJavaPath } : {}),
-      ...(settings.savedJavaArgs ? { javaArgs: settings.savedJavaArgs } : {}),
+      ...((settings.savedJavaArgs || permGenArg) ? { javaArgs: [settings.savedJavaArgs ?? "", permGenArg].filter(Boolean).join(" ") } : {}),
       ...quickPlayParams,
     })
 

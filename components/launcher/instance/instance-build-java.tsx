@@ -6,7 +6,6 @@ import { ModalLayer } from "@/components/ui/modal-layer"
 import { ModalTitleIcon } from "@/components/ui/modal-title-icon"
 import type { JavaInstallation } from "@/components/launcher/settings/types"
 import type { Build } from "./types"
-import { InstanceBuildMemory } from "./instance-build-memory"
 import { useTranslation } from "react-i18next"
 
 interface InstanceBuildJavaProps {
@@ -122,8 +121,6 @@ export function InstanceBuildJava({ build, updateBuild }: InstanceBuildJavaProps
               {t("build.java.argsHint")}
             </p>
           </div>
-
-          <InstanceBuildMemory build={build} updateBuild={updateBuild} />
         </div>
       )}
 

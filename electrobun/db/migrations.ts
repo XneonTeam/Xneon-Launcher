@@ -9,6 +9,8 @@ const DEFAULT_SETTINGS: Record<string, string> = {
   showAlpha: "false",
   memoryMin: "512M",
   memoryMax: "4G",
+  memoryMode: "slider",
+  permGen: "",
   javaPath: "",
   javaArgs: "",
   useBmclapi: "false",
@@ -301,6 +303,11 @@ function migrateBuilds() {
   // относительные пути.
   addColumnIfMissing("builds", "customJar", "customJar TEXT NOT NULL DEFAULT ''")
   addColumnIfMissing("builds", "jarMods", "jarMods TEXT NOT NULL DEFAULT ''")
+  // Переопределение памяти сборки отдельным тумблером, независимо от своей Java.
+  addColumnIfMissing("builds", "memoryOverride", "memoryOverride INTEGER NOT NULL DEFAULT 0")
+  // Существующие сборки: память применялась только при javaOverride — сохраняем
+  // прежнее поведение, поднимая memoryOverride там, где была своя Java.
+  run(`UPDATE builds SET memoryOverride = javaOverride WHERE memoryOverride = 0`)
   try {
     run(`
       UPDATE builds SET
@@ -403,8 +410,11 @@ export { DEFAULT_SETTINGS }
  * (`javaAgents`) и экспериментальная подмена LWJGL (`lwjglVersion`).
  *
  * v18 — JAR-патчи сборки: свой client.jar (`customJar`) и jar-моды (`jarMods`).
+ *
+ * v19 — память сборки отдельным тумблером (`memoryOverride`) и режим/permGen
+ * в общих настройках.
  */
-export const SCHEMA_VERSION = 18
+export const SCHEMA_VERSION = 19
 
 function readUserVersion(): number {
   const rows = queryAll<{ user_version?: number }>("PRAGMA user_version")

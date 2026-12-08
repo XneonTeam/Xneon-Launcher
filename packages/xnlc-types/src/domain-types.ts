@@ -112,6 +112,8 @@ export type DbBuild = {
   memoryMax?: string
   /** Как задаётся память: ползунком (как в общих настройках) или вручную (Xms/Xmx). */
   memoryMode?: "slider" | "manual"
+  /** Своя память сборки — независимо от переключателя «своя Java». */
+  memoryOverride?: boolean
   /** -XX:MaxPermSize для Java 8 и ниже; пусто — не добавлять. */
   permGen?: string
   /** Java-агенты сборки: -javaagent:<path>[=<args>]. */

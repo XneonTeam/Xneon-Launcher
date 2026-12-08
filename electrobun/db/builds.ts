@@ -124,6 +124,8 @@ export type BuildJson = {
   memoryMax?: string
   /** Как задаётся память: ползунком (как в общих настройках) или вручную (Xms/Xmx). */
   memoryMode?: BuildMemoryMode
+  /** Своя память сборки — независимо от переключателя «своя Java». */
+  memoryOverride?: boolean
   /** -XX:MaxPermSize для Java 8 и ниже; пусто — не добавлять. */
   permGen?: string
   /** Java-агенты сборки: -javaagent:<path>[=<args>]. */
@@ -187,6 +189,7 @@ type BuildRow = {
   memoryMin: string | null
   memoryMax: string | null
   memoryMode: string | null
+  memoryOverride: number | null
   permGen: string | null
   javaAgents: string | null
   lwjglVersion: string | null
@@ -241,6 +244,7 @@ function rowToBuild(row: BuildRow): BuildJson {
     memoryMin: row.memoryMin || undefined,
     memoryMax: row.memoryMax || undefined,
     memoryMode: row.memoryMode === "manual" ? "manual" : "slider",
+    memoryOverride: row.memoryOverride === 1,
     permGen: row.permGen || undefined,
     javaAgents: parseBuildJavaAgents(row.javaAgents),
     lwjglVersion: row.lwjglVersion || undefined,
@@ -293,7 +297,7 @@ export type BuildLightJson = Omit<BuildJson, "mods" | "resourcepacks" | "shaders
 const LIGHT_COLUMNS = `id, name, description, version, modLoader, loaderVersion, icon, coverImage,
   createdAt, source, projectSlug, modpackVersion, modpackVersionId, locked, modId, fileId,
   intentPath, customVersionPath, playtime, javaOverride, javaPath, javaArgs, memoryMin, memoryMax,
-  memoryMode, permGen, javaAgents, lwjglVersion, customJar, jarMods,
+  memoryMode, permGen, javaAgents, lwjglVersion, customJar, jarMods, memoryOverride,
   serverOverride, server, serverPort, [group], preLaunchCommand, postLaunchCommand,
   wrapperCommand, customEnv, windowOverride, windowWidth, windowHeight, defaultAccountId,
   modsCount, resourcepacksCount, shadersCount`
@@ -501,8 +505,8 @@ export async function saveAllBuilds(builds: Array<BuildJson | BuildLightJson>): 
  * у массового сохранения и у точечной вставки новой сборки.
  */
 const INSERT_BUILD_SQL = `
-  INSERT OR REPLACE INTO builds (id, name, description, version, modLoader, loaderVersion, customVersionPath, icon, coverImage, mods, resourcepacks, shaders, intentPath, installedMods, createdAt, source, projectSlug, modpackVersion, modpackVersionId, locked, modId, fileId, playtime, javaOverride, javaPath, javaArgs, memoryMin, memoryMax, memoryMode, permGen, javaAgents, lwjglVersion, customJar, jarMods, serverOverride, server, serverPort, [group], preLaunchCommand, postLaunchCommand, wrapperCommand, customEnv, windowOverride, windowWidth, windowHeight, modsCount, resourcepacksCount, shadersCount, defaultAccountId)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  INSERT OR REPLACE INTO builds (id, name, description, version, modLoader, loaderVersion, customVersionPath, icon, coverImage, mods, resourcepacks, shaders, intentPath, installedMods, createdAt, source, projectSlug, modpackVersion, modpackVersionId, locked, modId, fileId, playtime, javaOverride, javaPath, javaArgs, memoryMin, memoryMax, memoryMode, memoryOverride, permGen, javaAgents, lwjglVersion, customJar, jarMods, serverOverride, server, serverPort, [group], preLaunchCommand, postLaunchCommand, wrapperCommand, customEnv, windowOverride, windowWidth, windowHeight, modsCount, resourcepacksCount, shadersCount, defaultAccountId)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 /** Ленивое подготовленное выражение: `prepare` требует инициализированной БД. */
@@ -572,6 +576,7 @@ function buildInsertParams(
     build.memoryMin ?? "",
     build.memoryMax ?? "",
     build.memoryMode === "manual" ? "manual" : "slider",
+    build.memoryOverride ? 1 : 0,
     build.permGen ?? "",
     JSON.stringify(build.javaAgents ?? []),
     build.lwjglVersion ?? "",
@@ -749,6 +754,7 @@ export async function updateBuildFields(buildId: string, fields: Partial<BuildJs
     memoryMin: "memoryMin",
     memoryMax: "memoryMax",
     memoryMode: "memoryMode",
+    memoryOverride: "memoryOverride",
     permGen: "permGen",
     javaAgents: "javaAgents",
     lwjglVersion: "lwjglVersion",
@@ -837,7 +843,7 @@ export async function updateBuildFields(buildId: string, fields: Partial<BuildJs
     } else if (key === "locked") {
       // undefined означает «по умолчанию» (для модпаков инстанс заблокирован)
       stored = value === undefined ? null : value ? 1 : 0
-    } else if (key === "javaOverride" || key === "serverOverride" || key === "windowOverride") {
+    } else if (key === "javaOverride" || key === "serverOverride" || key === "windowOverride" || key === "memoryOverride") {
       stored = value ? 1 : 0
     } else if (key === "javaAgents") {
       // Список агентов — JSON-массив; пустой список хранится как '[]', а не NULL.

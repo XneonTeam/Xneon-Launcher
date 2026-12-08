@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next"
+import type { ReactNode } from "react"
 import { IconCpu } from "@tabler/icons-react"
 import { cn } from "@/lib/utils"
 import { MemorySlider } from "@/components/ui/memory-slider"
@@ -17,6 +18,8 @@ interface RamAllocationProps {
   /** Заголовок «Оперативная память» со значком процессора. */
   withHeader?: boolean
   className?: string
+  /** Элемент справа от описания памяти (например, выбор режима). */
+  descriptionAccessory?: ReactNode
 }
 
 /**
@@ -29,6 +32,7 @@ export function RamAllocation({
   variant = "settings",
   withHeader = true,
   className,
+  descriptionAccessory,
 }: RamAllocationProps) {
   const { t } = useTranslation()
   const { maxMb, snapPoints } = useMemoryOptions()
@@ -52,7 +56,10 @@ export function RamAllocation({
         unit="MB"
         onChange={(value) => onChange(mbToMemory(value))}
       />
-      <p data-ui="ram-allocation-p-1" className="text-xs text-muted-foreground">{t("settings.ram.desc")}</p>
+      <div className="flex items-center justify-between gap-3">
+        <p data-ui="ram-allocation-p-1" className="text-xs text-muted-foreground">{t("settings.ram.desc")}</p>
+        {descriptionAccessory}
+      </div>
     </div>
   )
 

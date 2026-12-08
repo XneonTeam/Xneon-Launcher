@@ -20,7 +20,8 @@ import { SettingsLanguage } from "./settings-language-about"
 import { SettingsAbout } from "./settings-language-about"
 import { SettingsAi } from "./settings-ai"
 import { SettingsStorage } from "./settings-storage"
-import { RamAllocation } from "@/components/launcher/ram-allocation"
+import { MemorySettings } from "@/components/launcher/memory-settings"
+import { normalizeMemorySize } from "@/lib/memory"
 import type { SettingsTab, JavaInstallation } from "./types"
 
 export function SettingsPage({ initialTab = "game" }: { initialTab?: SettingsTab } = {}) {
@@ -43,6 +44,8 @@ export function SettingsPage({ initialTab = "game" }: { initialTab?: SettingsTab
   const [javaArgs, setJavaArgs] = useState("")
   const [memoryMin, setMemoryMin] = useState("512M")
   const [memoryMax, setMemoryMax] = useState("4G")
+  const [memoryMode, setMemoryMode] = useState<"slider" | "manual">("slider")
+  const [permGen, setPermGen] = useState("")
   const [showJavaModal, setShowJavaModal] = useState(false)
   const [editingJavaVersion, setEditingJavaVersion] = useState("")
   const [detectedJavaInstallations, setDetectedJavaInstallations] = useState<JavaInstallation[]>([])
@@ -101,6 +104,8 @@ export function SettingsPage({ initialTab = "game" }: { initialTab?: SettingsTab
         javaArgsSetting,
         memoryMinSetting,
         memoryMaxSetting,
+        memoryModeSetting,
+        permGenSetting,
         showAlphaSetting,
         showBetaSetting,
         showSnapshotSetting,
@@ -116,7 +121,7 @@ export function SettingsPage({ initialTab = "game" }: { initialTab?: SettingsTab
         autoGameLanguageSetting,
       ] = await (async () => {
         const keys = ["authlibInjectorEnabled", "retroauthInjectorEnabled", "javaPath", "javaArgs",
-          "memoryMin", "memoryMax", "showAlpha", "showBeta", "showSnapshot", "selectedResolution",
+          "memoryMin", "memoryMax", "memoryMode", "permGen", "showAlpha", "showBeta", "showSnapshot", "selectedResolution",
           "customWidth", "customHeight", "useCustomResolution", "useBmclapi", "autoJoinServer",
           "server", "serverPort", "afterLaunch", "autoGameLanguage"]
         const values = await api.getSettings(keys)
@@ -141,6 +146,8 @@ export function SettingsPage({ initialTab = "game" }: { initialTab?: SettingsTab
       setJavaArgs(javaArgsSetting ?? "")
       if (memoryMinSetting) setMemoryMin(memoryMinSetting)
       if (memoryMaxSetting) setMemoryMax(memoryMaxSetting)
+      setMemoryMode(memoryModeSetting === "manual" ? "manual" : "slider")
+      setPermGen(permGenSetting ?? "")
       setShowAlpha(showAlphaSetting === "true")
       setShowBeta(showBetaSetting === "true")
       setShowSnapshot(showSnapshotSetting === "true")
@@ -158,6 +165,8 @@ export function SettingsPage({ initialTab = "game" }: { initialTab?: SettingsTab
         javaArgs: javaArgsSetting ?? "",
         memoryMin: memoryMinSetting ?? "512M",
         memoryMax: memoryMaxSetting ?? "4G",
+        memoryMode: memoryModeSetting === "manual" ? "manual" : "slider",
+        permGen: permGenSetting ?? "",
         showAlpha: String(showAlphaSetting === "true"),
         showBeta: String(showBetaSetting === "true"),
         showSnapshot: String(showSnapshotSetting === "true"),
@@ -227,6 +236,8 @@ export function SettingsPage({ initialTab = "game" }: { initialTab?: SettingsTab
   }, [javaArgs, persistSetting])
   useEffect(() => { persistSetting("memoryMin", memoryMin.trim() || "512M") }, [memoryMin, persistSetting])
   useEffect(() => { persistSetting("memoryMax", memoryMax.trim() || "4G") }, [memoryMax, persistSetting])
+  useEffect(() => { persistSetting("memoryMode", memoryMode) }, [memoryMode, persistSetting])
+  useEffect(() => { persistSetting("permGen", permGen.trim()) }, [permGen, persistSetting])
 
   useEffect(() => { persistSetting("showAlpha", String(showAlpha)) }, [persistSetting, showAlpha])
   useEffect(() => { persistSetting("showBeta", String(showBeta)) }, [persistSetting, showBeta])
@@ -334,7 +345,26 @@ export function SettingsPage({ initialTab = "game" }: { initialTab?: SettingsTab
             </section>
 
             {/* Общий блок с первоначальной настройкой: RamAllocation */}
-            <RamAllocation memoryMax={memoryMax} onChange={setMemoryMax} className="settings-color-panel settings-memory-panel" />
+            {/* Память: ползунок или ручные Xms/Xmx/PermGen — как в настройках сборки. */}
+            <section data-settings-tone="amber" className="settings-color-panel settings-memory-panel space-y-3 p-4">
+              <h3 className="flex items-center gap-2 text-lg font-medium text-foreground">
+                <IconCpu className="w-5 h-5 text-primary" strokeWidth={1.5} />
+                {t("settings.ram")}
+              </h3>
+              <MemorySettings
+                mode={memoryMode}
+                min={memoryMin}
+                max={memoryMax}
+                permGen={permGen}
+                onModeChange={setMemoryMode}
+                onChange={(field, value) => {
+                  if (field === "memoryMin") setMemoryMin(value)
+                  else if (field === "memoryMax") setMemoryMax(value)
+                  else setPermGen(value)
+                }}
+                normalize={(_field, raw) => normalizeMemorySize(raw) ?? raw.trim()}
+              />
+            </section>
 
             <section data-ui="settings-index-section-2" data-settings-tone="blue" className="settings-color-panel space-y-4">
               <h3 data-ui="settings-index-h3-2" className="text-lg font-medium text-foreground flex items-center gap-2">

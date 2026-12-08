@@ -63,6 +63,8 @@ export type Build = {
   memoryMin?: string
   memoryMax?: string
   memoryMode?: BuildMemoryMode
+  /** Своя память сборки — независимо от переключателя «своя Java». */
+  memoryOverride?: boolean
   /** -XX:MaxPermSize для Java 8 и ниже. */
   permGen?: string
   javaAgents?: BuildJavaAgent[]

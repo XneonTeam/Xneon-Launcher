@@ -19,6 +19,8 @@ export type BuildLaunchParams = {
   memoryMin?: string
   memoryMax?: string
   memoryMode?: "slider" | "manual"
+  /** Своя память сборки — независимо от «своей Java». */
+  memoryOverride?: boolean
   permGen?: string
   javaAgents?: Array<{ id?: string; name?: string; path: string; args?: string; enabled?: boolean }>
   /** Экспериментальная подмена LWJGL 3 (компонент org.lwjgl3). */
@@ -109,6 +111,7 @@ type LaunchSettings = {
   savedCustomW: string | undefined
   savedCustomH: string | undefined
   savedResLabel: string | undefined
+  savedPermGen: string | undefined
   savedAutoJoinServer: string | undefined
   savedServer: string | undefined
   savedServerPort: string | undefined
@@ -117,7 +120,7 @@ type LaunchSettings = {
 export async function loadLaunchSettings(): Promise<LaunchSettings> {
   const api = window.electrobunAPI
   if (!api) {
-    return { authlibEnabled: undefined, savedJavaArgs: undefined, savedMemoryMin: undefined, savedMemoryMax: undefined, savedUseCustomRes: undefined, savedCustomW: undefined, savedCustomH: undefined, savedResLabel: undefined, savedAutoJoinServer: undefined, savedServer: undefined, savedServerPort: undefined }
+    return { authlibEnabled: undefined, savedJavaArgs: undefined, savedMemoryMin: undefined, savedMemoryMax: undefined, savedUseCustomRes: undefined, savedCustomW: undefined, savedCustomH: undefined, savedResLabel: undefined, savedPermGen: undefined, savedAutoJoinServer: undefined, savedServer: undefined, savedServerPort: undefined }
   }
   const [
     authlibEnabled,
@@ -128,6 +131,7 @@ export async function loadLaunchSettings(): Promise<LaunchSettings> {
     savedCustomW,
     savedCustomH,
     savedResLabel,
+    savedPermGen,
     savedAutoJoinServer,
     savedServer,
     savedServerPort,
@@ -140,11 +144,12 @@ export async function loadLaunchSettings(): Promise<LaunchSettings> {
     api.getSetting("customWidth"),
     api.getSetting("customHeight"),
     api.getSetting("selectedResolution"),
+    api.getSetting("permGen"),
     api.getSetting("autoJoinServer"),
     api.getSetting("server"),
     api.getSetting("serverPort"),
   ])
-  return { authlibEnabled, savedJavaArgs, savedMemoryMin, savedMemoryMax, savedUseCustomRes, savedCustomW, savedCustomH, savedResLabel, savedAutoJoinServer, savedServer, savedServerPort }
+  return { authlibEnabled, savedJavaArgs, savedMemoryMin, savedMemoryMax, savedUseCustomRes, savedCustomW, savedCustomH, savedResLabel, savedPermGen, savedAutoJoinServer, savedServer, savedServerPort }
 }
 
 function resolveLaunchDimensions(settings: LaunchSettings): { width: number; height: number } {
@@ -210,17 +215,20 @@ export function useBuildLaunch({ account: activeAccount }: { account?: Account }
       ? toQuickPlayParams(options.quickPlay)
       : (serverEnabled ? { quickPlayMultiplayer: `${server.trim()}:${serverPort.trim() || "25565"}` } : {})
 
-    // Per-build Java override (memory, java path, extra JVM args)
+    // Per-build Java override (java path, extra JVM args)
     const useBuildJava = build.javaOverride === true
-    const manualMemory = useBuildJava && build.memoryMode === "manual"
+    // Память переопределяется отдельным тумблером: своя Java и своя память
+    // независимы — сборке может понадобиться больше ОЗУ без смены Java.
+    const useBuildMemory = build.memoryOverride === true
+    const manualMemory = useBuildMemory && build.memoryMode === "manual"
     const manualMin = manualMemory ? normalizeMemorySize(build.memoryMin) : undefined
     const manualMax = manualMemory ? normalizeMemorySize(build.memoryMax) : undefined
     const memoryMin = manualMemory
       ? (manualMin ?? "512M")
-      : (useBuildJava && build.memoryMin ? build.memoryMin : settings.savedMemoryMin || "512M")
+      : (useBuildMemory && build.memoryMin ? build.memoryMin : settings.savedMemoryMin || "512M")
     const memoryMax = manualMemory
       ? (manualMax ?? (settings.savedMemoryMax || "4G"))
-      : (useBuildJava && build.memoryMax ? build.memoryMax : settings.savedMemoryMax || "4G")
+      : (useBuildMemory && build.memoryMax ? build.memoryMax : settings.savedMemoryMax || "4G")
     const buildJavaPath = useBuildJava && build.javaPath ? build.javaPath : undefined
     const normalizedJavaPath = normalizeJavaPath(buildJavaPath ?? await window.electrobunAPI.getSetting("javaPath"))
 
@@ -234,9 +242,11 @@ export function useBuildLaunch({ account: activeAccount }: { account?: Account }
         // а путь и параметры агента могут их содержать.
         return quoteJvmArg(`-javaagent:${agent.path.trim()}${args ? `=${args}` : ""}`)
       })
-    // PermGen существует только до Java 9: вручную задаётся вместе с памятью.
-    const permGenArg = useBuildJava && build.permGen?.trim()
-      ? `-XX:MaxPermSize=${normalizeMemorySize(build.permGen) ?? build.permGen.trim()}`
+    // PermGen существует только до Java 9: своя — вместе со своей памятью,
+    // иначе берём общую из настроек.
+    const permGenValue = (useBuildMemory ? (build.permGen ?? "") : (settings.savedPermGen ?? "")).trim()
+    const permGenArg = permGenValue
+      ? `-XX:MaxPermSize=${normalizeMemorySize(permGenValue) ?? permGenValue}`
       : ""
     const javaArgs = [
       useBuildJava ? (build.javaArgs ?? "") : (settings.savedJavaArgs ?? ""),
