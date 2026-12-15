@@ -4,6 +4,10 @@ import { prepareTheme } from "./package.mjs"
 
 const hash = bytes => createHash("sha256").update(bytes).digest("hex")
 
+// Cloudflare на liveops.xneon.org пропускает браузерные/собственные UA и
+// отвечает managed challenge на Bun/curl; без явного UA запросы лаунчера режутся.
+const USER_AGENT = "XneonLauncher/1.0.9 (Windows NT 10.0; Win64; x64)"
+
 export async function limitedResponse(response, limit) {
   const length = response.headers.get("content-length")
   if (length !== null && (!/^\d+$/.test(length) || Number(length) > limit)) throw new Error("Response exceeds size limit")
@@ -62,7 +66,7 @@ export async function createEventThemeController({ baseURL, storage, selected, a
     if (!bytes || bytes.length !== event.size || hash(bytes) !== event.sha256) {
       bytes = null
       if (!online) return false
-      const response = await fetcher(url.href, { redirect: "error", cache: "no-store", signal: AbortSignal.timeout(10_000) })
+      const response = await fetcher(url.href, { redirect: "error", cache: "no-store", headers: { "user-agent": USER_AGENT }, signal: AbortSignal.timeout(10_000) })
       if (!response.ok) throw new Error(`Event download failed: ${response.status}`)
       bytes = await limitedResponse(response, event.size)
       if (bytes.length !== event.size || hash(bytes) !== event.sha256) throw new Error("Event SHA-256/size mismatch")
@@ -85,7 +89,7 @@ export async function createEventThemeController({ baseURL, storage, selected, a
     let offered
     let nextCheck = clock() + 300_000
     try {
-      const response = await fetcher(new URL("/v1/events/current", origin).href, { redirect: "error", cache: "no-store", signal: AbortSignal.timeout(10_000) })
+      const response = await fetcher(new URL("/v1/events/current", origin).href, { redirect: "error", cache: "no-store", headers: { "user-agent": USER_AGENT }, signal: AbortSignal.timeout(10_000) })
       if (!response.ok) throw new Error(`Event config failed: ${response.status}`)
       const data = JSON.parse((await limitedResponse(response, 16_000)).toString("utf8"))
       const serverTime = Date.parse(data.server_time)
