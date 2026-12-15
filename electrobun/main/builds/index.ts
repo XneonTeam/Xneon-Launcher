@@ -10,6 +10,7 @@ import { serverManager } from "@xnlc/servers"
 import { cancelContentDownload, runContentDownload, hasActiveContentDownloads } from "../content-downloads"
 import { describeModrinthImportFiles, describeCurseforgeImportFiles, describeFtbImportFiles, withImportFileProgress } from "./import-file-progress"
 import { renderModlistPage } from "./modlist-html"
+import { renderModlistMarkdown } from "./modlist-markdown"
 import { resolveModrinthAvatars } from "./modlist-avatars"
 import { toErrorMessage, opFailure } from "../errors"
 import { app, dialog, rpcRegistry } from "../../platform/desktop"
@@ -891,6 +892,19 @@ export function registerBuildHandlers() {
           modLoader: build?.modLoader,
           gameVersion: build?.version,
           iconUrl: buildIcon,
+        })
+      } else if (format === "markdown") {
+        content = renderModlistMarkdown(label, mods.map((m, i) => ({
+          index: i + 1,
+          name: m.name ?? "",
+          slug: m.slug ?? "",
+          version: m.version ?? "",
+          author: m.author ?? "",
+          source: m.source,
+          projectId: m.projectId,
+        })), {
+          modLoader: build?.modLoader,
+          gameVersion: build?.version,
         })
       } else {
         content = [

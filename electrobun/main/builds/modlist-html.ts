@@ -56,7 +56,7 @@ function initials(value: string): string {
 }
 
 /** Подпись загрузчика как в карточке сборки лаунчера. */
-function loaderLabel(loaderId: string): string {
+export function loaderLabel(loaderId: string): string {
   const id = loaderId.trim().toLowerCase()
   if (!id) return ""
   return LOADER_DISPLAY_NAMES[id] ?? id.charAt(0).toUpperCase() + id.slice(1)
