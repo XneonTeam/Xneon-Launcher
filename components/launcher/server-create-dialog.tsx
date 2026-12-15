@@ -46,8 +46,8 @@ const MODLOADERS = [
 
 const STEP_ICONS = { name: IconPencil, modloader: IconPuzzle, version: IconVersions, port: IconRouter, settings: IconSettings, java: IconCoffee, connect: IconRouter }
 
-const STEPS_FULL = ["name", "modloader", "version", "port", "settings", "java", "connect"] as const
-const STEPS_CUSTOM = ["name", "modloader", "port", "settings", "java", "connect"] as const
+const STEPS_FULL = ["name", "modloader", "version", "port", "java", "settings", "connect"] as const
+const STEPS_CUSTOM = ["name", "modloader", "port", "java", "settings", "connect"] as const
 type Step = (typeof STEPS_FULL)[number] | (typeof STEPS_CUSTOM)[number]
 
 const STEP_KEYS: Record<(typeof STEPS_FULL)[number], string> = {
