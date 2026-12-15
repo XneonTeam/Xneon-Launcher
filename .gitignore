@@ -97,6 +97,9 @@ packages/*/*.tgz
 # Cloud server (separate project)
 cloud-server/
 
+# Локальные исходники инфраструктурных сервисов (LiveOps, Share) — только локально
+/infrastructure/
+
 # AI/tool workspace dirs
 .opencode/
 .kilo/

@@ -5,7 +5,7 @@ import { EmptyState } from "@/components/ui/empty-state"
 import { IconCheck, IconLoader2, IconSearch, IconChevronDown, IconChevronRight, IconRefresh, IconWorld, IconDeviceGamepad, IconBolt, IconPhoto, IconRadio, IconTool, IconAdjustments } from "@tabler/icons-react"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import type { McServerInfo } from "@xnlc/types"
-import { cn } from "@/lib/utils"
+import { SettingsSwitch } from "../settings/settings-switch"
 
 type PropType = "boolean" | "string" | "integer" | "enum"
 
@@ -372,7 +372,11 @@ function PropertyRow({ def, value, onChange }: { def: PropDef; value: string; on
 
       <div data-ui="server-properties-tab-div-12" className="flex-shrink-0">
         {def.type === "boolean" && (
-          <PropToggle value={value === "true"} onChange={v => onChange(def.key, v ? "true" : "false")} />
+          <SettingsSwitch
+            label={def.key}
+            checked={value === "true"}
+            onCheckedChange={v => onChange(def.key, v ? "true" : "false")}
+          />
         )}
         {def.type === "string" && (
           <input data-ui="server-properties-tab-input-2"
@@ -405,22 +409,5 @@ function PropertyRow({ def, value, onChange }: { def: PropDef; value: string; on
         )}
       </div>
     </div>
-  )
-}
-
-function PropToggle({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <button data-ui="server-properties-tab-button-3" data-component="prop-toggle"
-      onClick={() => onChange(!value)}
-      className={cn(
-        "relative w-11 h-6 rounded-full transition-colors flex-shrink-0",
-        value ? "bg-primary" : "bg-muted"
-      )}
-    >
-      <div data-ui="server-properties-tab-div-13" className={cn(
-        "absolute top-0.5 w-5 h-5 rounded-full bg-foreground transition-transform shadow-sm",
-        value ? "translate-x-5.5" : "translate-x-0.5"
-      )} />
-    </button>
   )
 }

@@ -367,11 +367,13 @@ export function SettingsTab({ server, onServerUpdated }: SettingsTabProps) {
           </div>
         )}
       >
-        <div data-ui="server-settings-tab-div-8" className="flex items-center justify-between gap-4 rounded-xl border border-border bg-muted/30 p-4">
-          <div className="flex-1">
+        <div data-ui="server-settings-tab-div-8" className="flex items-center justify-between gap-4">
+          <div className="min-w-0 flex-1">
               <p data-ui="server-settings-tab-p-1" className="text-sm text-muted-foreground">{t("servers.settings.xnconnect.desc")}</p>
           </div>
-          <SettingsSwitch label="XN Connect" checked={relayEnabled} disabled={relayToggling || !canEdit} onCheckedChange={() => void handleToggleRelay()} />
+          <div className="shrink-0">
+            <SettingsSwitch label="XN Connect" checked={relayEnabled} disabled={relayToggling || !canEdit} onCheckedChange={() => void handleToggleRelay()} />
+          </div>
         </div>
         {relayEnabled && (
           <div data-ui="server-settings-tab-div-10" className="mt-3 rounded-xl border border-border bg-muted/30 p-4 text-xs text-muted-foreground space-y-2">
@@ -441,9 +443,9 @@ export function SettingsTab({ server, onServerUpdated }: SettingsTabProps) {
           {t("remoteServer.autoRestart")}
         </span>
       )}>
-        <div className="rounded-xl border border-border bg-muted/30 p-4">
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex-1 font-medium text-foreground">{t("remoteServer.autoRestart")}</div>
+        <div className="flex items-center justify-between gap-4">
+          <p className="min-w-0 flex-1 text-sm text-muted-foreground">{t("remoteServer.autoRestartDesc")}</p>
+          <div className="shrink-0">
             <SettingsSwitch label={t("remoteServer.autoRestart")} checked={autoRestart} disabled={!canEdit} onCheckedChange={checked => { setAutoRestart(checked); void save({ autoRestart: checked }) }} />
           </div>
         </div>

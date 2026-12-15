@@ -667,7 +667,7 @@ export function ServerCreateDialog({ open, onOpenChange, onCreate }: ServerCreat
                 </div>
                 <div data-ui="server-create-dialog-div-54" className="space-y-2">
                   <div data-ui="server-create-dialog-label-9" className="flex items-center gap-2 text-xs font-medium text-muted-foreground"><IconShield className="size-3.5 shrink-0 text-primary" strokeWidth={1.75} aria-hidden="true" />{t("servers.create.pirateMode")}</div>
-                  <div className="flex items-center justify-between rounded-xl border border-border bg-muted/30 px-4 py-2.5">
+                  <div className="flex items-center justify-between rounded-xl border border-border bg-card px-4 py-2.5">
                     <span data-ui="server-create-dialog-span-8" className="text-sm text-foreground">{!onlineMode ? t("servers.create.on") : t("servers.create.off")}</span>
                     <SettingsSwitch label={t("servers.create.pirateMode")} checked={!onlineMode} onCheckedChange={enabled => setOnlineMode(!enabled)} />
                   </div>

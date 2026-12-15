@@ -305,7 +305,7 @@ export function ServerPackInstallDialog({ open, onOpenChange, pack, onInstalled 
                     </div>
                     <div data-ui="server-pack-install-dialog-div-19" className="space-y-2">
                       <label data-ui="server-pack-install-dialog-label-5" className="text-xs font-medium text-muted-foreground">{t("servers.packInstall.pirate")}</label>
-                      <div className="flex items-center justify-between rounded-xl border border-border bg-muted/30 px-4 py-2.5">
+                      <div className="flex items-center justify-between rounded-xl border border-border bg-card px-4 py-2.5">
                         <span data-ui="server-pack-install-dialog-span-4" className="text-sm text-foreground">{!onlineMode ? t("servers.packInstall.on") : t("servers.packInstall.off")}</span>
                         <SettingsSwitch label={t("servers.packInstall.pirate")} checked={!onlineMode} onCheckedChange={enabled => setOnlineMode(!enabled)} />
                       </div>
@@ -468,7 +468,7 @@ export function ServerPackInstallDialog({ open, onOpenChange, pack, onInstalled 
                     </div>
                   </div>
 
-                  <div data-ui="server-pack-install-dialog-div-51" className="p-4 rounded-xl border border-border bg-muted/20">
+                  <div data-ui="server-pack-install-dialog-div-51" className="p-4 rounded-xl border border-border bg-card">
                     <div data-ui="server-pack-install-dialog-div-52" className="flex items-center justify-between">
                       <div data-ui="server-pack-install-dialog-div-53">
                         <p data-ui="server-pack-install-dialog-p-6" className="text-sm font-medium text-foreground">{t("servers.packInstall.xnEnable")}</p>
