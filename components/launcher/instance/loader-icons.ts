@@ -18,3 +18,38 @@ export const LOADER_SVG_ICONS: Record<string, string> = {
   waterfall: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>`,
   instance: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M21.3022 9.9787L13.8798 2.38379C13.4809 1.9763 12.978 1.55147 11.634 2.47049C9.90847 3.64961 10.9056 4.36921 11.1831 4.67266C11.8941 5.45296 18.4754 12.389 19.6113 13.6895C19.8281 13.9322 17.8511 11.7387 19.0477 10.2475C19.5159 9.64057 20.6085 9.20707 21.3022 9.98737C21.8658 10.6203 22.23 11.548 21.0074 12.5624C18.8656 14.331 12.1629 19.7064 9.99518 21.4925C8.91131 22.3855 7.52395 21.6919 6.89096 20.9723C6.24064 20.2006 4.23764 17.9724 2.44274 15.9263C1.96584 15.3801 2.08723 14.227 2.64218 13.7588C5.67703 11.1318 10.6108 7.36036 12.345 5.88646M8 13V17H10M14 4L20 10"/></svg>`,
 }
+
+/**
+ * Варианты Sponge используют иконку базового `sponge`.
+ * `modloader` в серверах хранит конкретный тип (spongeneo/spongeforge/spongevanilla),
+ * поэтому маппим их на общий ключ.
+ */
+export const LOADER_ICON_ALIASES: Record<string, string> = {
+  spongeneo: "sponge",
+  spongeforge: "sponge",
+  spongevanilla: "sponge",
+}
+
+/** Отображаемое имя загрузчика (для `modloader` сервера/сборки). */
+export const LOADER_DISPLAY_NAMES: Record<string, string> = {
+  vanilla: "Vanilla",
+  forge: "Forge",
+  fabric: "Fabric",
+  quilt: "Quilt",
+  neoforge: "NeoForge",
+  liteloader: "LiteLoader",
+  optifine: "OptiFine",
+  iris: "Iris",
+  paper: "Paper",
+  spigot: "Spigot",
+  bukkit: "Bukkit",
+  purpur: "Purpur",
+  folia: "Folia",
+  sponge: "Sponge",
+  spongevanilla: "SpongeVanilla",
+  spongeforge: "SpongeForge",
+  spongeneo: "SpongeNeo",
+  velocity: "Velocity",
+  waterfall: "Waterfall",
+  bungeecord: "BungeeCord",
+}

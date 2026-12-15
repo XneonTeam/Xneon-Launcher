@@ -49,6 +49,7 @@ import type {
   BuildExportFormat,
   BuildExportEntry,
   BuildExportTree,
+  ModlistTheme,
   CloudUploadCategory,
 
   JavaDetectResult,
@@ -263,7 +264,7 @@ export interface IpcInvokeMap {
   "build:export-tree": { args: [buildName: string]; return: { entries: Array<{ path: string; isDirectory: boolean }>; blocked: string[] } }
   "build:export-ignore": { args: [buildName: string, blocked: string[]]; return: void }
   "build:export-pack": { args: [buildName: string, buildNameLabel: string, format: "xneon" | "mrpack" | "curseforge", categories?: BuildExportCategory[], blocked?: string[]]; return: { success: boolean; path?: string; error?: string } }
-  "build:export-modlist": { args: [buildName: string, buildNameLabel: string, format: "html" | "markdown" | "json" | "csv" | "plaintext"]; return: { success: boolean; path?: string; error?: string } }
+  "build:export-modlist": { args: [buildName: string, buildNameLabel: string, format: "html" | "markdown" | "json" | "csv" | "plaintext", theme?: ModlistTheme]; return: { success: boolean; path?: string; error?: string } }
   "build:move-intent-to-trash": { args: [dirName: string, metadata?: Record<string, unknown>]; return: { success: boolean; trashName?: string; error?: string } }
   "build:restore-intent-from-trash": { args: [dirName: string, trashName: string]; return: { success: boolean; error?: string } }
   "build:purge-trash": { args: []; return: { success: boolean; error?: string } }
@@ -795,7 +796,7 @@ export interface ElectrobunAPIExplicit {
   exportBuildTree: (buildName: string) => Promise<BuildExportTree>
   saveBuildExportIgnore: (buildName: string, blocked: string[]) => Promise<void>
   exportBuildPack: (buildName: string, label: string, format: BuildExportFormat, categories?: BuildExportCategory[], blocked?: string[]) => Promise<{ success: boolean; path?: string; error?: string }>
-  exportBuildModlist: (buildName: string, label: string, format: "html" | "markdown" | "json" | "csv" | "plaintext") => Promise<{ success: boolean; path?: string; error?: string }>
+  exportBuildModlist: (buildName: string, label: string, format: "html" | "markdown" | "json" | "csv" | "plaintext", theme?: ModlistTheme) => Promise<{ success: boolean; path?: string; error?: string }>
   moveBuildIntentToTrash: (dirName: string, metadata?: Record<string, unknown>) => Promise<{ success: boolean; trashName?: string; error?: string }>
   restoreBuildIntentFromTrash: (dirName: string, trashName: string) => Promise<{ success: boolean; build?: Record<string, unknown>; error?: string }>
   purgeBuildTrash: () => Promise<{ success: boolean; error?: string }>
@@ -907,7 +908,7 @@ export interface ElectrobunAPIExtra {
   exportBuildTree: (buildName: string) => Promise<BuildExportTree>
   saveBuildExportIgnore: (buildName: string, blocked: string[]) => Promise<void>
   exportBuildPack: (buildName: string, label: string, format: BuildExportFormat, categories?: BuildExportCategory[], blocked?: string[]) => Promise<{ success: boolean; path?: string; error?: string }>
-  exportBuildModlist: (buildName: string, label: string, format: "html" | "markdown" | "json" | "csv" | "plaintext") => Promise<{ success: boolean; path?: string; error?: string }>
+  exportBuildModlist: (buildName: string, label: string, format: "html" | "markdown" | "json" | "csv" | "plaintext", theme?: ModlistTheme) => Promise<{ success: boolean; path?: string; error?: string }>
   moveBuildIntentToTrash: (dirName: string, metadata?: Record<string, unknown>) => Promise<{ success: boolean; trashName?: string; error?: string }>
   restoreBuildIntentFromTrash: (dirName: string, trashName: string) => Promise<{ success: boolean; build?: Record<string, unknown>; error?: string }>
   purgeBuildTrash: () => Promise<{ success: boolean; error?: string }>

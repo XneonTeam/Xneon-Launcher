@@ -9,6 +9,8 @@ import { isLaunchActive } from "../minecraft-core"
 import { serverManager } from "@xnlc/servers"
 import { cancelContentDownload, runContentDownload, hasActiveContentDownloads } from "../content-downloads"
 import { describeModrinthImportFiles, describeCurseforgeImportFiles, describeFtbImportFiles, withImportFileProgress } from "./import-file-progress"
+import { renderModlistPage } from "./modlist-html"
+import { resolveModrinthAvatars } from "./modlist-avatars"
 import { toErrorMessage, opFailure } from "../errors"
 import { app, dialog, rpcRegistry } from "../../platform/desktop"
 import { createDesktopShortcut } from "../../platform/desktop-shortcuts"
@@ -23,7 +25,7 @@ import type {
   FTBModpackVersionManifest,
   FTBFile,
 } from "@xnlc/mods" with { "resolution-mode": "import" }
-import type { BuildExportCategory, BuildExportTree, BuildContentUpdates, UpdateChannel, ModpackImportConflict, ModpackImportResult } from "@xnlc/types" with { "resolution-mode": "import" }
+import type { BuildExportCategory, BuildExportTree, BuildContentUpdates, ModlistTheme, UpdateChannel, ModpackImportConflict, ModpackImportResult } from "@xnlc/types" with { "resolution-mode": "import" }
 import { getMainWindow, logRuntime, sendToRenderer } from "../runtime"
 import { getGameDir, isGameDirActive } from "../minecraft-core"
 import { dbHelpers } from "../../db"
@@ -123,15 +125,6 @@ async function shortcutIconForBuild(buildName: string): Promise<{ data: Buffer; 
     return primary
   }
   return null
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#039;")
 }
 
 type PackIdentity = {
@@ -818,7 +811,7 @@ export function registerBuildHandlers() {
     })
   })
 
-  rpcRegistry.handle("build:export-modlist", async (_event, dirName: string, buildNameLabel: string, format: "html" | "markdown" | "json" | "csv" | "plaintext"): Promise<{ success: boolean; path?: string; error?: string }> => {
+  rpcRegistry.handle("build:export-modlist", async (_event, dirName: string, buildNameLabel: string, format: "html" | "markdown" | "json" | "csv" | "plaintext", theme?: ModlistTheme): Promise<{ success: boolean; path?: string; error?: string }> => {
     const t = await getMainTranslator()
     try {
       const win = getMainWindow()
@@ -830,7 +823,7 @@ export function registerBuildHandlers() {
       // (именно сетевые запросы в scanIntentDir → resolveContentEntries и были
       // причиной долгого экспорта). Скан на диске — только как fallback,
       // если сборка почему-то не найдена в БД.
-      type ModlistRow = { name?: string; slug?: string; version?: string; author?: string }
+      type ModlistRow = { name?: string; slug?: string; version?: string; author?: string; source?: string; iconUrl?: string; projectId?: string }
       const toRow = (m: unknown): ModlistRow => {
         const r = (m ?? {}) as Record<string, unknown>
         return {
@@ -838,6 +831,9 @@ export function registerBuildHandlers() {
           slug: typeof r.slug === "string" ? r.slug : undefined,
           version: typeof r.version === "string" ? r.version : undefined,
           author: typeof r.author === "string" ? r.author : undefined,
+          source: typeof r.source === "string" ? r.source : undefined,
+          iconUrl: typeof r.icon_url === "string" ? r.icon_url : typeof r.iconUrl === "string" ? r.iconUrl : undefined,
+          projectId: typeof r.projectId === "string" ? r.projectId : typeof r.projectId === "number" ? String(r.projectId) : undefined,
         }
       }
 
@@ -874,7 +870,28 @@ export function registerBuildHandlers() {
       } else if (format === "csv") {
         content = ["#;Name;Slug;Version;Author", ...rows.map(r => `${r.index};${r.name};${r.slug};${r.version};${r.author}`)].join("\n")
       } else if (format === "html") {
-        content = `<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title>${label} — моды</title><style>body{font-family:sans-serif;margin:2rem}table{border-collapse:collapse;width:100%}th,td{border:1px solid #ccc;padding:.4rem;text-align:left}th{background:#f4f4f4}</style></head><body><h1>${label}</h1><table><thead><tr><th>#</th><th>Название</th><th>Slug</th><th>Версия</th><th>Автор</th></tr></thead><tbody>${rows.map(r => `<tr><td>${r.index}</td><td>${escapeHtml(r.name)}</td><td>${escapeHtml(r.slug)}</td><td>${escapeHtml(r.version)}</td><td>${escapeHtml(r.author)}</td></tr>`).join("")}</tbody></table></body></html>`
+        // Аватары есть только у Modrinth — CurseForge отдаёт лишь имя автора.
+        const isModrinth = (m: ModlistRow) => m.source === "modrinth" || /modrinth/i.test(m.iconUrl ?? "")
+        const authorNames = [...new Set(mods.filter(m => isModrinth(m) && m.author && !m.author.includes(",")).map(m => m.author!.trim()))]
+        const avatars = await resolveModrinthAvatars(authorNames)
+        const htmlRows = rows.map((row, i) => {
+          const mod = mods[i]
+          const fallbackIcon = mod?.source === "modrinth" && mod.projectId
+            ? `https://cdn.modrinth.com/data/${mod.projectId}/icon.png`
+            : ""
+          return {
+            ...row,
+            iconUrl: mod?.iconUrl || fallbackIcon,
+            authorAvatarUrl: row.author ? avatars.get(row.author.toLowerCase()) : undefined,
+          }
+        })
+        // Иконку сборки кладём прямо в файл: HTML открывают и без сети.
+        const buildIcon = build?.icon ? await embeddedContentIcon(build.icon).catch(() => "") : ""
+        content = renderModlistPage(label, htmlRows, theme, {
+          modLoader: build?.modLoader,
+          gameVersion: build?.version,
+          iconUrl: buildIcon,
+        })
       } else {
         content = [
           `Моды сборки «${label}»`,

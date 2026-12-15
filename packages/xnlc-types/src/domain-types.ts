@@ -30,6 +30,23 @@ export type BuildExportTree = {
 }
 
 /**
+ * Снимок темы лаунчера для HTML-экспорта списка модов: цвета и шрифт берутся
+ * из CSS-переменных окна, чтобы файл выглядел как сам лаунчер.
+ */
+export type ModlistTheme = {
+  background: string
+  card: string
+  foreground: string
+  muted: string
+  mutedForeground: string
+  border: string
+  primary: string
+  primaryForeground: string
+  radius: string
+  fontSans: string
+}
+
+/**
  * Категории содержимого, которое можно выборочно загрузить в облако.
  * Объединяет категории сборки (BuildExportCategory) и серверные категории.
  */

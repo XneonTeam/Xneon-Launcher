@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { MOD_LOADERS } from "./constants"
 import { loadBuilds, pickCompatibleVersion } from "./utils"
 import type { Build, BuildMod, ModSearchResult, ModDependency, ModVersion } from "./types"
-import type { BuildExportCategory, BuildExportTree, BuildExportFormat } from "@xnlc/types"
+import type { BuildExportCategory, BuildExportTree, BuildExportFormat, ModlistTheme } from "@xnlc/types"
 import { enrichBuildModNames } from "@/lib/modrinth-metadata"
 import { fsErrorMessage } from "@/lib/fs-errors"
 import { useActivityCenter } from "@/src/ActivityCenterContext"
@@ -19,6 +19,28 @@ import { useTranslation } from "react-i18next"
 
 type BuildContentListKey = "mods" | "resourcepacks" | "shaders"
 type BuildContentKind = "mod" | "resourcepack" | "shader"
+
+/**
+ * Снимок темы окна для HTML-экспорта модлиста: берём те же CSS-переменные,
+ * что применяет лаунчер, чтобы файл выглядел в его стиле.
+ */
+function modlistThemeSnapshot(): ModlistTheme | undefined {
+  if (typeof document === "undefined") return undefined
+  const style = getComputedStyle(document.documentElement)
+  const read = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback
+  return {
+    background: read("--background", "#010203"),
+    card: read("--card", "#020204"),
+    foreground: read("--foreground", "#ffffff"),
+    muted: read("--muted", "#07090d"),
+    mutedForeground: read("--muted-foreground", "#a2a8b3"),
+    border: read("--border", "#0d1014"),
+    primary: read("--primary", "#f64b00"),
+    primaryForeground: read("--primary-foreground", "#030303"),
+    radius: read("--radius", "0.75rem"),
+    fontSans: read("--font-sans", "system-ui, -apple-system, 'Segoe UI', sans-serif"),
+  }
+}
 
 /**
  * Кэш лёгкого списка сборок на уровне модуля: список живёт дольше компонента,
@@ -987,7 +1009,7 @@ export function useBuilds(pageActive = true) {
   const exportBuildModlist = useCallback(async (id: string, format: "html" | "markdown" | "json" | "csv" | "plaintext"): Promise<{ success: boolean; path?: string; error?: string }> => {
     const build = builds.find(b => b.id === id)
     if (!build) return { success: false, error: t("builds.errors.notFound") }
-    return await window.electrobunAPI?.exportBuildModlist?.(build.name, build.name, format) ?? { success: false, error: t("builds.errors.unavailable") }
+    return await window.electrobunAPI?.exportBuildModlist?.(build.name, build.name, format, modlistThemeSnapshot()) ?? { success: false, error: t("builds.errors.unavailable") }
   }, [builds])
 
   const renameBuild = useCallback(async (id: string, newName: string): Promise<{ success: boolean; error?: string }> => {

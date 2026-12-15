@@ -1,46 +1,11 @@
 import i18n from "@/src/i18n"
 import { IconColorSwatch } from "@tabler/icons-react"
 import { cn, inheritSvgColor } from "@/lib/utils"
-import { LOADER_SVG_ICONS } from "./loader-icons"
+import { LOADER_DISPLAY_NAMES, LOADER_ICON_ALIASES, LOADER_SVG_ICONS } from "./loader-icons"
 
 interface LoaderIconProps {
   loaderId: string
   className?: string
-}
-
-/**
- * Варианты Sponge используют иконку базового `sponge`.
- * `modloader` в серверах хранит конкретный тип (spongeneo/spongeforge/spongevanilla),
- * поэтому маппим их на общий ключ.
- */
-const LOADER_ICON_ALIASES: Record<string, string> = {
-  spongeneo: "sponge",
-  spongeforge: "sponge",
-  spongevanilla: "sponge",
-}
-
-/** Отображаемое имя загрузчика (для `modloader` сервера/сборки). */
-const LOADER_DISPLAY_NAMES: Record<string, string> = {
-  vanilla: "Vanilla",
-  forge: "Forge",
-  fabric: "Fabric",
-  quilt: "Quilt",
-  neoforge: "NeoForge",
-  liteloader: "LiteLoader",
-  optifine: "OptiFine",
-  iris: "Iris",
-  paper: "Paper",
-  spigot: "Spigot",
-  bukkit: "Bukkit",
-  purpur: "Purpur",
-  folia: "Folia",
-  sponge: "Sponge",
-  spongevanilla: "SpongeVanilla",
-  spongeforge: "SpongeForge",
-  spongeneo: "SpongeNeo",
-  velocity: "Velocity",
-  waterfall: "Waterfall",
-  bungeecord: "BungeeCord",
 }
 
 export function loaderLabel(loaderId?: string | null): string {

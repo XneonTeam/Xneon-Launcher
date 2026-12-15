@@ -33,6 +33,7 @@ export type {
   BuildExportFormat,
   BuildExportEntry,
   BuildExportTree,
+  ModlistTheme,
   CloudUploadCategory,
   JavaDetectResult,
   CleanupFn,

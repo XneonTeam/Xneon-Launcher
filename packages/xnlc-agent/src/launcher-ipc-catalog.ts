@@ -1081,7 +1081,7 @@ export const LAUNCHER_CAPABILITIES: LauncherCapability[] = [
   },
   {
     "method": "exportBuildModlist",
-    "signature": "(buildName: string, label: string, format: \"html\" | \"markdown\" | \"json\" | \"csv\" | \"plaintext\") => Promise<{ success: boolean; path?: string; error?: string }>",
+    "signature": "(buildName: string, label: string, format: \"html\" | \"markdown\" | \"json\" | \"csv\" | \"plaintext\", theme?: ModlistTheme) => Promise<{ success: boolean; path?: string; error?: string }>",
     "parameters": [
       {
         "name": "buildName",
@@ -1097,6 +1097,11 @@ export const LAUNCHER_CAPABILITIES: LauncherCapability[] = [
         "name": "format",
         "optional": false,
         "type": "\"html\" | \"markdown\" | \"json\" | \"csv\" | \"plaintext\""
+      },
+      {
+        "name": "theme",
+        "optional": true,
+        "type": "ModlistTheme"
       }
     ],
     "channels": [
