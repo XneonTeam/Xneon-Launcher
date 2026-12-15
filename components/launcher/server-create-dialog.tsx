@@ -20,6 +20,7 @@ import { SettingsSwitch } from "./settings/settings-switch"
 import { IconPickerModal } from "./instance/icon-picker-modal"
 import { EntityIcon } from "./instance/entity-icon"
 import type { JavaInstallation } from "./settings/types"
+import { JAVA_ARGS_PRESETS } from "./server/java-flag-presets"
 
 interface ServerCreateDialogProps {
   open: boolean
@@ -44,10 +45,10 @@ const MODLOADERS = [
   { id: "waterfall", label: "Waterfall" },
 ]
 
-const STEP_ICONS = { name: IconPencil, modloader: IconPuzzle, version: IconVersions, port: IconRouter, settings: IconSettings, java: IconCoffee, connect: IconRouter }
+const STEP_ICONS = { name: IconPencil, modloader: IconPuzzle, version: IconVersions, port: IconRouter, settings: IconSettings, arguments: IconTerminal2, java: IconCoffee, connect: IconRouter }
 
-const STEPS_FULL = ["name", "modloader", "version", "port", "java", "settings", "connect"] as const
-const STEPS_CUSTOM = ["name", "modloader", "port", "java", "settings", "connect"] as const
+const STEPS_FULL = ["name", "modloader", "version", "port", "java", "settings", "arguments", "connect"] as const
+const STEPS_CUSTOM = ["name", "modloader", "port", "java", "settings", "arguments", "connect"] as const
 type Step = (typeof STEPS_FULL)[number] | (typeof STEPS_CUSTOM)[number]
 
 const STEP_KEYS: Record<(typeof STEPS_FULL)[number], string> = {
@@ -56,6 +57,7 @@ const STEP_KEYS: Record<(typeof STEPS_FULL)[number], string> = {
   version: "servers.create.step.version",
   port: "servers.create.step.port",
   settings: "servers.create.step.settings",
+  arguments: "servers.create.step.arguments",
   java: "Java",
   connect: "servers.create.step.connect",
 }
@@ -84,6 +86,7 @@ export function ServerCreateDialog({ open, onOpenChange, onCreate }: ServerCreat
   const [xmx, setXmx] = useState(2048)
   const [xms, setXms] = useState(1024)
   const [extraJavaArgs, setExtraJavaArgs] = useState("")
+  const [argsPreset, setArgsPreset] = useState("")
   const [onlineMode, setOnlineMode] = useState(true)
   const [maxPlayers, setMaxPlayers] = useState(20)
   const [customJarPath, setCustomJarPath] = useState("")
@@ -149,6 +152,8 @@ export function ServerCreateDialog({ open, onOpenChange, onCreate }: ServerCreat
   }, [selectedVersion, spongeSupported, spongeType, modloader])
 
   const steps = customJarPath ? STEPS_CUSTOM : STEPS_FULL
+  const availablePresets = JAVA_ARGS_PRESETS
+  const activePreset = JAVA_ARGS_PRESETS.find(preset => preset.id === argsPreset)
 
   const loaderDesc = (id: string) => t(`servers.types.${id}.desc`)
 
@@ -169,6 +174,7 @@ export function ServerCreateDialog({ open, onOpenChange, onCreate }: ServerCreat
     setXmx(2048)
     setXms(1024)
     setExtraJavaArgs("")
+    setArgsPreset("")
     setOnlineMode(true)
     setMaxPlayers(20)
     setCustomJarPath("")
@@ -324,7 +330,7 @@ export function ServerCreateDialog({ open, onOpenChange, onCreate }: ServerCreat
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent data-window="server-create-dialog-window-1" className="!w-[580px] !max-w-[90vw] sm:!max-w-[580px] max-h-[85dvh] gap-4 overflow-y-auto rounded-2xl bg-card p-6">
+      <DialogContent data-window="server-create-dialog-window-1" className="!w-[620px] !max-w-[94vw] max-h-[90dvh] gap-4 overflow-y-auto rounded-2xl bg-card p-6 sm:!max-w-[620px]">
         {/* Step indicator */}
         <div data-ui="server-create-dialog-div-1" data-component="server-create-dialog" className="space-y-5">
           <DialogHeader>
@@ -336,7 +342,7 @@ export function ServerCreateDialog({ open, onOpenChange, onCreate }: ServerCreat
             </DialogTitle>
           </DialogHeader>
 
-          <div data-ui="server-create-dialog-div-3" className="grid grid-cols-7 gap-2 px-1">
+          <div data-ui="server-create-dialog-div-3" className="grid gap-2 px-1" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
             {steps.map((item, index) => {
               const StepIcon = STEP_ICONS[item]
               const active = item === step
@@ -673,16 +679,62 @@ export function ServerCreateDialog({ open, onOpenChange, onCreate }: ServerCreat
                   </div>
                 </div>
               </div>
+            </div>
+          )}
 
-              <div data-ui="server-create-dialog-div-57" className="space-y-2">
-                <label data-ui="server-create-dialog-label-10" className="flex items-center gap-2 text-xs font-medium text-muted-foreground"><IconTerminal2 className="size-3.5 shrink-0 text-primary" strokeWidth={1.75} aria-hidden="true" />{t("settings.java.args")}</label>
-                <input data-ui="server-create-dialog-input-5"
-                  type="text"
+          {step === "arguments" && (
+            <div data-ui="server-create-dialog-arguments" data-step="arguments" className="flex flex-col gap-3 animate-in fade-in-0 slide-in-from-right-2 duration-200">
+              <div className="min-w-0 space-y-0.5">
+                <p className="flex items-center gap-2 text-sm font-semibold text-foreground"><IconTerminal2 className="size-4 shrink-0 text-primary" strokeWidth={1.75} aria-hidden="true" />{t("servers.create.javaArgsTitle")}</p>
+                <p className="text-[11px] leading-snug text-muted-foreground">{t("servers.create.javaArgsDesc")}</p>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">{t("servers.create.javaArgsPresets")}</label>
+                  {activePreset?.source && (
+                    <a href={activePreset.source} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground">
+                      {t("servers.create.javaArgsSource")}
+                      <IconExternalLink className="size-3" strokeWidth={1.75} />
+                    </a>
+                  )}
+                </div>
+                <Select
+                  value={argsPreset || "custom"}
+                  onValueChange={value => {
+                    if (value === "custom") { setArgsPreset(""); return }
+                    const preset = availablePresets.find(item => item.id === value)
+                    if (!preset) return
+                    setArgsPreset(preset.id)
+                    setExtraJavaArgs(preset.flags)
+                  }}
+                >
+                  <SelectTrigger className="h-10 w-full rounded-xl border-border bg-muted/50 px-3.5 text-sm text-foreground">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="custom">{t("servers.create.javaArgsCustom")}</SelectItem>
+                    {availablePresets.map(preset => <SelectItem key={preset.id} value={preset.id}>{t(preset.nameKey)}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+                {activePreset && <p className="text-[11px] leading-snug text-muted-foreground">{t(activePreset.descriptionKey)}</p>}
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">{t("settings.java.args")}</label>
+                <textarea
+                  data-ui="server-create-dialog-java-args"
                   value={extraJavaArgs}
-                  onChange={e => setExtraJavaArgs(e.target.value)}
+                  onChange={event => {
+                    setExtraJavaArgs(event.target.value)
+                    setArgsPreset("")
+                  }}
                   placeholder={t("settings.java.argsPlaceholder")}
-                  className="w-full px-4 py-2.5 rounded-xl bg-muted/50 border border-border text-foreground text-sm font-mono placeholder:text-muted-foreground focus:outline-none focus:border-primary transition-colors"
+                  spellCheck={false}
+                  rows={4}
+                  className="w-full resize-y rounded-xl border border-border bg-muted/50 px-3.5 py-2.5 font-mono text-xs leading-relaxed text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none transition-colors"
                 />
+                <p className="text-[11px] leading-snug text-muted-foreground">{t("servers.create.javaArgsHint")}</p>
               </div>
             </div>
           )}
@@ -956,7 +1008,7 @@ export function ServerCreateDialog({ open, onOpenChange, onCreate }: ServerCreat
 
 
         {/* Navigation */}
-        <div data-ui="server-create-dialog-div-101" data-component="server-create-dialog" className="flex items-center justify-end gap-2">
+        <div data-ui="server-create-dialog-div-101" data-component="server-create-dialog" className="flex shrink-0 items-center justify-end gap-2">
           <button data-ui="server-create-dialog-button-17"
             onClick={stepIndex === 0 ? () => onOpenChange(false) : handleBack}
             className={cn(
