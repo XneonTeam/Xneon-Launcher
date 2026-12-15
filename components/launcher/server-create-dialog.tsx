@@ -723,18 +723,20 @@ export function ServerCreateDialog({ open, onOpenChange, onCreate }: ServerCreat
 
               <div className="space-y-1.5">
                 <label className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">{t("settings.java.args")}</label>
-                <textarea
-                  data-ui="server-create-dialog-java-args"
-                  value={extraJavaArgs}
-                  onChange={event => {
-                    setExtraJavaArgs(event.target.value)
-                    setArgsPreset("")
-                  }}
-                  placeholder={t("settings.java.argsPlaceholder")}
-                  spellCheck={false}
-                  rows={4}
-                  className="w-full resize-y rounded-xl border border-border bg-muted/50 px-3.5 py-2.5 font-mono text-xs leading-relaxed text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none transition-colors"
-                />
+                <div className="overflow-hidden rounded-xl border border-border bg-muted/50 transition-colors focus-within:border-primary">
+                  <textarea
+                    data-ui="server-create-dialog-java-args"
+                    value={extraJavaArgs}
+                    onChange={event => {
+                      setExtraJavaArgs(event.target.value)
+                      setArgsPreset("")
+                    }}
+                    placeholder={t("settings.java.argsPlaceholder")}
+                    spellCheck={false}
+                    rows={4}
+                    className="scrollbar-none block w-full resize-none bg-transparent px-3.5 py-2.5 pr-3 font-mono text-xs leading-relaxed text-foreground placeholder:text-muted-foreground focus:outline-none"
+                  />
+                </div>
                 <p className="text-[11px] leading-snug text-muted-foreground">{t("servers.create.javaArgsHint")}</p>
               </div>
             </div>
