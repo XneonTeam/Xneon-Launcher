@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { MOD_LOADERS } from "./constants"
 import { loadBuilds, pickCompatibleVersion } from "./utils"
 import type { Build, BuildMod, ModSearchResult, ModDependency, ModVersion } from "./types"
-import type { BuildExportCategory } from "@xnlc/types"
+import type { BuildExportCategory, BuildExportTree, BuildExportFormat } from "@xnlc/types"
 import { enrichBuildModNames } from "@/lib/modrinth-metadata"
 import { fsErrorMessage } from "@/lib/fs-errors"
 import { useActivityCenter } from "@/src/ActivityCenterContext"
@@ -965,11 +965,24 @@ export function useBuilds(pageActive = true) {
     }
   }, [setBuilds, syncBuildContent, t, pushNotification, upsertLiveNotification, removeLiveNotification])
 
-  const exportBuildZip = useCallback(async (id: string, categories?: BuildExportCategory[]): Promise<{ success: boolean; path?: string; error?: string }> => {
+  const loadBuildExportTree = useCallback(async (id: string): Promise<BuildExportTree> => {
+    const build = builds.find(b => b.id === id)
+    if (!build) return { entries: [], blocked: [] }
+    return await window.electrobunAPI?.exportBuildTree?.(build.name) ?? { entries: [], blocked: [] }
+  }, [builds])
+
+  /** Исключения окна экспорта живут в `.packignore` рядом со сборкой. */
+  const saveBuildExportIgnore = useCallback(async (id: string, blocked: string[]): Promise<void> => {
+    const build = builds.find(b => b.id === id)
+    if (!build) return
+    await window.electrobunAPI?.saveBuildExportIgnore?.(build.name, blocked)
+  }, [builds])
+
+  const exportBuildPack = useCallback(async (id: string, format: BuildExportFormat, categories?: BuildExportCategory[], blocked?: string[]): Promise<{ success: boolean; path?: string; error?: string }> => {
     const build = builds.find(b => b.id === id)
     if (!build) return { success: false, error: t("builds.errors.notFound") }
-    return await window.electrobunAPI?.exportBuildZip?.(build.name, build.name, categories) ?? { success: false, error: t("builds.errors.unavailable") }
-  }, [builds])
+    return await window.electrobunAPI?.exportBuildPack?.(build.name, build.name, format, categories, blocked) ?? { success: false, error: t("builds.errors.unavailable") }
+  }, [builds, t])
 
   const exportBuildModlist = useCallback(async (id: string, format: "html" | "markdown" | "json" | "csv" | "plaintext"): Promise<{ success: boolean; path?: string; error?: string }> => {
     const build = builds.find(b => b.id === id)
@@ -1598,5 +1611,5 @@ export function useBuilds(pageActive = true) {
     }
   }, [beginContentMutation, persistLocalAddition])
 
-  return { builds, buildsHydrated, setBuilds, activeBuildId, setActiveBuildId, activeBuild, fileInputRef, createBuild, deleteBuild, trashBuild, undoTrashBuild, restoreBuildFromTrash, purgeBuildTrash, duplicateBuild, renameBuild, exportBuildZip, exportBuildModlist, setBuildGroup, renameGroup, deleteGroup, addCategory, collapsedGroups, toggleGroupCollapse, groups, categoryIcons, setCategoryIcon, updateBuild, addModToBuild, addLocalModToBuild, addContentToBuild, addLocalContentToBuild, removeContentFromBuild, reloadBuilds, toggleItemEnabled, updateItemVersion, beginContentMutation }
+  return { builds, buildsHydrated, setBuilds, activeBuildId, setActiveBuildId, activeBuild, fileInputRef, createBuild, deleteBuild, trashBuild, undoTrashBuild, restoreBuildFromTrash, purgeBuildTrash, duplicateBuild, renameBuild, loadBuildExportTree, saveBuildExportIgnore, exportBuildPack, exportBuildModlist, setBuildGroup, renameGroup, deleteGroup, addCategory, collapsedGroups, toggleGroupCollapse, groups, categoryIcons, setCategoryIcon, updateBuild, addModToBuild, addLocalModToBuild, addContentToBuild, addLocalContentToBuild, removeContentFromBuild, reloadBuilds, toggleItemEnabled, updateItemVersion, beginContentMutation }
 }

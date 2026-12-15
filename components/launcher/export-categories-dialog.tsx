@@ -1,6 +1,7 @@
 import type { ReactNode } from "react"
-import { IconDownload, IconX } from "@tabler/icons-react"
+import { IconDownload, IconPackageExport, IconX } from "@tabler/icons-react"
 import { ModalLayer } from "@/components/ui/modal-layer"
+import { ModalTitleIcon } from "@/components/ui/modal-title-icon"
 import { Checkbox } from "@/components/ui/checkbox"
 
 export type ExportCategoryOption<T extends string> = {
@@ -33,9 +34,12 @@ export function ExportCategoriesDialog<T extends string>({
     <ModalLayer windowId={windowId} className="p-4" onClose={onClose}>
       <div data-component="export-categories-dialog" className="w-full max-w-[420px] rounded-2xl border border-border bg-card p-5 shadow-2xl">
         <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-base font-semibold text-foreground">{title}</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>
+          <div className="flex min-w-0 items-center gap-2.5">
+            <ModalTitleIcon><IconPackageExport className="h-4 w-4" strokeWidth={1.75} /></ModalTitleIcon>
+            <div className="min-w-0">
+              <p className="text-base font-semibold text-foreground">{title}</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>
+            </div>
           </div>
           <button data-modal-close type="button" onClick={onClose} aria-label={cancelLabel} className="p-1 rounded-md hover:bg-muted text-muted-foreground">
             <IconX className="w-4 h-4" />
@@ -44,8 +48,8 @@ export function ExportCategoriesDialog<T extends string>({
 
         <div className="mt-4 space-y-2">
           {categories.map(category => (
-            <label key={category.id} data-category={category.id} className="flex items-start gap-3 rounded-xl border border-border bg-muted/30 px-3 py-2.5 cursor-pointer transition-colors hover:border-primary/40">
-              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center">{category.icon}</span>
+            <label key={category.id} data-category={category.id} className="flex items-center gap-3 rounded-xl border border-border bg-muted/30 px-3 py-2.5 cursor-pointer transition-colors hover:border-primary/40">
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center">{category.icon}</span>
               <Checkbox
                 checked={selected.has(category.id)}
                 onCheckedChange={checked => {
@@ -54,7 +58,6 @@ export function ExportCategoriesDialog<T extends string>({
                   else next.delete(category.id)
                   onSelectedChange(next)
                 }}
-                className="mt-0.5"
               />
               <span className="min-w-0">
                 <span className="block text-sm font-medium text-foreground">{category.label}</span>

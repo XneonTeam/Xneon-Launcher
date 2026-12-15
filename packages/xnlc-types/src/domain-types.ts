@@ -10,6 +10,25 @@ import type { YggdrasilGameProfile } from "./authlib-types.js"
 
 export type BuildExportCategory = "mods" | "resourcepacks" | "shaderpacks" | "saves" | "data" | "logs"
 
+/** Формат экспорта сборки: наш архив, Modrinth (`.mrpack`) и CurseForge. */
+export type BuildExportFormat = "xneon" | "mrpack" | "curseforge"
+
+/**
+ * Узел дерева файлов сборки для окна экспорта: путь относительно корня папки
+ * (POSIX-разделители). Как в Prism Launcher, выбор хранится списком исключённых
+ * путей (`.packignore`), поэтому дерево отдаётся целиком, а не по уровням.
+ */
+export type BuildExportEntry = {
+  path: string
+  isDirectory: boolean
+}
+
+/** Дерево файлов сборки и сохранённый список исключений из `.packignore`. */
+export type BuildExportTree = {
+  entries: BuildExportEntry[]
+  blocked: string[]
+}
+
 /**
  * Категории содержимого, которое можно выборочно загрузить в облако.
  * Объединяет категории сборки (BuildExportCategory) и серверные категории.

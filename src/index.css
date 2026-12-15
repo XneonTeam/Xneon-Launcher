@@ -422,6 +422,8 @@ html.theme-with-background #launcher-root {
   -ms-overflow-style: none;
 }
 
+/* Дерево экспорта прокручивается глобальной полосой лаунчера (см. ::-webkit-scrollbar выше). */
+
 [data-settings-section]::-webkit-scrollbar {
   width: 6px;
 }

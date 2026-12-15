@@ -7,11 +7,13 @@ import {
   IconColorSwatch, IconPlus, IconCopy, IconTrash, IconDownload, IconUpload, IconCategoryPlus,
   IconChevronDown, IconChevronRight,
   IconPencil, IconPuzzle, IconSparkles, IconMap,
-  IconSettings, IconBug, IconFolder, IconLayoutGrid, IconLayoutList, IconRefreshDot, IconPhoto,
+  IconSettings, IconFolder, IconLayoutGrid, IconLayoutList, IconRefreshDot, IconPhoto,
   IconLoader2, IconPlayerPlay, IconLink,
+  IconFileZip, IconFileTypeHtml, IconFileTypeCsv, IconFileText, IconJson, IconMarkdown,
 } from "@tabler/icons-react"
 import { cn } from "@/lib/utils"
-import { ExportCategoriesDialog } from "../export-categories-dialog"
+import { ProviderIcon } from "@/components/launcher/provider-icon"
+import { BuildExportDialog, type BuildExportTab } from "./build-export-dialog"
 import { FloatingContextMenu } from "@/components/ui/floating-context-menu"
 import { DeleteButton } from "@/components/ui/delete-button"
 import { ModalLayer } from "@/components/ui/modal-layer"
@@ -20,7 +22,7 @@ import { LoaderIcon, loaderLabel } from "./loader-icon"
 import { PlatformBadge } from "@/components/launcher/platform-icon"
 import { CategoryAssignModal } from "@/components/launcher/category-assign-modal"
 import type { Build } from "./types"
-import type { BuildExportCategory } from "@xnlc/types"
+import type { BuildExportCategory, BuildExportEntry, BuildExportFormat, BuildExportTree } from "@xnlc/types"
 import { IconPickerModal } from "./icon-picker-modal"
 import { usePersistentLayout } from "@/src/hooks/use-persistent-layout"
 import { EntityIcon } from "./entity-icon"
@@ -36,7 +38,10 @@ interface InstanceListProps {
   onTrash: (id: string) => Promise<boolean>
   onUndoTrash: () => Promise<Build | null>
   onDuplicate: (id: string) => Promise<Build | null>
-  onExportZip: (id: string, categories?: BuildExportCategory[]) => Promise<{ success: boolean; path?: string; error?: string }>
+  onExportTree: (id: string) => Promise<BuildExportTree>
+  /** Сохранение `.packignore` при закрытии окна — как в Prism Launcher. */
+  onSaveExportIgnore: (id: string, blocked: string[]) => Promise<void>
+  onExportPack: (id: string, format: BuildExportFormat, categories?: BuildExportCategory[], blocked?: string[]) => Promise<{ success: boolean; path?: string; error?: string }>
   onExportModlist: (id: string, format: "html" | "markdown" | "json" | "csv" | "plaintext") => Promise<{ success: boolean; path?: string; error?: string }>
   onSetGroup: (id: string, group: string) => void
   onRenameGroup: (oldName: string, newName: string) => void
@@ -55,14 +60,26 @@ interface InstanceListProps {
 
 const BUILD_DND_MIME = "application/x-xnlc-build-id"
 
-const MODLIST_FORMATS: Array<{ id: "html" | "markdown" | "json" | "csv" | "plaintext"; label: string }> = [
-  { id: "html", label: "HTML" },
-  { id: "markdown", label: "MD" },
-  { id: "json", label: "JSON" },
-  { id: "csv", label: "CSV" },
-  { id: "plaintext", label: "TXT" },
+const MODLIST_FORMATS: Array<{ id: "html" | "markdown" | "json" | "csv" | "plaintext"; label: string; icon: React.ReactNode }> = [
+  { id: "html", label: "HTML", icon: <IconFileTypeHtml className="h-4 w-4" strokeWidth={1.75} /> },
+  { id: "markdown", label: "MD", icon: <IconMarkdown className="h-4 w-4" strokeWidth={1.75} /> },
+  { id: "json", label: "JSON", icon: <IconJson className="h-4 w-4" strokeWidth={1.75} /> },
+  { id: "csv", label: "CSV", icon: <IconFileTypeCsv className="h-4 w-4" strokeWidth={1.75} /> },
+  { id: "plaintext", label: "TXT", icon: <IconFileText className="h-4 w-4" strokeWidth={1.75} /> },
 ]
 
+/** Форматы экспорта сборки — подменю в контекстном меню, как у модлиста. */
+const EXPORT_FORMATS: Array<{ id: BuildExportFormat; label: string; descKey: string; icon: React.ReactNode }> = [
+  { id: "xneon", label: "ZIP", descKey: "buildExport.formatXneonDesc", icon: <IconFileZip className="h-4 w-4" strokeWidth={1.75} /> },
+  { id: "mrpack", label: "MRPACK", descKey: "buildExport.formatMrpackDesc", icon: <ProviderIcon source="modrinth" className="h-4 w-4" /> },
+  { id: "curseforge", label: "CURSEFORGE", descKey: "buildExport.formatCurseforgeDesc", icon: <ProviderIcon source="curseforge" className="h-4 w-4" /> },
+]
+
+/**
+ * Категории окна экспорта — прежнее моноокно. Внутри каждой категории main
+ * разворачивает реальные папки сборки, поэтому созданные модами каталоги
+ * (coremods и т.п.) попадают в «данные». Логи и кэши не предлагаются.
+ */
 function buildExportCategories(t: (key: string) => string): Array<{ id: BuildExportCategory; label: string; description: string; icon: React.ReactNode }> {
   return [
     { id: "mods", label: t("exportCat.mods"), description: t("exportCat.modsDesc"), icon: <IconPuzzle className="h-5 w-5 text-muted-foreground" strokeWidth={1.75} /> },
@@ -70,13 +87,20 @@ function buildExportCategories(t: (key: string) => string): Array<{ id: BuildExp
     { id: "shaderpacks", label: t("exportCat.shaderpacks"), description: t("exportCat.shaderpacksDesc"), icon: <IconSparkles className="h-5 w-5 text-muted-foreground" strokeWidth={1.75} /> },
     { id: "saves", label: t("exportCat.saves"), description: t("exportCat.savesDesc"), icon: <IconMap className="h-5 w-5 text-muted-foreground" strokeWidth={1.75} /> },
     { id: "data", label: t("exportCat.data"), description: t("exportCat.dataDesc"), icon: <IconSettings className="h-5 w-5 text-muted-foreground" strokeWidth={1.75} /> },
-    { id: "logs", label: t("exportCat.logs"), description: t("exportCat.logsDesc"), icon: <IconBug className="h-5 w-5 text-muted-foreground" strokeWidth={1.75} /> },
   ]
+}
+
+const DEFAULT_EXPORT_CATEGORIES: BuildExportCategory[] = ["mods", "resourcepacks", "shaderpacks", "saves", "data"]
+
+/** Все родительские пути дерева: по ним окно раскрывает ветки с исключениями. */
+function exportPathAncestors(path: string): string[] {
+  const parts = path.split("/")
+  return parts.slice(1).map((_, index) => parts.slice(0, index + 1).join("/"))
 }
 
 export const InstanceList = memo(function InstanceList({
   builds, totalBuilds, onCreate, onDelete, onTrash, onUndoTrash, onDuplicate,
-  onExportZip, onExportModlist, onSetGroup, onRenameGroup,
+  onExportTree, onSaveExportIgnore, onExportPack, onExportModlist, onSetGroup, onRenameGroup,
   onDeleteGroup, onOpen, groups, collapsedGroups, onToggleGroupCollapse,
   categoryIcons, onSetCategoryIcon, onCreateCategory,
   updatesCountByBuild,
@@ -92,8 +116,22 @@ export const InstanceList = memo(function InstanceList({
   const [exportingId, setExportingId] = useState<string | null>(null)
   const [exportProgress, setExportProgress] = useState<{ current: number; total: number } | null>(null)
   const [exportDialogFor, setExportDialogFor] = useState<string | null>(null)
-  const [exportCategories, setExportCategories] = useState<Set<BuildExportCategory>>(() => new Set(["mods", "resourcepacks", "shaderpacks", "saves", "data"]))
+  const [exportFormat, setExportFormat] = useState<BuildExportFormat>("xneon")
+  const [exportTab, setExportTab] = useState<BuildExportTab>("categories")
+  const [exportCategories, setExportCategories] = useState<Set<BuildExportCategory>>(() => new Set(DEFAULT_EXPORT_CATEGORIES))
+  const [exportEntries, setExportEntries] = useState<BuildExportEntry[]>([])
+  const [exportEntriesLoading, setExportEntriesLoading] = useState(false)
+  // Список исключённых путей — он же содержимое `.packignore`, как в Prism.
+  const [exportBlocked, setExportBlocked] = useState<Set<string>>(() => new Set())
+  const [exportExpanded, setExportExpanded] = useState<Set<string>>(() => new Set())
+  // Ответ на дерево приходит асинхронно: закрытие/смена сборки не должны
+  // перетирать состояние новой попытки.
+  const exportEntriesRequestRef = useRef(0)
+  // Сохранять `.packignore` можно только после успешной загрузки дерева, иначе
+  // неудачная попытка затёрла бы прежние исключения пустым списком.
+  const exportLoadedRef = useRef(false)
   const [modlistMenuFor, setModlistMenuFor] = useState<string | null>(null)
+  const [exportMenuFor, setExportMenuFor] = useState<string | null>(null)
   const [assignMenu, setAssignMenu] = useState<{ id: string } | null>(null)
   const [groupContextMenu, setGroupContextMenu] = useState<{ group: string; x: number; y: number } | null>(null)
   const [buildContextMenu, setBuildContextMenu] = useState<{ id: string; x: number; y: number } | null>(null)
@@ -238,13 +276,61 @@ export const InstanceList = memo(function InstanceList({
     setTrashedName(null)
   }, [onUndoTrash])
 
-  const handleExportZip = useCallback(async (id: string) => {
+  /**
+   * Окно экспорта: формат выбран в меню, вкладка «Категории» повторяет обычный
+   * набор, вкладка «Выборочно» подгружает дерево файлов сборки и сохранённые
+   * исключения из `.packignore` — та же логика, что в Prism Launcher.
+   */
+  const openExportDialog = useCallback((id: string, format: BuildExportFormat) => {
+    const request = ++exportEntriesRequestRef.current
+    exportLoadedRef.current = false
+    setExportDialogFor(id)
+    setExportFormat(format)
+    setExportTab("categories")
+    setExportCategories(new Set(DEFAULT_EXPORT_CATEGORIES))
+    setExportEntries([])
+    setExportBlocked(new Set())
+    setExportExpanded(new Set())
+    setExportEntriesLoading(true)
+    void onExportTree(id).then(tree => {
+      if (exportEntriesRequestRef.current !== request) return
+      exportLoadedRef.current = true
+      setExportEntries(tree.entries)
+      setExportBlocked(new Set(tree.blocked))
+      // Как в Prism: ветки со снятыми галочками сразу раскрыты, чтобы было
+      // видно, что именно не попадёт в архив.
+      setExportExpanded(new Set(tree.blocked.flatMap(path => exportPathAncestors(path))))
+    }).catch(() => {
+      if (exportEntriesRequestRef.current === request) setExportEntries([])
+    }).finally(() => {
+      if (exportEntriesRequestRef.current === request) setExportEntriesLoading(false)
+    })
+  }, [onExportTree])
+
+  const closeExportDialog = useCallback(() => {
+    exportEntriesRequestRef.current++
+    const id = exportDialogFor
+    if (id && exportLoadedRef.current) {
+      exportLoadedRef.current = false
+      void onSaveExportIgnore(id, Array.from(exportBlocked))
+    }
+    setExportDialogFor(null)
+    setExportEntriesLoading(false)
+  }, [exportDialogFor, exportBlocked, onSaveExportIgnore])
+
+  const handleExportBuild = useCallback(async () => {
+    const id = exportDialogFor
+    if (!id) return
+    const format = exportFormat
+    const categories = exportTab === "categories" ? Array.from(exportCategories) : undefined
+    const blocked = exportTab === "folders" ? Array.from(exportBlocked) : undefined
+    closeExportDialog()
     setExportingId(id)
     try {
-      const result = await onExportZip(id, Array.from(exportCategories))
-      if (!result.success && result.error) console.warn("[Сборки] Экспорт zip не удался:", result.error)
+      const result = await onExportPack(id, format, categories, blocked)
+      if (!result.success && result.error) console.warn("[Сборки] Экспорт не удался:", result.error)
     } finally { setExportingId(null) }
-  }, [onExportZip, exportCategories])
+  }, [closeExportDialog, exportDialogFor, exportFormat, exportTab, exportCategories, exportBlocked, onExportPack])
 
   const handleExportModlist = useCallback(async (id: string, format: "html" | "markdown" | "json" | "csv" | "plaintext") => {
     setModlistMenuFor(null)
@@ -411,7 +497,7 @@ export const InstanceList = memo(function InstanceList({
                           onDragStart={e => handleBuildDragStart(e, build)}
                           onDragEnd={handleBuildDragEnd}
                           onClick={() => { if (!isTrashing) onOpen(build.id) }}
-                          onContextMenu={e => { e.preventDefault(); e.stopPropagation(); setBuildContextMenu({ id: build.id, x: e.clientX, y: e.clientY }); setModlistMenuFor(null) }}
+                          onContextMenu={e => { e.preventDefault(); e.stopPropagation(); setBuildContextMenu({ id: build.id, x: e.clientX, y: e.clientY }); setModlistMenuFor(null); setExportMenuFor(null) }}
                         >
                           <div data-ui="instance-instance-list-div-14" className="relative w-full" style={{ paddingBottom: "100%" }}>
                             <div data-ui="instance-instance-list-div-15" className="absolute inset-0">
@@ -510,7 +596,7 @@ export const InstanceList = memo(function InstanceList({
                           onDragStart={e => handleBuildDragStart(e, build)}
                           onDragEnd={handleBuildDragEnd}
                           onClick={() => { if (!isTrashing) onOpen(build.id) }}
-                          onContextMenu={e => { e.preventDefault(); e.stopPropagation(); setBuildContextMenu({ id: build.id, x: e.clientX, y: e.clientY }); setModlistMenuFor(null) }}
+                          onContextMenu={e => { e.preventDefault(); e.stopPropagation(); setBuildContextMenu({ id: build.id, x: e.clientX, y: e.clientY }); setModlistMenuFor(null); setExportMenuFor(null) }}
                         >
                           <div data-ui="instance-instance-list-div-26" className="w-10 h-10 rounded-xl overflow-hidden flex-shrink-0">
                             {hasImage ? (
@@ -574,18 +660,22 @@ export const InstanceList = memo(function InstanceList({
       )}
 
       {exportDialogFor && !exportingId && (
-        <ExportCategoriesDialog
+        <BuildExportDialog
           windowId="instance-instance-list-window-2"
-          title={t("instanceList.exportZip")}
-          description={t("instanceList.exportZipDesc", { name: builds.find(b => b.id === exportDialogFor)?.name ?? "" })}
+          buildName={builds.find(b => b.id === exportDialogFor)?.name ?? ""}
+          tab={exportTab}
+          onTabChange={setExportTab}
           categories={exportCategoryOptions}
-          selected={exportCategories}
-          onSelectedChange={setExportCategories}
-          onClose={() => setExportDialogFor(null)}
-          onExport={() => { void handleExportZip(exportDialogFor); setExportDialogFor(null) }}
-          selectAllLabel={t("instanceList.selectAll")}
-          cancelLabel={t("common.cancel")}
-          exportLabel={t("instanceList.export")}
+          selectedCategories={exportCategories}
+          onCategoriesChange={setExportCategories}
+          entries={exportEntries}
+          entriesLoading={exportEntriesLoading}
+          blocked={exportBlocked}
+          onBlockedChange={setExportBlocked}
+          expanded={exportExpanded}
+          onExpandedChange={setExportExpanded}
+          onClose={closeExportDialog}
+          onExport={() => { void handleExportBuild() }}
         />
       )}
 
@@ -629,7 +719,7 @@ export const InstanceList = memo(function InstanceList({
       )}
 
       {buildContextMenu && (
-        <FloatingContextMenu position={buildContextMenu} minWidth={180} onClose={() => { setBuildContextMenu(null); setModlistMenuFor(null) }}>
+        <FloatingContextMenu position={buildContextMenu} minWidth={180} onClose={() => { setBuildContextMenu(null); setModlistMenuFor(null); setExportMenuFor(null) }}>
           <button data-ui="instance-instance-list-button-16" type="button" className="flex items-center gap-2 w-full px-3 py-2 text-sm rounded-lg hover:bg-muted text-foreground"
             onClick={() => {
               const build = builds.find(b => b.id === buildContextMenu.id)
@@ -645,21 +735,40 @@ export const InstanceList = memo(function InstanceList({
             {t("instanceList.duplicate")}
           </button>
           <button data-ui="instance-instance-list-button-18" type="button" disabled={exportingId === buildContextMenu.id} className="flex items-center gap-2 w-full px-3 py-2 text-sm rounded-lg hover:bg-muted text-foreground disabled:opacity-40"
-            onClick={() => { setExportDialogFor(buildContextMenu.id); setExportCategories(new Set(["mods", "resourcepacks", "shaderpacks", "saves", "data"])); setBuildContextMenu(null) }}>
+            onClick={() => setExportMenuFor(previous => previous === buildContextMenu.id ? null : buildContextMenu.id)}>
             <IconDownload className="w-4 h-4 text-muted-foreground" />
-            {t("instanceList.exportZip")}
+            {t("instanceList.exportBuild")}
           </button>
+          {exportMenuFor === buildContextMenu.id && (
+            <div data-slot="export-formats" className="mx-1 mb-1 grid gap-0.5 rounded-lg border border-border bg-muted/50 p-1">
+              {EXPORT_FORMATS.map(item => (
+                <button data-slot="export-format" key={item.id} type="button"
+                  title={t(item.descKey)}
+                  onClick={e => {
+                    e.stopPropagation()
+                    openExportDialog(buildContextMenu.id, item.id)
+                    setBuildContextMenu(null)
+                    setExportMenuFor(null)
+                  }}
+                  className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-[11px] text-muted-foreground transition-colors hover:bg-primary/15 hover:text-primary">
+                  <span aria-hidden="true" className="flex h-4 w-4 shrink-0 items-center justify-center">{item.icon}</span>
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          )}
           <button data-ui="instance-instance-list-button-19" type="button" className="flex items-center gap-2 w-full px-3 py-2 text-sm rounded-lg hover:bg-muted text-foreground"
             onClick={() => { setModlistMenuFor(prev => prev === buildContextMenu.id ? null : buildContextMenu.id) }}>
             <IconUpload className="w-4 h-4 text-muted-foreground" />
             {t("instanceList.exportModlist")}
           </button>
           {modlistMenuFor === buildContextMenu.id && (
-            <div data-ui="instance-instance-list-div-39" className="mx-1 mb-1 rounded-lg bg-muted/50 border border-border p-1 grid grid-cols-3 gap-1">
+            <div data-ui="instance-instance-list-div-39" className="mx-1 mb-1 grid gap-0.5 rounded-lg border border-border bg-muted/50 p-1">
               {MODLIST_FORMATS.map(format => (
                 <button data-ui="instance-instance-list-button-20" key={format.id} type="button"
                   onClick={e => { e.stopPropagation(); void handleExportModlist(buildContextMenu.id, format.id) }}
-                  className="px-2 py-1 text-[11px] rounded-md hover:bg-primary/15 text-muted-foreground hover:text-primary">
+                  className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-[11px] text-muted-foreground transition-colors hover:bg-primary/15 hover:text-primary">
+                  <span aria-hidden="true" className="flex h-4 w-4 shrink-0 items-center justify-center">{format.icon}</span>
                   {format.label}
                 </button>
               ))}

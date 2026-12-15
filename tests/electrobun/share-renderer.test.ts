@@ -264,12 +264,23 @@ import { createRequire } from "node:module"
   const require = createRequire(import.meta.url)
   const read = file => fs.readFileSync(new URL(`../../${file}`, import.meta.url), "utf8")
   describe("export-categories-dialog", () => {
-    test("Серверы и инстансы используют один диалог выбора категорий вместо копий разметки", () => {
-      for (const file of ["components/launcher/server/server-context-menu.tsx", "components/launcher/instance/instance-list.tsx"]) {
-        const source = read(file)
-        assert.ok(source.includes("<ExportCategoriesDialog"), file)
-        assert.ok(!source.includes("<Checkbox"), file)
-      }
+    test("Сборки используют окно с вкладками, серверы — общий диалог категорий", () => {
+      const server = read("components/launcher/server/server-context-menu.tsx")
+      assert.ok(server.includes("<ExportCategoriesDialog"), "server-context-menu.tsx")
+      assert.ok(!server.includes("<Checkbox"), "server-context-menu.tsx")
+      // Формат (ZIP/Modrinth/CurseForge) выбирается подменю, как у модлиста.
+      const instance = read("components/launcher/instance/instance-list.tsx")
+      assert.ok(instance.includes("<BuildExportDialog"), "instance-list.tsx")
+      assert.ok(instance.includes('data-slot="export-formats"'), "instance-list.tsx")
+      assert.ok(instance.includes('id: "mrpack"') && instance.includes('id: "curseforge"'), "instance-list.tsx")
+      // Вкладки «Категории» и «Выборочно»: первая — обычный выбор, вторая — папки.
+      const dialog = read("components/launcher/instance/build-export-dialog.tsx")
+      assert.ok(dialog.includes('data-tab="categories"'), "build-export-dialog.tsx")
+      assert.ok(dialog.includes('data-tab="folders"'), "build-export-dialog.tsx")
+      assert.ok(dialog.includes('data-slot="export-tree"'), "build-export-dialog.tsx")
+      // Модель выбора — как в Prism: исключённые пути и `.packignore`.
+      assert.ok(dialog.includes("coverOf") && dialog.includes("hasBlockedInside"), "build-export-dialog.tsx")
+      assert.ok(instance.includes("onSaveExportIgnore"), "instance-list.tsx")
     })
 
     function fixture(selected = ["world", "mods"]) {

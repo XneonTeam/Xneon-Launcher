@@ -75,7 +75,7 @@ export function InstancePage({ active = true, rootResetToken }: { active?: boole
 
   const {
     builds, buildsHydrated, setBuilds, activeBuildId, setActiveBuildId, activeBuild,
-    fileInputRef, createBuild, deleteBuild, trashBuild, undoTrashBuild, restoreBuildFromTrash, purgeBuildTrash, duplicateBuild, renameBuild, exportBuildZip, exportBuildModlist, setBuildGroup, renameGroup, deleteGroup, addCategory, collapsedGroups, toggleGroupCollapse, groups, categoryIcons, setCategoryIcon,
+    fileInputRef, createBuild, deleteBuild, trashBuild, undoTrashBuild, restoreBuildFromTrash, purgeBuildTrash, duplicateBuild, renameBuild, loadBuildExportTree, saveBuildExportIgnore, exportBuildPack, exportBuildModlist, setBuildGroup, renameGroup, deleteGroup, addCategory, collapsedGroups, toggleGroupCollapse, groups, categoryIcons, setCategoryIcon,
     updateBuild, addModToBuild, addLocalModToBuild,
     addContentToBuild, addLocalContentToBuild, removeContentFromBuild, reloadBuilds,
     toggleItemEnabled, updateItemVersion, beginContentMutation,
@@ -498,7 +498,9 @@ export function InstancePage({ active = true, rootResetToken }: { active?: boole
           onTrash={trashBuild}
           onUndoTrash={undoTrashBuild}
           onDuplicate={duplicateBuild}
-          onExportZip={exportBuildZip}
+          onExportTree={loadBuildExportTree}
+          onSaveExportIgnore={saveBuildExportIgnore}
+          onExportPack={exportBuildPack}
           onExportModlist={exportBuildModlist}
           onSetGroup={setBuildGroup}
           onRenameGroup={renameGroup}

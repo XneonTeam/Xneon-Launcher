@@ -15,8 +15,6 @@ import { createDesktopShortcut } from "../../platform/desktop-shortcuts"
 import path from "path"
 import { randomUUID } from "node:crypto"
 import fs from "fs/promises"
-import { collectDirectorySources } from "@xnlc/archives"
-import type { ArchiveServicePackSource } from "../archives/service"
 import { archiveService } from "../archives/service"
 import type {
   ModrinthVersionDetail,
@@ -25,7 +23,7 @@ import type {
   FTBModpackVersionManifest,
   FTBFile,
 } from "@xnlc/mods" with { "resolution-mode": "import" }
-import type { BuildExportCategory, BuildContentUpdates, UpdateChannel, ModpackImportConflict, ModpackImportResult } from "@xnlc/types" with { "resolution-mode": "import" }
+import type { BuildExportCategory, BuildExportTree, BuildContentUpdates, UpdateChannel, ModpackImportConflict, ModpackImportResult } from "@xnlc/types" with { "resolution-mode": "import" }
 import { getMainWindow, logRuntime, sendToRenderer } from "../runtime"
 import { getGameDir, isGameDirActive } from "../minecraft-core"
 import { dbHelpers } from "../../db"
@@ -66,6 +64,7 @@ import {
   type ImportModEntry,
 } from "./helpers"
 import { scanIntentDir } from "./scanner"
+import { exportBuildArchive, listBuildExportEntries, listBuildExportTree, readBuildExportIgnore, writeBuildExportIgnore, type BuildExportFormat } from "./export"
 import { copyInstanceDirectory } from "./copy-instance"
 import { readTrashSnapshot } from "./trash-meta"
 import { activeBuildImportFailure, fetchMissingPackMods, modpackFailure, prepareModpackInstall, readPackIndexes, updateMetadata } from "./modpack-service"
@@ -260,10 +259,6 @@ async function guardAgainstOverwrite(
   return { success: false, conflict }
 }
 
-function entryTopName(relativePath: string): string {
-  return relativePath.split("/").filter(Boolean)[0] ?? ""
-}
-
 function entryCategory(topName: string): BuildExportCategory {
   switch (topName) {
     case "mods": return "mods"
@@ -275,6 +270,16 @@ function entryCategory(topName: string): BuildExportCategory {
     return "logs"
   }
   return "data"
+}
+
+/**
+ * Категории диалога экспорта разворачиваются в реальные папки верхнего уровня,
+ * поэтому незнакомые каталоги (coremods и т.п.) попадают в «данные».
+ */
+async function entriesForCategories(dirName: string, categories: BuildExportCategory[]): Promise<string[]> {
+  return (await listBuildExportEntries(await ensureBuildIntentDir(dirName)))
+    .filter(entry => categories.includes(entryCategory(entry.path)))
+    .map(entry => entry.path)
 }
 
 type ImportResult = {
@@ -728,62 +733,47 @@ export function registerBuildHandlers() {
     }
   })
 
-  rpcRegistry.handle("build:export-zip", async (_event, dirName: string, buildNameLabel: string, categories?: BuildExportCategory[]): Promise<{ success: boolean; path?: string; error?: string }> => {
+  /**
+   * Общий путь экспорта: системный диалог сохранения, метаданные сборки и
+   * упаковка. Категории приходят с первой вкладки, исключения `.packignore` —
+   * со второй; старый `build:export-zip` остаётся совместимым входом для агента.
+   */
+  async function runBuildExport(
+    dirName: string,
+    buildNameLabel: string,
+    format: BuildExportFormat,
+    options: { selection?: string[] | null; blocked?: string[] | null } = {},
+  ): Promise<{ success: boolean; path?: string; error?: string }> {
     const t = await getMainTranslator()
     try {
       const win = getMainWindow()
       if (!win) return { success: false, error: t("runtime.server.windowUnavailable") }
       const intentPath = await ensureBuildIntentDir(dirName)
+      const extension = format === "mrpack" ? "mrpack" : "zip"
+      const title = format === "mrpack" ? t("instanceList.exportMrpack")
+        : format === "curseforge" ? t("instanceList.exportCurseforge")
+        : t("instanceList.exportZip")
       const picked = await dialog.showSaveDialog(win, {
-        title: t("instanceList.exportZip"),
-        defaultPath: `${sanitizeFileName(buildNameLabel || dirName)}.zip`,
-        filters: [{ name: "ZIP", extensions: ["zip"] }],
+        title,
+        defaultPath: `${sanitizeFileName(buildNameLabel || dirName)}.${extension}`,
+        filters: [{ name: format === "mrpack" ? "Modrinth" : format === "curseforge" ? "CurseForge" : "ZIP", extensions: [extension] }],
       })
       if (picked.canceled || !picked.filePath) return { success: false, error: t("runtime.server.exportCancelled") }
 
-      // Логи, crash-report и кэши при экспорте сборки не включаются.
-      const LOG_ENTRIES = new Set(["logs", "crash-reports", ".cache", ".fabric", ".quilt"])
-      // Shared game files are reconstructed from the build's version metadata on
-      // import — and they're junctions to a shared cache, so they must never be zipped.
-      const SHARED_GAME_ENTRIES = new Set(["versions", "libraries", "assets"])
-
-      const buildDirName = path.basename(intentPath)
-      const include = (relativePath: string) => {
-        const topName = entryTopName(relativePath)
-        if (topName.toLowerCase() === ".xnlc-modpack") return false
-        if (categories == null) {
-          return !LOG_ENTRIES.has(topName) && !SHARED_GAME_ENTRIES.has(topName)
-        }
-        return categories.includes(entryCategory(topName)) && !SHARED_GAME_ENTRIES.has(topName)
-      }
-
-      const sources: ArchiveServicePackSource[] = await collectDirectorySources(intentPath, { prefix: buildDirName, include })
-
-      // Манифест в корне делает архив самодостаточным: при импорте из него
-      // берутся версия, загрузчик и иконка сборки. Достаточно лёгких полей.
-      const buildRow = (await dbHelpers.loadBuildsLight()).find((b) => b.name === dirName)
-      // Маркер/локальный session URL в чужие руки не отдаём: в манифест
-      // попадает переносимая data URL (или пустая строка, если файла нет).
-      const portableIcon = buildRow?.icon ? await embeddedContentIcon(buildRow.icon).catch(() => "") : ""
-      sources.push({
-        kind: "data",
-        entryName: "xnlauncher.json",
-        data: Buffer.from(JSON.stringify({
-          format: "xnlauncher-build",
-          formatVersion: 1,
-          name: buildNameLabel || dirName,
-          description: buildRow?.description ?? "",
-          minecraftVersion: buildRow?.version ?? "",
-          modLoader: buildRow?.modLoader ?? "vanilla",
-          loaderVersion: buildRow?.loaderVersion ?? "",
-          icon: portableIcon,
-          exportedAt: new Date().toISOString(),
-          categories: categories ?? null,
-        }, null, 2), "utf-8"),
-      })
-
-      await archiveService.pack(sources, picked.filePath, {
-        onProgress: ({ done, total }) => {
+      const buildRow = (await dbHelpers.loadBuilds()).find(build => build.name === dirName)
+      // В манифест попадает только переносимая иконка: локальный маркер или
+      // session URL другой машине бесполезны.
+      const icon = buildRow?.icon ? await embeddedContentIcon(buildRow.icon).catch(() => "") : ""
+      await exportBuildArchive({
+        intentPath,
+        buildDirName: path.basename(intentPath),
+        label: buildNameLabel || dirName,
+        format,
+        selection: options.selection ?? null,
+        blocked: options.blocked ?? null,
+        outputPath: picked.filePath,
+        build: buildRow ? { ...buildRow, icon } : null,
+        onProgress: (done, total) => {
           sendToRenderer("build:export-progress", { current: done, total })
         },
       })
@@ -791,6 +781,41 @@ export function registerBuildHandlers() {
     } catch (error) {
       return opFailure(error)
     }
+  }
+
+  /** Дерево файлов и сохранённые исключения — оба сразу, чтобы окно не мигало. */
+  rpcRegistry.handle("build:export-tree", async (_event, dirName: string): Promise<BuildExportTree> => {
+    try {
+      const intentPath = await ensureBuildIntentDir(dirName)
+      const [entries, blocked] = await Promise.all([listBuildExportTree(intentPath), readBuildExportIgnore(intentPath)])
+      return { entries, blocked }
+    } catch {
+      return { entries: [], blocked: [] }
+    }
+  })
+
+  rpcRegistry.handle("build:export-ignore", async (_event, dirName: string, blocked: string[]): Promise<void> => {
+    try {
+      await writeBuildExportIgnore(await ensureBuildIntentDir(dirName), blocked ?? [])
+    } catch {
+      // Папка сборки могла исчезнуть между открытием окна и закрытием.
+    }
+  })
+
+  rpcRegistry.handle("build:export-pack", async (_event, dirName: string, buildNameLabel: string, format: BuildExportFormat, categories?: BuildExportCategory[], blocked?: string[]): Promise<{ success: boolean; path?: string; error?: string }> => {
+    if (format !== "xneon" && format !== "mrpack" && format !== "curseforge") {
+      return { success: false, error: "Unsupported export format" }
+    }
+    return runBuildExport(dirName, buildNameLabel, format, {
+      selection: categories ? await entriesForCategories(dirName, categories) : null,
+      blocked: blocked ?? null,
+    })
+  })
+
+  rpcRegistry.handle("build:export-zip", async (_event, dirName: string, buildNameLabel: string, categories?: BuildExportCategory[]): Promise<{ success: boolean; path?: string; error?: string }> => {
+    return runBuildExport(dirName, buildNameLabel, "xneon", {
+      selection: categories ? await entriesForCategories(dirName, categories) : null,
+    })
   })
 
   rpcRegistry.handle("build:export-modlist", async (_event, dirName: string, buildNameLabel: string, format: "html" | "markdown" | "json" | "csv" | "plaintext"): Promise<{ success: boolean; path?: string; error?: string }> => {

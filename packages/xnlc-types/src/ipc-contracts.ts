@@ -46,6 +46,9 @@ import type {
   ImportableLauncherInstance,
 
   BuildExportCategory,
+  BuildExportFormat,
+  BuildExportEntry,
+  BuildExportTree,
   CloudUploadCategory,
 
   JavaDetectResult,
@@ -257,6 +260,9 @@ export interface IpcInvokeMap {
   "build:copy": { args: [buildName: string, newName: string]; return: { success: boolean; intentPath?: string; error?: string } }
   "build:rename-intent": { args: [oldName: string, newName: string]; return: { success: boolean; intentPath?: string; error?: string } }
   "build:export-zip": { args: [buildName: string, buildNameLabel: string, categories?: BuildExportCategory[]]; return: { success: boolean; path?: string; error?: string } }
+  "build:export-tree": { args: [buildName: string]; return: { entries: Array<{ path: string; isDirectory: boolean }>; blocked: string[] } }
+  "build:export-ignore": { args: [buildName: string, blocked: string[]]; return: void }
+  "build:export-pack": { args: [buildName: string, buildNameLabel: string, format: "xneon" | "mrpack" | "curseforge", categories?: BuildExportCategory[], blocked?: string[]]; return: { success: boolean; path?: string; error?: string } }
   "build:export-modlist": { args: [buildName: string, buildNameLabel: string, format: "html" | "markdown" | "json" | "csv" | "plaintext"]; return: { success: boolean; path?: string; error?: string } }
   "build:move-intent-to-trash": { args: [dirName: string, metadata?: Record<string, unknown>]; return: { success: boolean; trashName?: string; error?: string } }
   "build:restore-intent-from-trash": { args: [dirName: string, trashName: string]; return: { success: boolean; error?: string } }
@@ -786,6 +792,9 @@ export interface ElectrobunAPIExplicit {
   writeServersDat: (buildName: string, servers: Array<{ name: string; ip: string; resourcePack?: "prompt" | "enabled" | "disabled" }>) => Promise<{ success: boolean; error?: string }>
   copyBuild: (buildName: string, newName: string) => Promise<{ success: boolean; intentPath?: string; error?: string }>
   exportBuildZip: (buildName: string, label: string, categories?: BuildExportCategory[]) => Promise<{ success: boolean; path?: string; error?: string }>
+  exportBuildTree: (buildName: string) => Promise<BuildExportTree>
+  saveBuildExportIgnore: (buildName: string, blocked: string[]) => Promise<void>
+  exportBuildPack: (buildName: string, label: string, format: BuildExportFormat, categories?: BuildExportCategory[], blocked?: string[]) => Promise<{ success: boolean; path?: string; error?: string }>
   exportBuildModlist: (buildName: string, label: string, format: "html" | "markdown" | "json" | "csv" | "plaintext") => Promise<{ success: boolean; path?: string; error?: string }>
   moveBuildIntentToTrash: (dirName: string, metadata?: Record<string, unknown>) => Promise<{ success: boolean; trashName?: string; error?: string }>
   restoreBuildIntentFromTrash: (dirName: string, trashName: string) => Promise<{ success: boolean; build?: Record<string, unknown>; error?: string }>
@@ -895,6 +904,9 @@ export interface ElectrobunAPIExtra {
   copyBuild: (buildName: string, newName: string) => Promise<{ success: boolean; intentPath?: string; error?: string }>
   renameBuildIntent: (oldName: string, newName: string) => Promise<{ success: boolean; intentPath?: string; error?: string }>
   exportBuildZip: (buildName: string, label: string, categories?: BuildExportCategory[]) => Promise<{ success: boolean; path?: string; error?: string }>
+  exportBuildTree: (buildName: string) => Promise<BuildExportTree>
+  saveBuildExportIgnore: (buildName: string, blocked: string[]) => Promise<void>
+  exportBuildPack: (buildName: string, label: string, format: BuildExportFormat, categories?: BuildExportCategory[], blocked?: string[]) => Promise<{ success: boolean; path?: string; error?: string }>
   exportBuildModlist: (buildName: string, label: string, format: "html" | "markdown" | "json" | "csv" | "plaintext") => Promise<{ success: boolean; path?: string; error?: string }>
   moveBuildIntentToTrash: (dirName: string, metadata?: Record<string, unknown>) => Promise<{ success: boolean; trashName?: string; error?: string }>
   restoreBuildIntentFromTrash: (dirName: string, trashName: string) => Promise<{ success: boolean; build?: Record<string, unknown>; error?: string }>
