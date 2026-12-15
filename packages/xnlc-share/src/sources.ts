@@ -67,7 +67,7 @@ export class ModrinthSource implements ContentSourceAdapter {
     return this.map(v, file)
   }
   async download(file: ResolvedFile): Promise<Uint8Array> {
-    const r = await this.fetcher(checkDownloadUrl(file.url, this.id), { redirect: "error", signal: AbortSignal.timeout(120000) })
+    const r = await downloadResponse(this.fetcher, file.url, this.id, AbortSignal.timeout(120000))
     if (!r.ok) fail("SOURCE_UNAVAILABLE", `Modrinth download returned ${r.status}`)
     return readBounded(r, file.size)
   }
@@ -93,11 +93,32 @@ export class CurseForgeSource implements ContentSourceAdapter {
     return sha256 === hashes.sha256 ? { ...file, sha256 } : null
   }
   async download(file: ResolvedFile): Promise<Uint8Array> {
-    const r = await this.fetcher(checkDownloadUrl(file.url, this.id), { redirect: "error", signal: AbortSignal.timeout(120000) })
+    const r = await downloadResponse(this.fetcher, file.url, this.id, AbortSignal.timeout(120000))
     if (!r.ok) fail("SOURCE_UNAVAILABLE", `CurseForge download returned ${r.status}`)
     return readBounded(r, file.size)
   }
 }
+/**
+ * Официальные CDN отвечают редиректом на соседний узел (edge ↔ mediafilez,
+ * cdn.modrinth.com). `redirect: "error"` в таком случае бросает исключение
+ * рантайма, поэтому идём вручную и проверяем каждый хост тем же allowlist.
+ */
+async function downloadResponse(fetcher: FetchPort, url: string, provider: string, signal: AbortSignal): Promise<Response> {
+  let target = checkDownloadUrl(url, provider)
+  for (let hop = 0; hop < 5; hop++) {
+    let response: Response
+    try { response = await fetcher(target, { redirect: "manual", signal }) }
+    catch { return fail("SOURCE_UNAVAILABLE", "Content download is unavailable") }
+    if (response.status < 300 || response.status >= 400) return response
+    const location = response.headers.get("location")
+    if (!location) return fail("SOURCE_UNAVAILABLE", `Content download returned ${response.status}`)
+    let next: string
+    try { next = new URL(location, target).href } catch { return fail("SOURCE_URL", "Untrusted source download URL") }
+    target = checkDownloadUrl(next, provider)
+  }
+  return fail("SOURCE_UNAVAILABLE", "Content download redirected too many times")
+}
+
 export async function readBounded(response: Response, limit: number): Promise<Uint8Array> {
   if (!Number.isSafeInteger(limit) || limit < 0 || limit > 512 * 1024 * 1024) fail("SIZE", "Download exceeds memory limit")
   const reader = response.body?.getReader()

@@ -125,8 +125,13 @@ export async function executeShare(input: ShareRequest, progress: (event: { stag
         inspectExternal: inspectExternalObject,
         localSource: async (_file, hashes) => {
           const row = hashes.sha1 ? (await dbHelpers.getResources([hashes.sha1]))[0] : undefined
-          if (row?.modId && row.fileId) return { provider: "curseforge", projectId: String(row.modId), versionId: String(row.fileId), fileId: String(row.fileId) }
+          // Сначала площадка, с которой файл действительно скачан: у ресурсов
+          // Modrinth в кеше бывают и mirror-id CurseForge, и лишний поход на
+          // чужой CDN (с редиректами) — только лишняя работа и сбои.
+          if (row?.source === "modrinth" && row.projectId && row.versionId) return { provider: "modrinth", projectId: row.projectId, versionId: row.versionId, fileId: hashes.sha512 }
+          if (row?.source === "curseforge" && row.modId && row.fileId) return { provider: "curseforge", projectId: String(row.modId), versionId: String(row.fileId), fileId: String(row.fileId) }
           if (row?.projectId && row.versionId) return { provider: "modrinth", projectId: row.projectId, versionId: row.versionId, fileId: hashes.sha512 }
+          if (row?.modId && row.fileId) return { provider: "curseforge", projectId: String(row.modId), versionId: String(row.fileId), fileId: String(row.fileId) }
           return undefined
         },
       })

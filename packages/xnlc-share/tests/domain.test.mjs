@@ -137,6 +137,22 @@ test('source adapters: exact hashes, forbidden URL, unavailable version and Curs
   await assert.rejects(cf.resolve({ provider: 'curseforge', projectId: '1', versionId: '2', fileId: '2' }), /restricted/)
 })
 
+test('source adapters: редирект CDN между доверенными узлами не ломает скачивание', async () => {
+  const h = 'a'.repeat(128), calls = []
+  const file = { size: 5, sha512: h, source: { provider: 'modrinth', projectId: 'p', versionId: 'v', fileId: h }, url: 'https://cdn.modrinth.com/a.jar' }
+  const fetcher = async (url, init) => {
+    calls.push({ url, redirect: init?.redirect })
+    if (url === 'https://cdn.modrinth.com/a.jar') return new Response(null, { status: 302, headers: { location: 'https://cdn.modrinth.com/b.jar' } })
+    return new Response(text('bytes'), { status: 200 })
+  }
+  const bytes = await new ModrinthSource(fetcher).download(file)
+  assert.equal(new TextDecoder().decode(bytes), 'bytes')
+  // redirect: "error" в рантайме бросал UnexpectedRedirect вместо ответа.
+  assert.deepEqual(calls.map(call => call.redirect), ['manual', 'manual'])
+  await assert.rejects(new ModrinthSource(async () => new Response(null, { status: 302, headers: { location: 'https://evil.example/a.jar' } })).download(file), /Untrusted/)
+  await assert.rejects(new ModrinthSource(async () => { throw new TypeError('boom') }).download(file), /unavailable/)
+})
+
 test('scanner: повторно использует проверку неизменённых файлов и заново проверяет изменения', async () => {
   const files = new MemoryFiles({ 'config/a.json': '{}', 'config/b.txt': 'safe' })
   const system = new ShareSystem({ files, hash, sources: [], remote: {}, now: () => '' })
