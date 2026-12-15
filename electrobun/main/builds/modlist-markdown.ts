@@ -1,4 +1,5 @@
 import { loaderLabel } from "./modlist-html"
+import { modSourceUrl } from "./modlist-links"
 
 /** Строка списка модов для Markdown-экспорта. */
 export type ModlistMarkdownRow = {
@@ -25,10 +26,7 @@ const cell = (value: string) => oneLine(value).replace(/\|/g, "\\|")
 const linkText = (value: string) => oneLine(value).replace(/([\\[\]|])/g, "\\$1")
 
 function modUrl(row: ModlistMarkdownRow): string | undefined {
-  if (row.source === "modrinth" && row.slug) return `https://modrinth.com/mod/${encodeURIComponent(row.slug)}`
-  if (row.source === "curseforge" && row.projectId) return `https://www.curseforge.com/projects/${encodeURIComponent(row.projectId)}`
-  if (row.source === "curseforge" && row.slug) return `https://www.curseforge.com/minecraft/mc-mods/${encodeURIComponent(row.slug)}`
-  return undefined
+  return modSourceUrl(row)
 }
 
 /** Список авторов через запятую — не один пользователь, ссылку не даём. */

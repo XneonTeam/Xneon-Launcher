@@ -10,6 +10,7 @@ import { serverManager } from "@xnlc/servers"
 import { cancelContentDownload, runContentDownload, hasActiveContentDownloads } from "../content-downloads"
 import { describeModrinthImportFiles, describeCurseforgeImportFiles, describeFtbImportFiles, withImportFileProgress } from "./import-file-progress"
 import { renderModlistPage } from "./modlist-html"
+import { renderModlistCsv } from "./modlist-csv"
 import { renderModlistMarkdown } from "./modlist-markdown"
 import { resolveModrinthAvatars } from "./modlist-avatars"
 import { toErrorMessage, opFailure } from "../errors"
@@ -864,12 +865,18 @@ export function registerBuildHandlers() {
         version: m.version ?? "",
         author: m.author ?? "",
       }))
+      // Для таблиц Markdown/CSV нужны ещё источник и id проекта — ссылки на карточки.
+      const detailRows = rows.map((row, i) => ({
+        ...row,
+        source: mods[i]?.source,
+        projectId: mods[i]?.projectId,
+      }))
 
       let content = ""
       if (format === "json") {
         content = JSON.stringify({ build: label, exportedAt: new Date().toISOString(), mods: rows }, null, 2)
       } else if (format === "csv") {
-        content = ["#;Name;Slug;Version;Author", ...rows.map(r => `${r.index};${r.name};${r.slug};${r.version};${r.author}`)].join("\n")
+        content = renderModlistCsv(detailRows)
       } else if (format === "html") {
         // Аватары есть только у Modrinth — CurseForge отдаёт лишь имя автора.
         const isModrinth = (m: ModlistRow) => m.source === "modrinth" || /modrinth/i.test(m.iconUrl ?? "")
@@ -894,15 +901,7 @@ export function registerBuildHandlers() {
           iconUrl: buildIcon,
         })
       } else if (format === "markdown") {
-        content = renderModlistMarkdown(label, mods.map((m, i) => ({
-          index: i + 1,
-          name: m.name ?? "",
-          slug: m.slug ?? "",
-          version: m.version ?? "",
-          author: m.author ?? "",
-          source: m.source,
-          projectId: m.projectId,
-        })), {
+        content = renderModlistMarkdown(label, detailRows, {
           modLoader: build?.modLoader,
           gameVersion: build?.version,
         })
