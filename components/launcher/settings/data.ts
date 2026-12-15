@@ -1,4 +1,4 @@
-import type { Theme, Resolution } from "./types"
+import type { Theme } from "./types"
 import { CORE_THEME } from "./core-theme"
 
 // `applyTheme` живёт в модели (`theme-model.ts`), но исторически импортируется
@@ -40,14 +40,6 @@ export const presetThemes: Theme[] = [
   { id: "rose", name: "Rose", primary: "#d90079", accent: "#fd00a6", primaryOklch: "0.55 0.27 355", accentOklch: "0.65 0.28 350" },
   { id: "arctic", name: "Arctic", primary: "#627f8e", accent: "#abbac2", primaryOklch: "0.58 0.04 230", accentOklch: "0.78 0.02 230" },
 ].map(withDeepPalette)
-
-export const presetResolutions: Resolution[] = [
-  { label: "1920x1080 (Full HD)", width: 1920, height: 1080 },
-  { label: "2560x1440 (2K)", width: 2560, height: 1440 },
-  { label: "3840x2160 (4K)", width: 3840, height: 2160 },
-  { label: "1366x768", width: 1366, height: 768 },
-  { label: "1280x720 (HD)", width: 1280, height: 720 },
-]
 
 export const settingsTabs: { id: import("./types").SettingsTab; labelKey: string; icon: string }[] = [
   { id: "game", labelKey: "settings.tab.game", icon: "IconDeviceGamepad2" },

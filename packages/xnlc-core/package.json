@@ -46,6 +46,10 @@
     "./game-readiness": {
       "types": "./lib/launch/game-readiness.d.ts",
       "default": "./lib/launch/game-readiness.js"
+    },
+    "./game-resolution": {
+      "types": "./lib/launch/game-resolution.d.ts",
+      "default": "./lib/launch/game-resolution.js"
     }
   },
   "dependencies": {

@@ -39,11 +39,18 @@ function baseVersion(partial: Partial<VersionJson> = {}): VersionJson {
 }
 
 describe("LaunchBuilder", () => {
-  test("собирает команду с памятью, плейсхолдерами и разрешением из настроек", () => {
+  test("подставляет выбранный размер окна в аргументы версии", () => {
     const version = baseVersion({
       arguments: {
         jvm: ["-Dfoo=${launcher_name}", "-Xmx4G", "-Dnatives=${natives_directory}"],
-        game: ["--username", "${auth_player_name}", "--width", "800", "--height", "600"],
+        game: [
+          "--username",
+          "${auth_player_name}",
+          {
+            rules: [{ action: "allow", features: { has_custom_resolution: true } }],
+            value: ["--width", "${resolution_width}", "--height", "${resolution_height}"],
+          },
+        ],
       },
     })
 
@@ -69,8 +76,54 @@ describe("LaunchBuilder", () => {
     expect(command.filter((arg) => arg === "--width")).toHaveLength(1)
     expect(command[command.indexOf("--width") + 1]).toBe("1280")
     expect(command[command.indexOf("--height") + 1]).toBe("720")
-    expect(command).not.toContain("800")
-    expect(command).not.toContain("600")
+    expect(command).not.toContain("${resolution_width}")
+    expect(command).not.toContain("${resolution_height}")
+  })
+
+  test("в полноэкранном режиме размер окна не передаётся", () => {
+    const version = baseVersion({
+      arguments: {
+        game: [
+          "--username",
+          "${auth_player_name}",
+          {
+            rules: [{ action: "allow", features: { has_custom_resolution: true } }],
+            value: ["--width", "${resolution_width}", "--height", "${resolution_height}"],
+          },
+        ],
+      },
+    })
+
+    const command = new LaunchBuilder(gameDir(), windows).build(version, [], auth, {
+      javaPath: "java",
+      width: 0,
+      height: 0,
+    })
+
+    expect(command).not.toContain("--width")
+    expect(command).not.toContain("--height")
+    expect(command).not.toContain("854")
+  })
+
+  test("не переписывает размер окна, заданный версией или игроком", () => {
+    const version = baseVersion({
+      arguments: { game: ["--username", "${auth_player_name}", "--width", "800", "--height", "600"] },
+    })
+
+    const command = new LaunchBuilder(gameDir(), windows).build(version, [], auth, {
+      javaPath: "java",
+      width: 1280,
+      height: 720,
+      extraGameArgs: ["--width=640", "--height=480"],
+    })
+
+    expect(command.filter((arg) => arg === "--width")).toHaveLength(1)
+    expect(command[command.indexOf("--width") + 1]).toBe("800")
+    expect(command[command.indexOf("--height") + 1]).toBe("600")
+    expect(command).toContain("--width=640")
+    expect(command).toContain("--height=480")
+    expect(command).not.toContain("1280")
+    expect(command).not.toContain("720")
   })
 
   test("classpath включает только обычные библиотеки и использует разделитель ОС", () => {

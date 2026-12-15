@@ -14,6 +14,7 @@ import {
   tokenizeCommandLine
 } from "../utils/index.js";
 import { ensureLegacyBootstrap, LEGACY_MAIN_CLASS } from "./legacy-bootstrap.js";
+import { DEFAULT_GAME_RESOLUTION } from "./game-resolution.js";
 
 export class LaunchBuilder {
   constructor(
@@ -71,7 +72,8 @@ export class LaunchBuilder {
       const mainClass = versionJson.mainClass === "net.minecraft.launchwrapper.Launch"
         ? "net.minecraft.client.Minecraft" : versionJson.mainClass;
       return [javaPath, ...jvmArgs, LEGACY_MAIN_CLASS, mainClass,
-        auth.profileName || auth.username, this.getSession(auth), String(width || 854), String(height || 480),
+        auth.profileName || auth.username, this.getSession(auth),
+        String(width || DEFAULT_GAME_RESOLUTION.width), String(height || DEFAULT_GAME_RESOLUTION.height),
         versionJson.traits?.includes("noapplet") ? "-" : String(versionJson.appletClass || "net.minecraft.client.MinecraftApplet"),
         ...gameArgs];
     }
@@ -186,28 +188,18 @@ export class LaunchBuilder {
     }
 
     if (versionJson.arguments?.game) {
+      // Размер окна добавляется только когда он известен: в полноэкранном
+      // режиме лаунчер не навязывает ни окно, ни разрешение экрана —
+      // клиент открывается на весь дисплей сам.
       args.push(...flattenVersionJsonArguments(versionJson.arguments.game,
         { has_custom_resolution: Boolean(context.width || context.height) }, this.osInfo));
     }
 
     const placeholders = this.getPlaceholders(versionJson, auth, context);
     args = args.map(arg => this.replacePlaceholders(arg, placeholders));
+    // Дополнительные аргументы игры идут как есть: если версия или игрок
+    // задают свой размер, лаунчер не переписывает и не дублирует его.
     args.push(...context.extraGameArgs);
-
-    // Разрешение задаётся настройками лаунчера, а не дублирующими флагами
-    // профиля или дополнительных аргументов игры.
-    const dimensions = new Map<string, number>();
-    if (Number.isFinite(context.width) && context.width > 0) dimensions.set("width", Math.round(context.width));
-    if (Number.isFinite(context.height) && context.height > 0) dimensions.set("height", Math.round(context.height));
-    args = args.filter((arg, index, original) => {
-      const match = arg.match(/^--?(width|height)(?:=.*)?$/);
-      if (match && dimensions.has(match[1])) return false;
-      const previous = original[index - 1]?.match(/^--?(width|height)$/);
-      return !(previous && dimensions.has(previous[1]) && !arg.startsWith("-"));
-    });
-    if (!versionJson.traits?.includes("legacyLaunch")) {
-      for (const [key, value] of dimensions) args.push(`--${key}`, String(value));
-    }
 
     return args;
   }
@@ -229,8 +221,8 @@ export class LaunchBuilder {
       game_assets: versionJson.assetIndex?.id === "pre-1.6" ? path.join(this.gameDir, "resources")
         : path.join(this.resourceDir, "assets", "virtual", versionJson.assetIndex?.id || versionJson.assets || "legacy"),
       version_type: String(versionJson.type),
-      resolution_width: String(context.width || 854),
-      resolution_height: String(context.height || 480),
+      resolution_width: String(context.width || DEFAULT_GAME_RESOLUTION.width),
+      resolution_height: String(context.height || DEFAULT_GAME_RESOLUTION.height),
       launcher_name: this.launcherName,
       launcher_version: this.launcherVersion,
       user_properties: auth.userProperties || "{}",

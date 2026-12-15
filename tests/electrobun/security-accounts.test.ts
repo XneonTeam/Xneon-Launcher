@@ -466,6 +466,7 @@ import { renderToStaticMarkup } from "react-dom/server"
         if (name === "../auth/auth-manager.js") return { AuthManager: {} }
         if (name === "../config.js") return { getAuthlibInjectorAllowedHosts: () => [] }
         if (name === "../constants/urls.js") return { URLS: { official: {} } }
+        if (name === "./game-resolution.js") return { DEFAULT_GAME_RESOLUTION: { width: 854, height: 480 } }
         return require(name)
       },
       fetch: async (url, options) => {

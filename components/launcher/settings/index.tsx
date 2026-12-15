@@ -11,7 +11,7 @@ import { SettingsTabs } from "./settings-tabs"
 import { SettingsSwitch } from "./settings-switch"
 import "./settings-layout.css"
 import "./settings-colors.css"
-import { SettingsResolution } from "./settings-resolution"
+import { SettingsWindow } from "./settings-window"
 import { SettingsJava } from "./settings-java"
 import { SettingsAuthlib } from "./settings-authlib"
 import { SettingsVersions } from "./settings-versions"
@@ -21,6 +21,8 @@ import { SettingsAbout } from "./settings-language-about"
 import { SettingsAi } from "./settings-ai"
 import { SettingsStorage } from "./settings-storage"
 import { MemorySettings } from "@/components/launcher/memory-settings"
+import { isGameResolutionDimension } from "@xnlc/core/game-resolution"
+import { readGameResolution } from "@/src/hooks/use-build-launch"
 import { normalizeMemorySize } from "@/lib/memory"
 import type { SettingsTab, JavaInstallation } from "./types"
 
@@ -36,10 +38,9 @@ export function SettingsPage({ initialTab = "game" }: { initialTab?: SettingsTab
     initialTabRef.current = initialTab
     setActiveSettingsTab(initialTab)
   }, [initialTab])
-  const [selectedResolution, setSelectedResolution] = useState("1920x1080 (Full HD)")
-  const [customWidth, setCustomWidth] = useState("1920")
-  const [customHeight, setCustomHeight] = useState("1080")
-  const [useCustomResolution, setUseCustomResolution] = useState(false)
+  const [resWidth, setResWidth] = useState("")
+  const [resHeight, setResHeight] = useState("")
+  const [fullscreen, setFullscreen] = useState(false)
   const [selectedJavaPath, setSelectedJavaPath] = useState("")
   const [javaArgs, setJavaArgs] = useState("")
   const [memoryMin, setMemoryMin] = useState("512M")
@@ -109,21 +110,18 @@ export function SettingsPage({ initialTab = "game" }: { initialTab?: SettingsTab
         showAlphaSetting,
         showBetaSetting,
         showSnapshotSetting,
-        selectedResolutionSetting,
-        customWidthSetting,
-        customHeightSetting,
-        useCustomResolutionSetting,
         useBmclapiSetting,
         autoJoinServerSetting,
         serverSetting,
         serverPortSetting,
         afterLaunchSetting,
         autoGameLanguageSetting,
+        forceFullscreenSetting,
       ] = await (async () => {
         const keys = ["authlibInjectorEnabled", "retroauthInjectorEnabled", "javaPath", "javaArgs",
-          "memoryMin", "memoryMax", "memoryMode", "permGen", "showAlpha", "showBeta", "showSnapshot", "selectedResolution",
-          "customWidth", "customHeight", "useCustomResolution", "useBmclapi", "autoJoinServer",
-          "server", "serverPort", "afterLaunch", "autoGameLanguage"]
+          "memoryMin", "memoryMax", "memoryMode", "permGen", "showAlpha", "showBeta", "showSnapshot",
+          "useBmclapi", "autoJoinServer",
+          "server", "serverPort", "afterLaunch", "autoGameLanguage", "forceFullscreen"]
         const values = await api.getSettings(keys)
         return keys.map(key => values[key])
       })()
@@ -155,12 +153,14 @@ export function SettingsPage({ initialTab = "game" }: { initialTab?: SettingsTab
       setAutoJoinServer(autoJoinServerSetting === "true")
       if (serverSetting) setServerAddress(serverSetting)
       if (serverPortSetting) setServerPort(serverPortSetting)
-      if (selectedResolutionSetting) setSelectedResolution(selectedResolutionSetting)
+      // Размер окна читается общей функцией: она же переводит прежние ключи.
+      const resolution = await readGameResolution(api)
+      if (cancelled) return
+      setResWidth(String(resolution.width))
+      setResHeight(String(resolution.height))
+      setFullscreen(forceFullscreenSetting === "true")
       if (afterLaunchSetting === "minimize" || afterLaunchSetting === "close") setAfterLaunch(afterLaunchSetting)
       setAutoGameLanguage(autoGameLanguageSetting === "true")
-      if (customWidthSetting) setCustomWidth(customWidthSetting)
-      if (customHeightSetting) setCustomHeight(customHeightSetting)
-      setUseCustomResolution(useCustomResolutionSetting === "true")
       lastPersistedSettingsRef.current = {
         javaArgs: javaArgsSetting ?? "",
         memoryMin: memoryMinSetting ?? "512M",
@@ -171,10 +171,9 @@ export function SettingsPage({ initialTab = "game" }: { initialTab?: SettingsTab
         showBeta: String(showBetaSetting === "true"),
         showSnapshot: String(showSnapshotSetting === "true"),
         useBmclapi: String(useBmclapiSetting === "true"),
-        selectedResolution: selectedResolutionSetting ?? "1920x1080 (Full HD)",
-        customWidth: customWidthSetting ?? "1920",
-        customHeight: customHeightSetting ?? "1080",
-        useCustomResolution: String(useCustomResolutionSetting === "true"),
+        gameResolutionWidth: String(resolution.width),
+        gameResolutionHeight: String(resolution.height),
+        forceFullscreen: String(forceFullscreenSetting === "true"),
         autoGameLanguage: String(autoGameLanguageSetting === "true"),
       }
       try {
@@ -246,10 +245,15 @@ export function SettingsPage({ initialTab = "game" }: { initialTab?: SettingsTab
   useEffect(() => { persistSetting("autoJoinServer", String(autoJoinServer)) }, [autoJoinServer, persistSetting])
   useEffect(() => { if (serverAddress) persistSetting("server", serverAddress) }, [serverAddress, persistSetting])
   useEffect(() => { persistSetting("serverPort", serverPort.trim() || "25565") }, [serverPort, persistSetting])
-  useEffect(() => { persistSetting("selectedResolution", selectedResolution) }, [persistSetting, selectedResolution])
-  useEffect(() => { persistSetting("customWidth", customWidth) }, [customWidth, persistSetting])
-  useEffect(() => { persistSetting("customHeight", customHeight) }, [customHeight, persistSetting])
-  useEffect(() => { persistSetting("useCustomResolution", String(useCustomResolution)) }, [persistSetting, useCustomResolution])
+  // Пустое или неверное поле не пишется: при чтении остаётся последняя
+  // проверенная пара, а при её отсутствии — размер по умолчанию.
+  useEffect(() => {
+    if (isGameResolutionDimension(Number(resWidth))) persistSetting("gameResolutionWidth", resWidth.trim())
+  }, [persistSetting, resWidth])
+  useEffect(() => {
+    if (isGameResolutionDimension(Number(resHeight))) persistSetting("gameResolutionHeight", resHeight.trim())
+  }, [persistSetting, resHeight])
+  useEffect(() => { persistSetting("forceFullscreen", String(fullscreen)) }, [fullscreen, persistSetting])
   useEffect(() => { persistSetting("afterLaunch", afterLaunch) }, [afterLaunch, persistSetting])
   useEffect(() => { persistSetting("autoGameLanguage", String(autoGameLanguage)) }, [autoGameLanguage, persistSetting])
 
@@ -332,15 +336,13 @@ export function SettingsPage({ initialTab = "game" }: { initialTab?: SettingsTab
                 <IconDeviceDesktop className="w-5 h-5 text-primary" strokeWidth={1.75} />
                 {t("settings.resolution")}
               </h3>
-              <SettingsResolution
-                selectedResolution={selectedResolution}
-                setSelectedResolution={setSelectedResolution}
-                useCustomResolution={useCustomResolution}
-                setUseCustomResolution={setUseCustomResolution}
-                customWidth={customWidth}
-                setCustomWidth={setCustomWidth}
-                customHeight={customHeight}
-                setCustomHeight={setCustomHeight}
+              <SettingsWindow
+                fullscreen={fullscreen}
+                setFullscreen={setFullscreen}
+                width={resWidth}
+                height={resHeight}
+                setWidth={setResWidth}
+                setHeight={setResHeight}
               />
             </section>
 

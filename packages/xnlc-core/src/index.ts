@@ -53,6 +53,18 @@ export { LibrariesManager } from "./install/libraries-manager.js";
 export { AssetsManager } from "./install/assets-manager.js";
 export { NativesExtractor } from "./install/natives-extractor.js";
 export { LaunchBuilder } from "./launch/launch-builder.js";
+export {
+  DEFAULT_GAME_RESOLUTION,
+  GAME_RESOLUTION_MAX,
+  GAME_RESOLUTION_MIN,
+  isGameResolutionDimension,
+  NO_GAME_RESOLUTION,
+  parseGameResolutionDimension,
+  resolveGameFullscreen,
+  resolveGameResolution,
+  toGameResolution,
+} from "./launch/game-resolution.js";
+export type { GameResolution, GameResolutionInput } from "./launch/game-resolution.js";
 export { JavaRunner } from "./java/java-runner.js";
 export { JavaManager } from "./java/java-manager.js";
 

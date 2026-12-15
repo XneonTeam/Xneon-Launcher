@@ -130,9 +130,6 @@
 #settings-page [data-ui="settings-index-p-3"] { flex: 1; margin: 0; }
 #settings-page [data-ui="settings-index-div-14"] [data-slot="select-trigger"] { width: 220px; max-width: 50%; }
 
-#settings-page [data-component="settings-resolution"] { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-#settings-page [data-component="settings-resolution"] > button { padding: 10px 12px; font-size: 12px; box-shadow: none; }
-#settings-page [data-ui="settings-settings-resolution-div-2"] { grid-column: 1 / -1; align-items: flex-start; padding-top: 6px; font-size: 12px; }
 #settings-page [data-component="settings-versions"] { display: flex; flex-direction: column; gap: 0; }
 #settings-page [data-component="settings-versions"] > label { margin: 0; padding: 12px 0; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: transparent; gap: 18px; }
 #settings-page [data-component="settings-versions"] > label:first-child { padding-top: 0; }
@@ -168,7 +165,6 @@
 
 @media (max-width: 1050px) {
   .settings-workspace { gap: 16px; }
-  #settings-page [data-component="settings-resolution"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 760px) {
   .settings-workspace { display: flex; flex-direction: column; gap: 14px; }

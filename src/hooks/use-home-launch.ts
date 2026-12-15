@@ -3,7 +3,7 @@ import { supportsQuickPlay } from "@xnlc/core/game-features"
 import { useTranslation } from "react-i18next"
 import type { Account } from "@/src/AccountsContext"
 import { useLaunchControls } from "@/src/LaunchLogsContext"
-import { useBuildLaunch, saveLastLaunchedPrefs, saveLastLaunchedSetting, formatLoaderLabel, normalizeJavaPath, loadLaunchSettings, resolveLaunchDimensions, toQuickPlayParams, type BuildLaunchParams, type QuickPlayLaunchRequest } from "@/src/hooks/use-build-launch"
+import { useBuildLaunch, saveLastLaunchedPrefs, saveLastLaunchedSetting, formatLoaderLabel, normalizeJavaPath, loadLaunchSettings, resolveLaunchWindow, toQuickPlayParams, type BuildLaunchParams, type QuickPlayLaunchRequest } from "@/src/hooks/use-build-launch"
 import { normalizeMemorySize } from "@/lib/memory"
 
 type UseHomeLaunchParams = {
@@ -24,7 +24,7 @@ export function useHomeLaunch({ account, selectedVersion, selectedModLoader, sel
     const usesSkinInjector = account.type === "xnskins" || account.type === "elyby"
     const normalizedJavaPath = normalizeJavaPath(await window.electrobunAPI.getSetting("javaPath"))
     const settings = await loadLaunchSettings()
-    const { width, height } = resolveLaunchDimensions(settings)
+    const { width, height, forceFullscreen } = resolveLaunchWindow(null, settings)
     // PermGen из общих настроек (только Java 8 и ниже).
     const permGenValue = settings.savedPermGen?.trim() ?? ""
     const permGenArg = permGenValue ? `-XX:MaxPermSize=${normalizeMemorySize(permGenValue) ?? permGenValue}` : ""
@@ -57,6 +57,7 @@ export function useHomeLaunch({ account, selectedVersion, selectedModLoader, sel
       memory: { min: settings.savedMemoryMin || "512M", max: settings.savedMemoryMax || "4G" },
       width,
       height,
+      ...(forceFullscreen === undefined ? {} : { forceFullscreen }),
       authlibInjectorEnabled: usesSkinInjector && settings.authlibEnabled !== "false",
       retroauthInjectorEnabled: usesSkinInjector,
       ...(normalizedJavaPath ? { javaPath: normalizedJavaPath } : {}),

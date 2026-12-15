@@ -4,7 +4,7 @@ import { registerExtendedTools } from "./extended-tools.js"
 import { registerWebTools } from "./web-tools.js"
 import { recommendMinecraftVersions } from "./version-recommendations.js"
 import type { AgentToolSpec, ShareRequest, ShareResponse, DbBuild, DbBuildLight, ElectrobunAPI, ModContentType, ModDetails, ModLoaderFilter, ModVersion, MinecraftLaunchParams } from "@xnlc/types"
-import { loadLaunchSettings, normalizeJavaPath, resolveLaunchDimensions, saveLastLaunchedPrefs } from "./host.js"
+import { loadLaunchSettings, normalizeJavaPath, resolveLaunchWindow, saveLastLaunchedPrefs } from "./host.js"
 
 type Input = Record<string, unknown>
 export type Field = { type: "string" | "number" | "boolean" | "array"; items?: { type: "string"; maxLength: number }; minItems?: number; maxItems?: number; enum?: readonly string[]; description?: string; optional?: boolean; maxLength?: number }
@@ -93,7 +93,7 @@ async function account(api: ElectrobunAPI, id?: string) {
   if (!result) throw new Error("Select an account in the launcher first")
   return result
 }
-const settingsKeys = ["language", "theme", "memoryMin", "memoryMax", "javaPath", "javaArgs", "useBmclapi", "showSnapshot", "showBeta", "showAlpha", "autoJoinServer", "server", "serverPort", "afterLaunch", "useCustomResolution", "customWidth", "customHeight", "selectedResolution", "autoGameLanguage"]
+const settingsKeys = ["language", "theme", "memoryMin", "memoryMax", "javaPath", "javaArgs", "useBmclapi", "showSnapshot", "showBeta", "showAlpha", "autoJoinServer", "server", "serverPort", "afterLaunch", "gameResolutionWidth", "gameResolutionHeight", "forceFullscreen", "autoGameLanguage"]
 
 add("list_builds", "Список сборок: ID, имя, Minecraft, загрузчик, настройки и количество модов.", "read", {}, async api => (await api.loadBuildsLight()).map(({ icon, coverImage, customEnv, ...item }) => ({ ...item, locked: item.locked === true || ["modrinth", "curseforge"].includes(item.source) && item.locked !== false })))
 add("get_build", "Актуальное содержимое и настройки сборки; перед изменениями вызови этот инструмент.", "read", buildId, async (api, input) => {
@@ -236,7 +236,7 @@ add("launch_build", "Запустить сборку с её настройка�
   const target = await build(api, input)
   const selected = await account(api, text(input, "accountId") || target.defaultAccountId)
   const settings = await loadLaunchSettings()
-  const dimensions = target.windowOverride && target.windowWidth && target.windowHeight ? { width: target.windowWidth, height: target.windowHeight } : resolveLaunchDimensions(settings)
+  const window = resolveLaunchWindow(target, settings)
   const useJava = target.javaOverride
   const server = text(input, "server") || (target.serverOverride ? target.server : settings.savedAutoJoinServer === "true" ? settings.savedServer : "")
   const usesSkinInjector = selected.type === "elyby" || selected.type === "xnskins"
@@ -245,7 +245,8 @@ add("launch_build", "Запустить сборку с её настройка�
     account: { type: selected.type, username: selected.username, uuid: selected.uuid, serverId: selected.serverId },
     memory: { min: useJava && target.memoryMin ? target.memoryMin : settings.savedMemoryMin || "512M", max: useJava && target.memoryMax ? target.memoryMax : settings.savedMemoryMax || "4G" },
     javaPath: normalizeJavaPath(useJava && target.javaPath ? target.javaPath : await api.getSetting("javaPath")), javaArgs: useJava ? target.javaArgs : settings.savedJavaArgs,
-    ...dimensions, buildName: target.name, buildId: target.id, gameDirectory: await api.getBuildIntentPath(target.name),
+    ...window,
+    buildName: target.name, buildId: target.id, gameDirectory: await api.getBuildIntentPath(target.name),
     authlibInjectorEnabled: usesSkinInjector && settings.authlibEnabled !== "false", retroauthInjectorEnabled: usesSkinInjector,
     ...(input.world ? { quickPlaySingleplayer: text(input, "world") } : server ? { quickPlayMultiplayer: server.includes(":") ? server : `${server}:${target.serverOverride ? target.serverPort || "25565" : settings.savedServerPort || "25565"}` } : {}),
     preLaunchCommand: target.preLaunchCommand, postLaunchCommand: target.postLaunchCommand, wrapperCommand: target.wrapperCommand,
@@ -344,17 +345,13 @@ add("set_setting", "Изменить настройку лаунчера из р
     const size = toMiB(value), other = await api.getSetting(key === "memoryMin" ? "memoryMax" : "memoryMin")
     if (size < 256 || size * 1024**2 > await api.getTotalMemory() || other && (key === "memoryMin" ? size > toMiB(other) : size < toMiB(other))) throw new Error("Invalid memory range")
   }
-  if (["useBmclapi", "showSnapshot", "showBeta", "showAlpha", "autoJoinServer", "useCustomResolution", "autoGameLanguage"].includes(key) && !["true", "false"].includes(value)) throw new Error("Expected true or false")
+  if (["useBmclapi", "showSnapshot", "showBeta", "showAlpha", "autoJoinServer", "forceFullscreen", "autoGameLanguage"].includes(key) && !["true", "false"].includes(value)) throw new Error("Expected true or false")
   if (key === "language" && !["ru", "en", "uk", "de", "es", "pl"].includes(value)) throw new Error("Unsupported language")
   if (key === "afterLaunch" && !["nothing", "minimize", "close"].includes(value)) throw new Error("Invalid afterLaunch action")
-  if (["customWidth", "customHeight", "serverPort"].includes(key) && (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > (key === "serverPort" ? 65535 : 16384))) throw new Error("Invalid numeric setting")
+  if (["gameResolutionWidth", "gameResolutionHeight", "serverPort"].includes(key) && (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 65535)) throw new Error("Invalid numeric setting")
   if (key === "theme") {
     if (!value) throw new Error("Select a theme ID")
     await tools.find(tool => tool.name === "get_theme")!.run(api, { themeId: value })
-  }
-  if (key === "selectedResolution") {
-    const match = /^(\d{3,5})x(\d{3,5})(?: \([^\n]{1,50}\))?$/.exec(value)
-    if (!match || Number(match[1]) > 16384 || Number(match[2]) > 16384) throw new Error("Invalid resolution")
   }
   if (key === "javaPath" && value && !/(?:^|[\\/])java(?:w)?(?:\.exe)?$/i.test(value)) throw new Error("Select a Java executable")
   await api.setSetting(key, value)

@@ -28,6 +28,8 @@ export type MinecraftLaunchParams = {
   jarMods?: string[]
   width?: number
   height?: number
+  /** Полноэкранный режим: true/false переписывает options.txt, undefined — не трогать. */
+  forceFullscreen?: boolean
   gameDirectory?: string
   /** @deprecated Use gameDirectory instead */
   gameDir?: string

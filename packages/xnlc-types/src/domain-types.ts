@@ -144,6 +144,9 @@ export type DbBuild = {
   windowOverride?: boolean
   windowWidth?: number
   windowHeight?: number
+  /** Свой полноэкранный режим этой сборки вместо общего. */
+  fullscreenOverride?: boolean
+  forceFullscreen?: boolean
 }
 
 /**

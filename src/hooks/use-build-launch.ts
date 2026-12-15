@@ -1,5 +1,6 @@
 import { useCallback } from "react"
 import { useTranslation } from "react-i18next"
+import { DEFAULT_GAME_RESOLUTION, NO_GAME_RESOLUTION, resolveGameFullscreen, resolveGameResolution, toGameResolution, type GameResolution } from "@xnlc/core/game-resolution"
 import type { Account } from "@/src/AccountsContext"
 import { useAccounts } from "@/src/AccountsContext"
 import { useLaunchControls } from "@/src/LaunchLogsContext"
@@ -32,6 +33,8 @@ export type BuildLaunchParams = {
   windowOverride?: boolean
   windowWidth?: number
   windowHeight?: number
+  fullscreenOverride?: boolean
+  forceFullscreen?: boolean
   serverOverride?: boolean
   server?: string
   serverPort?: string
@@ -107,68 +110,131 @@ type LaunchSettings = {
   savedJavaArgs: string | undefined
   savedMemoryMin: string | undefined
   savedMemoryMax: string | undefined
-  savedUseCustomRes: string | undefined
-  savedCustomW: string | undefined
-  savedCustomH: string | undefined
-  savedResLabel: string | undefined
+  /** Размер окна из общих настроек: всегда проверенная пара. */
+  gameResolution: GameResolution
+  /** Общий полноэкранный режим. */
+  forceFullscreen: boolean
   savedPermGen: string | undefined
   savedAutoJoinServer: string | undefined
   savedServer: string | undefined
   savedServerPort: string | undefined
 }
 
+/** Пара сторон окна хранится как два обычных числа. */const GAME_RESOLUTION_WIDTH_KEY = "gameResolutionWidth"
+const GAME_RESOLUTION_HEIGHT_KEY = "gameResolutionHeight"
+
+/** Ключи прежней схемы: нужны, пока пара не переведена в новые ключи. */
+const LEGACY_RESOLUTION_KEYS = ["customWidth", "customHeight", "useCustomResolution", "selectedResolution"] as const
+
+type SettingsApi = NonNullable<typeof window.electrobunAPI>
+
+/**
+ * Прежние настройки размера окна: своё разрешение либо подпись пресета.
+ * Возвращает пару только если обе стороны разобрались.
+ */
+function legacyGameResolution(settings: Record<string, string | undefined>): GameResolution | undefined {
+  const owned = settings.useCustomResolution === "true"
+    ? toGameResolution(settings.customWidth, settings.customHeight)
+    : undefined
+  if (owned) return owned
+  const preset = /(\d{1,5})\s*x\s*(\d{1,5})/i.exec(settings.selectedResolution ?? "")
+  return preset ? toGameResolution(preset[1], preset[2]) : undefined
+}
+
+/**
+ * Размер окна из общих настроек. Значение по умолчанию — 854x480, как у
+ * клиента, который стартует без выбранного размера. Прежние ключи
+ * переводятся в пару чисел при первом чтении, чтобы ничего не потерять.
+ */
+export async function readGameResolution(api: SettingsApi | undefined = window.electrobunAPI): Promise<GameResolution> {
+  if (!api) return DEFAULT_GAME_RESOLUTION
+  const saved = await api.getSettings([GAME_RESOLUTION_WIDTH_KEY, GAME_RESOLUTION_HEIGHT_KEY, ...LEGACY_RESOLUTION_KEYS])
+  const current = toGameResolution(saved[GAME_RESOLUTION_WIDTH_KEY], saved[GAME_RESOLUTION_HEIGHT_KEY])
+  if (current) return current
+  const migrated = legacyGameResolution(saved) ?? DEFAULT_GAME_RESOLUTION
+  await Promise.all([
+    api.setSetting(GAME_RESOLUTION_WIDTH_KEY, String(migrated.width)),
+    api.setSetting(GAME_RESOLUTION_HEIGHT_KEY, String(migrated.height)),
+  ]).catch(() => {})
+  return migrated
+}
+
+/** Общий полноэкранный режим из настроек лаунчера. */
+export async function readGameFullscreen(api: SettingsApi | undefined = window.electrobunAPI): Promise<boolean> {
+  if (!api) return false
+  return (await api.getSetting("forceFullscreen")) === "true"
+}
+
 export async function loadLaunchSettings(): Promise<LaunchSettings> {
   const api = window.electrobunAPI
+  const gameResolution = await readGameResolution(api)
   if (!api) {
-    return { authlibEnabled: undefined, savedJavaArgs: undefined, savedMemoryMin: undefined, savedMemoryMax: undefined, savedUseCustomRes: undefined, savedCustomW: undefined, savedCustomH: undefined, savedResLabel: undefined, savedPermGen: undefined, savedAutoJoinServer: undefined, savedServer: undefined, savedServerPort: undefined }
+    return { authlibEnabled: undefined, savedJavaArgs: undefined, savedMemoryMin: undefined, savedMemoryMax: undefined, gameResolution, forceFullscreen: false, savedPermGen: undefined, savedAutoJoinServer: undefined, savedServer: undefined, savedServerPort: undefined }
   }
   const [
     authlibEnabled,
     savedJavaArgs,
     savedMemoryMin,
     savedMemoryMax,
-    savedUseCustomRes,
-    savedCustomW,
-    savedCustomH,
-    savedResLabel,
     savedPermGen,
     savedAutoJoinServer,
     savedServer,
     savedServerPort,
+    forceFullscreenSetting,
   ] = await Promise.all([
     api.getSetting("authlibInjectorEnabled"),
     api.getSetting("javaArgs"),
     api.getSetting("memoryMin"),
     api.getSetting("memoryMax"),
-    api.getSetting("useCustomResolution"),
-    api.getSetting("customWidth"),
-    api.getSetting("customHeight"),
-    api.getSetting("selectedResolution"),
     api.getSetting("permGen"),
     api.getSetting("autoJoinServer"),
     api.getSetting("server"),
     api.getSetting("serverPort"),
+    api.getSetting("forceFullscreen"),
   ])
-  return { authlibEnabled, savedJavaArgs, savedMemoryMin, savedMemoryMax, savedUseCustomRes, savedCustomW, savedCustomH, savedResLabel, savedPermGen, savedAutoJoinServer, savedServer, savedServerPort }
+  return { authlibEnabled, savedJavaArgs, savedMemoryMin, savedMemoryMax, gameResolution, forceFullscreen: forceFullscreenSetting === "true", savedPermGen, savedAutoJoinServer, savedServer, savedServerPort }
 }
 
-function resolveLaunchDimensions(settings: LaunchSettings): { width: number; height: number } {
-  let launchWidth = 1280
-  let launchHeight = 720
-  if (settings.savedUseCustomRes === "true" && settings.savedCustomW && settings.savedCustomH) {
-    launchWidth = parseInt(settings.savedCustomW, 10) || 1280
-    launchHeight = parseInt(settings.savedCustomH, 10) || 720
-  } else if (settings.savedResLabel) {
-    const match = settings.savedResLabel.match(/(\d+)\s*x\s*(\d+)/i)
-    if (match) {
-      launchWidth = parseInt(match[1], 10) || 1280
-      launchHeight = parseInt(match[2], 10) || 720
-    }
-  }
-  return { width: launchWidth, height: launchHeight }
+/** Размер окна из общих настроек. */
+export function resolveLaunchDimensions(settings: Pick<LaunchSettings, "gameResolution">): GameResolution {
+  return settings.gameResolution
 }
 
-export { resolveLaunchDimensions }
+/** Своя пара сборки важнее общей; половинчатая пара — не выбор. */
+export function resolveBuildLaunchDimensions(
+  build: { windowOverride?: boolean; windowWidth?: number; windowHeight?: number } | null | undefined,
+  settings: Pick<LaunchSettings, "gameResolution">,
+): GameResolution {
+  return resolveGameResolution(
+    build?.windowOverride ? { width: build.windowWidth, height: build.windowHeight } : null,
+    settings.gameResolution,
+  )
+}
+
+/** Свой полноэкранный режим сборки важнее общего; undefined — не трогать файл игры. */
+export function resolveBuildFullscreen(
+  build: { fullscreenOverride?: boolean; forceFullscreen?: boolean } | null | undefined,
+  settings: Pick<LaunchSettings, "forceFullscreen">,
+): boolean | undefined {
+  return resolveGameFullscreen(
+    build?.fullscreenOverride ? build.forceFullscreen === true : null,
+    settings.forceFullscreen,
+  )
+}
+
+/**
+ * Что передать в запуск: в полноэкранном режиме размер не задаётся — клиент
+ * открывается на весь дисплей, и лаунчер не назначает ему никакого окна.
+ */
+export function resolveLaunchWindow(
+  build: { windowOverride?: boolean; windowWidth?: number; windowHeight?: number; fullscreenOverride?: boolean; forceFullscreen?: boolean } | null | undefined,
+  settings: Pick<LaunchSettings, "gameResolution" | "forceFullscreen">,
+): { width: number; height: number; forceFullscreen?: boolean } {
+  const fullscreen = resolveBuildFullscreen(build, settings)
+  if (fullscreen === true) return { ...NO_GAME_RESOLUTION, forceFullscreen: true }
+  const dimensions = resolveBuildLaunchDimensions(build, settings)
+  return fullscreen === false ? { ...dimensions, forceFullscreen: false } : dimensions
+}
 
 export function useBuildLaunch({ account: activeAccount }: { account?: Account }) {
   const { t } = useTranslation()
@@ -183,10 +249,7 @@ export function useBuildLaunch({ account: activeAccount }: { account?: Account }
     }
 
     const settings = await loadLaunchSettings()
-    const buildWindow = build.windowOverride === true && build.windowWidth && build.windowHeight
-    const { width, height } = buildWindow
-      ? { width: build.windowWidth, height: build.windowHeight }
-      : resolveLaunchDimensions(settings)
+    const { width, height, forceFullscreen } = resolveLaunchWindow(build, settings)
     const intentPath = await window.electrobunAPI.getBuildIntentPath(build.name) ?? ""
 
     // Custom environment variables (KEY=VALUE per line) → Record<string,string>.
@@ -277,6 +340,7 @@ export function useBuildLaunch({ account: activeAccount }: { account?: Account }
       memory: { min: memoryMin, max: memoryMax },
       width,
       height,
+      ...(forceFullscreen === undefined ? {} : { forceFullscreen }),
       authlibInjectorEnabled: usesSkinInjector && settings.authlibEnabled !== "false",
       retroauthInjectorEnabled: usesSkinInjector,
       buildName: build.name,

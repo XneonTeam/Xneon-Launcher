@@ -2,7 +2,8 @@ import type { ElectrobunAPI, Theme, ThemeColorKey } from "@xnlc/types"
 
 export interface AgentLaunchSettings {
   authlibEnabled?: string; savedJavaArgs?: string; savedMemoryMin?: string; savedMemoryMax?: string;
-  savedUseCustomRes?: string; savedCustomW?: string; savedCustomH?: string; savedResLabel?: string;
+  gameResolution: { width: number; height: number };
+  forceFullscreen: boolean;
   savedAutoJoinServer?: string; savedServer?: string; savedServerPort?: string
 }
 /** Адаптер приложения: пакет не импортирует Electron, React, БД или модули лаунчера. */
@@ -15,6 +16,18 @@ export interface AgentHost {
     loadLaunchSettings(): Promise<AgentLaunchSettings>
     normalizeJavaPath(path?: string): string | undefined
     resolveLaunchDimensions(settings: AgentLaunchSettings): { width: number; height: number }
+    resolveBuildLaunchDimensions(
+      build: { windowOverride?: boolean; windowWidth?: number; windowHeight?: number } | null | undefined,
+      settings: AgentLaunchSettings,
+    ): { width: number; height: number }
+    resolveBuildFullscreen(
+      build: { fullscreenOverride?: boolean; forceFullscreen?: boolean } | null | undefined,
+      settings: AgentLaunchSettings,
+    ): boolean | undefined
+    resolveLaunchWindow(
+      build: { windowOverride?: boolean; windowWidth?: number; windowHeight?: number; fullscreenOverride?: boolean; forceFullscreen?: boolean } | null | undefined,
+      settings: AgentLaunchSettings,
+    ): { width: number; height: number; forceFullscreen?: boolean }
     saveLastLaunchedPrefs(version: string, modLoader: string, loaderVersion?: string): void
   }
   themes: {
@@ -56,6 +69,9 @@ export const THEME_COLOR_KEYS: ThemeColorKey[] = [
 export const loadLaunchSettings = () => getAgentHost().launch.loadLaunchSettings()
 export const normalizeJavaPath = (path?: string) => getAgentHost().launch.normalizeJavaPath(path)
 export const resolveLaunchDimensions = (settings: AgentLaunchSettings) => getAgentHost().launch.resolveLaunchDimensions(settings)
+export const resolveBuildLaunchDimensions: AgentHost["launch"]["resolveBuildLaunchDimensions"] = (build, settings) => getAgentHost().launch.resolveBuildLaunchDimensions(build, settings)
+export const resolveBuildFullscreen: AgentHost["launch"]["resolveBuildFullscreen"] = (build, settings) => getAgentHost().launch.resolveBuildFullscreen(build, settings)
+export const resolveLaunchWindow: AgentHost["launch"]["resolveLaunchWindow"] = (build, settings) => getAgentHost().launch.resolveLaunchWindow(build, settings)
 export const saveLastLaunchedPrefs = (version: string, loader: string, loaderVersion?: string) => getAgentHost().launch.saveLastLaunchedPrefs(version, loader, loaderVersion)
 export const createCustomTheme: AgentHost["themes"]["createCustomTheme"] = (...args) => getAgentHost().themes.createCustomTheme(...args)
 export const duplicateTheme: AgentHost["themes"]["duplicateTheme"] = (...args) => getAgentHost().themes.duplicateTheme(...args)

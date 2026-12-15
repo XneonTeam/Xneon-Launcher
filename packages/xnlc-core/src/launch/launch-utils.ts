@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import path from "path";
 import { AuthManager } from "../auth/auth-manager.js";
 import { getAuthlibInjectorAllowedHosts } from "../config.js";
+import { DEFAULT_GAME_RESOLUTION } from "./game-resolution.js";
 import { URLS } from "../constants/urls.js";
 import type {
   AuthSession,
@@ -341,8 +342,8 @@ export function resolveLaunchRequest(options: LaunchRequestOptions): ResolvedLau
     memoryMin: options.memoryMin ?? "512M",
     memoryMax: options.memoryMax ?? "4G",
     javaPath: options.javaPath,
-    width: options.width ?? 1280,
-    height: options.height ?? 720,
+    width: options.width ?? DEFAULT_GAME_RESOLUTION.width,
+    height: options.height ?? DEFAULT_GAME_RESOLUTION.height,
     lwjglVersion: options.lwjglVersion,
     customJar: options.customJar,
     jarMods: options.jarMods,
