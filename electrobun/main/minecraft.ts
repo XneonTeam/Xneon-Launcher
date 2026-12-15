@@ -300,6 +300,7 @@ export async function launchMinecraft(options: MinecraftLaunchParams): Promise<L
       wrapperCommand: (options as { wrapperCommand?: string }).wrapperCommand,
       customEnv: (options as { customEnv?: Record<string, string> }).customEnv,
       offlineUsername: (options as { offlineUsername?: string }).offlineUsername,
+      forceFullscreen: options.forceFullscreen,
       customVersionPath: options.customVersionPath,
     }
 

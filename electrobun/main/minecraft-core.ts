@@ -106,7 +106,7 @@ export async function resolveLaunchAccount(requestAccount?: LaunchAccountPayload
 
 export async function runLaunchWorker(
   launchAccount: DbAccount,
-  request: ResolvedLaunchRequest & { buildName?: string; buildId?: string; gameDir?: string; customVersionPath?: string },
+  request: ResolvedLaunchRequest & { buildName?: string; buildId?: string; gameDir?: string; customVersionPath?: string; forceFullscreen?: boolean },
 ): Promise<LaunchResultPayload> {
   return getLaunchOrchestrator().runLaunch(launchAccount, request)
 }

@@ -28,7 +28,7 @@ export function finishShareInstall(buildId: string, link: ShareLink, fields: { n
     if (fields.coverImage !== undefined) run("UPDATE builds SET coverImage=? WHERE id=?", [fields.coverImage, buildId])
     if (fields.launch) {
       const settings = fields.launch
-      run("UPDATE builds SET javaOverride=?,javaPath=?,javaArgs=?,memoryMin=?,memoryMax=?,windowOverride=?,windowWidth=?,windowHeight=?,defaultAccountId=? WHERE id=?", [settings.javaOverride ? 1 : 0, settings.javaPath ?? "", settings.javaArgs ?? "", settings.memoryMin ?? "", settings.memoryMax ?? "", settings.windowOverride ? 1 : 0, settings.windowWidth ?? null, settings.windowHeight ?? null, settings.defaultAccountId ?? "", buildId])
+      run("UPDATE builds SET javaOverride=?,javaPath=?,javaArgs=?,memoryMin=?,memoryMax=?,windowOverride=?,windowWidth=?,windowHeight=?,fullscreenOverride=?,forceFullscreen=?,defaultAccountId=? WHERE id=?", [settings.javaOverride ? 1 : 0, settings.javaPath ?? "", settings.javaArgs ?? "", settings.memoryMin ?? "", settings.memoryMax ?? "", settings.windowOverride ? 1 : 0, settings.windowWidth ?? null, settings.windowHeight ?? null, settings.fullscreenOverride ? 1 : 0, settings.forceFullscreen ? 1 : 0, settings.defaultAccountId ?? "", buildId])
       for (const key of ["serverOverride", "server", "serverPort", "group", "preLaunchCommand", "postLaunchCommand", "wrapperCommand", "customEnv"] as const) {
         if (settings[key] !== undefined) run(`UPDATE builds SET [${key}]=? WHERE id=?`, [key === "serverOverride" ? Number(settings[key]) : settings[key], buildId])
       }

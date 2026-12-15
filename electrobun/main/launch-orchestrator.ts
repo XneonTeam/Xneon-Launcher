@@ -21,6 +21,7 @@ import { recordGameSession } from "./stats"
 import { setActiveGameSession } from "./session-tracker"
 import { detectMinecraftCrash } from "./crash-detect"
 import { syncMinecraftLanguage } from "./mc-language"
+import { syncMinecraftFullscreen } from "./mc-fullscreen"
 import { prepareOptionsCompatibility } from "./options-compatibility"
 import { recoverModpackInstall } from "./builds/modpack-install"
 import { getMainTranslator } from "./i18n"
@@ -163,7 +164,7 @@ export class LaunchOrchestrator {
 
   async runLaunch(
     launchAccount: DbAccount,
-    request: ResolvedLaunchRequest & { buildName?: string; buildId?: string; gameDir?: string; customVersionPath?: string },
+    request: ResolvedLaunchRequest & { buildName?: string; buildId?: string; gameDir?: string; customVersionPath?: string; forceFullscreen?: boolean },
   ): Promise<LaunchResultPayload> {
     if (this.isActive()) {
       return { success: false, error: "Minecraft is already launching or running" }
@@ -302,6 +303,7 @@ export class LaunchOrchestrator {
     const sameRoot = process.platform === "win32" ? path.resolve(gameDir).toLowerCase() === sharedRoot.toLowerCase() : path.resolve(gameDir) === sharedRoot
     optionsTransaction = await prepareOptionsCompatibility(gameDir, request.mcVersion, !request.buildName && !request.buildId && sameRoot)
     await syncMinecraftLanguage(gameDir, request.mcVersion)
+    await syncMinecraftFullscreen(gameDir, request.forceFullscreen)
     if (signal.aborted) {
       await optionsTransaction.rollback()
       return failPending("Launch cancelled")

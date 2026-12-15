@@ -81,6 +81,8 @@ export type Build = {
   windowOverride?: boolean
   windowWidth?: number
   windowHeight?: number
+  fullscreenOverride?: boolean
+  forceFullscreen?: boolean
   serverOverride?: boolean
   server?: string
   serverPort?: string

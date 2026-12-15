@@ -13,6 +13,9 @@ export interface SharedLaunchSettings {
   windowOverride: boolean
   windowWidth: number | null
   windowHeight: number | null
+  /** Полноэкранный режим сборки: в старых публикациях полей нет. */
+  fullscreenOverride?: boolean
+  forceFullscreen?: boolean
   account: { type: string; username: string; uuid?: string; serverUrl?: string } | null
   serverOverride?: boolean
   server?: string

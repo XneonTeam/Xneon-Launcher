@@ -5,6 +5,7 @@ export interface JavaInstallation { path: string; version: string; vendor?: stri
 export interface LocalLaunchSettings {
   javaOverride?: boolean; javaPath?: string; javaArgs?: string; memoryMin?: string; memoryMax?: string
   windowOverride?: boolean; windowWidth?: number; windowHeight?: number; defaultAccountId?: string
+  fullscreenOverride?: boolean; forceFullscreen?: boolean
   serverOverride?: boolean; server?: string; serverPort?: string; group?: string
   preLaunchCommand?: string; postLaunchCommand?: string; wrapperCommand?: string; customEnv?: string
 }
@@ -40,6 +41,7 @@ export function serializeLaunchSettings(build: LocalLaunchSettings, accounts: Ac
     wrapperCommand: build.wrapperCommand ?? "", customEnv: build.customEnv ?? "",
     javaOverride: build.javaOverride === true, memoryMin: build.memoryMin ?? "", memoryMax: build.memoryMax ?? "", javaArgs: build.javaArgs ?? "", java,
     windowOverride: build.windowOverride === true, windowWidth: build.windowWidth ?? null, windowHeight: build.windowHeight ?? null,
+    fullscreenOverride: build.fullscreenOverride === true, forceFullscreen: build.forceFullscreen === true,
     account: account && baseline?.account && matchingAccount(baseline.account, accounts)?.id === account.id ? baseline.account
       : account ? { type: account.type, username: account.username, ...(account.uuid ? { uuid: account.uuid } : {}), ...(account.serverUrl ? { serverUrl: account.serverUrl } : {}) } : baseline?.account ?? null,
   }
@@ -52,6 +54,7 @@ export function resolveLaunchSettings(preferences: SharedLaunchSettings, account
     javaOverride: preferences.javaOverride, javaArgs: preferences.javaArgs, memoryMin: preferences.memoryMin, memoryMax: preferences.memoryMax,
     javaPath: matchingJava(preferences.java, installations)?.path ?? "",
     windowOverride: preferences.windowOverride, windowWidth: preferences.windowWidth ?? undefined, windowHeight: preferences.windowHeight ?? undefined,
+    fullscreenOverride: preferences.fullscreenOverride, forceFullscreen: preferences.forceFullscreen,
     defaultAccountId: matchingAccount(preferences.account, accounts)?.id ?? "",
   }
 }

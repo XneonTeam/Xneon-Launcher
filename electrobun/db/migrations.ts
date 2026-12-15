@@ -285,6 +285,9 @@ function migrateBuilds() {
   addColumnIfMissing("builds", "windowOverride", "windowOverride INTEGER NOT NULL DEFAULT 0")
   addColumnIfMissing("builds", "windowWidth", "windowWidth INTEGER")
   addColumnIfMissing("builds", "windowHeight", "windowHeight INTEGER")
+  // Полноэкранный режим сборки: свой тумблер и его значение.
+  addColumnIfMissing("builds", "fullscreenOverride", "fullscreenOverride INTEGER NOT NULL DEFAULT 0")
+  addColumnIfMissing("builds", "forceFullscreen", "forceFullscreen INTEGER NOT NULL DEFAULT 0")
   addColumnIfMissing("builds", "defaultAccountId", "defaultAccountId TEXT NOT NULL DEFAULT ''")
   addColumnIfMissing("builds", "modsCount", "modsCount INTEGER NOT NULL DEFAULT 0")
   addColumnIfMissing("builds", "resourcepacksCount", "resourcepacksCount INTEGER NOT NULL DEFAULT 0")
@@ -411,8 +414,9 @@ export { DEFAULT_SETTINGS }
  *
  * v18 — JAR-патчи сборки: свой client.jar (`customJar`) и jar-моды (`jarMods`).
  *
- * v19 — память сборки отдельным тумблером (`memoryOverride`) и режим/permGen
- * в общих настройках.
+ * v19 — память сборки отдельным тумблером (`memoryOverride`), режим/permGen
+ * в общих настройках и полноэкранный режим сборки (`fullscreenOverride`,
+ * `forceFullscreen`).
  */
 export const SCHEMA_VERSION = 19
 

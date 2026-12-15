@@ -105,7 +105,7 @@ const LIGHT_BUILD_FIELDS = [
   "modId", "fileId", "intentPath", "playtime", "javaOverride", "javaPath", "javaArgs",
   "memoryMin", "memoryMax", "memoryMode", "memoryOverride", "permGen", "javaAgents", "lwjglVersion", "customJar", "jarMods", "serverOverride", "server", "serverPort", "group",
   "preLaunchCommand", "postLaunchCommand", "wrapperCommand", "customEnv",
-  "windowOverride", "windowWidth", "windowHeight", "defaultAccountId",
+  "windowOverride", "windowWidth", "windowHeight", "fullscreenOverride", "forceFullscreen", "defaultAccountId",
 ] as const
 
 const CONTENT_KIND_BY_KEY: Record<BuildContentListKey, BuildContentKind> = {

@@ -1,8 +1,8 @@
-import { SettingsResolution } from "@/components/launcher/settings/settings-resolution"
-import { useMemo, useState } from "react"
-import { cn } from "@/lib/utils"
-import { IconDeviceDesktop } from "@tabler/icons-react"
-import { presetResolutions } from "@/components/launcher/settings/data"
+import { SettingsWindow } from "@/components/launcher/settings/settings-window"
+import { useEffect, useState } from "react"
+import { IconDeviceDesktop, IconRestore } from "@tabler/icons-react"
+import { isGameResolutionDimension, type GameResolution } from "@xnlc/core/game-resolution"
+import { readGameFullscreen, readGameResolution } from "@/src/hooks/use-build-launch"
 import type { Build } from "./types"
 import { useTranslation } from "react-i18next"
 
@@ -11,67 +11,107 @@ interface InstanceBuildWindowProps {
   updateBuild: (id: string, fields: Partial<Build>) => void
 }
 
-function normalizeNumber(value: string): number | undefined {
-  const parsed = parseInt(value.replace(/[^\d]/g, ""), 10)
-  if (Number.isNaN(parsed) || parsed <= 0) return undefined
-  return Math.min(parsed, 8192)
+/** Сторона окна, которую можно сохранить в сборку: целое в пределах клиента. */
+function savedDimension(value: string): number | undefined {
+  const parsed = Number(value.trim())
+  return isGameResolutionDimension(parsed) ? parsed : undefined
 }
 
 export function InstanceBuildWindow({ build, updateBuild }: InstanceBuildWindowProps) {
   const { t } = useTranslation()
-  const [useCustom, setUseCustom] = useState(false)
+  const [width, setWidth] = useState(build.windowWidth ? String(build.windowWidth) : "")
+  const [height, setHeight] = useState(build.windowHeight ? String(build.windowHeight) : "")
+  const [inherited, setInherited] = useState<GameResolution | null>(null)
+  const [sharedFullscreen, setSharedFullscreen] = useState(false)
 
-  const override = build.windowOverride === true
-  const width = build.windowWidth
-  const height = build.windowHeight
+  const fullscreenOverride = build.fullscreenOverride === true
+  const fullscreen = fullscreenOverride ? build.forceFullscreen === true : sharedFullscreen
+  const customized = build.windowOverride === true || fullscreenOverride
 
-  const matchedPreset = useMemo(() => {
-    if (!width || !height) return null
-    return presetResolutions.find(p => p.width === width && p.height === height) ?? null
-  }, [width, height])
+  // Общие настройки — значения полей, пока сборка не задала свои.
+  useEffect(() => {
+    let cancelled = false
+    Promise.all([readGameResolution(), readGameFullscreen()])
+      .then(([resolution, isFullscreen]) => {
+        if (cancelled) return
+        setInherited(resolution)
+        setSharedFullscreen(isFullscreen)
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [])
+
+  // Сборка могла измениться снаружи (агент, синхронизация) — поля идут за ней.
+  useEffect(() => {
+    setWidth(build.windowWidth ? String(build.windowWidth) : "")
+    setHeight(build.windowHeight ? String(build.windowHeight) : "")
+  }, [build.id, build.windowWidth, build.windowHeight])
+
+  const shownWidth = width || (inherited ? String(inherited.width) : "")
+  const shownHeight = height || (inherited ? String(inherited.height) : "")
+
+  /** Первая правка поля делает размер своим; вторая сторона берётся из общего. */
+  const changeWidth = (value: string) => {
+    setWidth(value)
+    const next = savedDimension(value)
+    const otherSide = savedDimension(height) ?? inherited?.height
+    if (next === undefined || otherSide === undefined) return
+    updateBuild(build.id, { windowOverride: true, windowWidth: next, windowHeight: otherSide })
+  }
+
+  const changeHeight = (value: string) => {
+    setHeight(value)
+    const next = savedDimension(value)
+    const otherSide = savedDimension(width) ?? inherited?.width
+    if (next === undefined || otherSide === undefined) return
+    updateBuild(build.id, { windowOverride: true, windowWidth: otherSide, windowHeight: next })
+  }
+
+  /** Тумблер сразу становится своей настройкой сборки. */
+  const toggleFullscreen = (next: boolean) => {
+    updateBuild(build.id, { fullscreenOverride: true, forceFullscreen: next })
+  }
+
+  /** Возвращает размер и полноэкранный режим к общим настройкам. */
+  const resetToShared = () => {
+    setWidth("")
+    setHeight("")
+    updateBuild(build.id, { windowOverride: false, fullscreenOverride: false })
+  }
 
   return (
     <div data-ui="instance-instance-build-window-div-1" data-component="instance-build-window" className="launcher-settings-panel">
       <div data-ui="instance-instance-build-window-div-2" className="flex items-center justify-between gap-4">
-        <div data-ui="instance-instance-build-window-div-3">
-          <div data-ui="instance-instance-build-window-div-4" className="launcher-settings-heading flex items-center gap-2 font-semibold text-foreground">
-            <IconDeviceDesktop className="h-5 w-5 text-primary" strokeWidth={1.75} />
-            {t("build.window.title")}
-          </div>
-          <p data-ui="instance-instance-build-window-p-1" className="mt-1 text-sm text-muted-foreground">
-            {t("build.window.desc")}
-          </p>
+        <div data-ui="instance-instance-build-window-div-4" className="launcher-settings-heading flex min-w-0 items-center gap-2 font-semibold text-foreground">
+          <IconDeviceDesktop className="h-5 w-5 text-primary" strokeWidth={1.75} />
+          {t("build.window.title")}
         </div>
-        <button data-ui="instance-instance-build-window-button-1"
-          type="button"
-          onClick={() => updateBuild(build.id, { windowOverride: !override })}
-          role="switch"
-          aria-checked={override}
-          aria-label={t("build.window.overrideOn")}
-          title={override ? t("build.window.overrideOn") : t("build.java.useLauncher")}
-          className="settings-switch"
-        >
-          <span className="settings-switch-thumb" />
-        </button>
+        {customized && (
+          <button data-ui="instance-instance-build-window-button-2"
+            type="button"
+            onClick={resetToShared}
+            aria-label={t("build.window.resetHint")}
+            title={t("build.window.resetHint")}
+            className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 text-xs font-medium text-foreground transition-colors hover:border-primary/60 hover:bg-muted"
+          >
+            <IconRestore className="h-4 w-4 text-primary" strokeWidth={1.75} />
+            {t("build.window.reset")}
+          </button>
+        )}
       </div>
 
-      {override && (
-        <div className="mt-4">
-          <SettingsResolution
-            selectedResolution={matchedPreset?.label ?? ""}
-            setSelectedResolution={label => {
-              const preset = presetResolutions.find(item => item.label === label)
-              if (preset) updateBuild(build.id, { windowWidth: preset.width, windowHeight: preset.height })
-            }}
-            useCustomResolution={useCustom}
-            setUseCustomResolution={setUseCustom}
-            customWidth={String(width ?? "")}
-            customHeight={String(height ?? "")}
-            setCustomWidth={value => updateBuild(build.id, { windowWidth: normalizeNumber(value) })}
-            setCustomHeight={value => updateBuild(build.id, { windowHeight: normalizeNumber(value) })}
-          />
-        </div>
-      )}
+      <div data-ui="instance-instance-build-window-div-5" className="mt-4">
+        <SettingsWindow
+          fullscreen={fullscreen}
+          setFullscreen={toggleFullscreen}
+          width={shownWidth}
+          height={shownHeight}
+          setWidth={changeWidth}
+          setHeight={changeHeight}
+          widthPlaceholder={inherited ? String(inherited.width) : undefined}
+          heightPlaceholder={inherited ? String(inherited.height) : undefined}
+        />
+      </div>
     </div>
   )
 }

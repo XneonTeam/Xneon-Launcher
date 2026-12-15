@@ -152,6 +152,9 @@ export type BuildJson = {
   windowOverride?: boolean
   windowWidth?: number
   windowHeight?: number
+  /** Свой полноэкранный режим этой сборки вместо общего. */
+  fullscreenOverride?: boolean
+  forceFullscreen?: boolean
   /** Аккаунт по умолчанию для этой сборки (поле живёт в типах @xnlc/types). */
   defaultAccountId?: string
   modsCount?: number
@@ -206,6 +209,8 @@ type BuildRow = {
   windowOverride: number | null
   windowWidth: number | null
   windowHeight: number | null
+  fullscreenOverride: number | null
+  forceFullscreen: number | null
   defaultAccountId: string | null
   modsCount?: number | null
   resourcepacksCount?: number | null
@@ -261,6 +266,8 @@ function rowToBuild(row: BuildRow): BuildJson {
     windowOverride: row.windowOverride === 1,
     windowWidth: row.windowWidth ?? undefined,
     windowHeight: row.windowHeight ?? undefined,
+    fullscreenOverride: row.fullscreenOverride === 1,
+    forceFullscreen: row.forceFullscreen === 1,
     defaultAccountId: row.defaultAccountId || undefined,
     modsCount: typeof row.modsCount === "number" ? row.modsCount : undefined,
     resourcepacksCount: typeof row.resourcepacksCount === "number" ? row.resourcepacksCount : undefined,
@@ -299,7 +306,7 @@ const LIGHT_COLUMNS = `id, name, description, version, modLoader, loaderVersion,
   intentPath, customVersionPath, playtime, javaOverride, javaPath, javaArgs, memoryMin, memoryMax,
   memoryMode, permGen, javaAgents, lwjglVersion, customJar, jarMods, memoryOverride,
   serverOverride, server, serverPort, [group], preLaunchCommand, postLaunchCommand,
-  wrapperCommand, customEnv, windowOverride, windowWidth, windowHeight, defaultAccountId,
+  wrapperCommand, customEnv, windowOverride, windowWidth, windowHeight, fullscreenOverride, forceFullscreen, defaultAccountId,
   modsCount, resourcepacksCount, shadersCount`
 
 export async function loadBuildsLight(): Promise<BuildLightJson[]> {
@@ -505,8 +512,8 @@ export async function saveAllBuilds(builds: Array<BuildJson | BuildLightJson>): 
  * у массового сохранения и у точечной вставки новой сборки.
  */
 const INSERT_BUILD_SQL = `
-  INSERT OR REPLACE INTO builds (id, name, description, version, modLoader, loaderVersion, customVersionPath, icon, coverImage, mods, resourcepacks, shaders, intentPath, installedMods, createdAt, source, projectSlug, modpackVersion, modpackVersionId, locked, modId, fileId, playtime, javaOverride, javaPath, javaArgs, memoryMin, memoryMax, memoryMode, memoryOverride, permGen, javaAgents, lwjglVersion, customJar, jarMods, serverOverride, server, serverPort, [group], preLaunchCommand, postLaunchCommand, wrapperCommand, customEnv, windowOverride, windowWidth, windowHeight, modsCount, resourcepacksCount, shadersCount, defaultAccountId)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  INSERT OR REPLACE INTO builds (id, name, description, version, modLoader, loaderVersion, customVersionPath, icon, coverImage, mods, resourcepacks, shaders, intentPath, installedMods, createdAt, source, projectSlug, modpackVersion, modpackVersionId, locked, modId, fileId, playtime, javaOverride, javaPath, javaArgs, memoryMin, memoryMax, memoryMode, memoryOverride, permGen, javaAgents, lwjglVersion, customJar, jarMods, serverOverride, server, serverPort, [group], preLaunchCommand, postLaunchCommand, wrapperCommand, customEnv, windowOverride, windowWidth, windowHeight, fullscreenOverride, forceFullscreen, modsCount, resourcepacksCount, shadersCount, defaultAccountId)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 /** Ленивое подготовленное выражение: `prepare` требует инициализированной БД. */
@@ -593,6 +600,8 @@ function buildInsertParams(
     build.windowOverride ? 1 : 0,
     build.windowWidth ?? null,
     build.windowHeight ?? null,
+    build.fullscreenOverride ? 1 : 0,
+    build.forceFullscreen ? 1 : 0,
     modsCount,
     resourcepacksCount,
     shadersCount,
@@ -771,6 +780,8 @@ export async function updateBuildFields(buildId: string, fields: Partial<BuildJs
     windowOverride: "windowOverride",
     windowWidth: "windowWidth",
     windowHeight: "windowHeight",
+    fullscreenOverride: "fullscreenOverride",
+    forceFullscreen: "forceFullscreen",
     defaultAccountId: "defaultAccountId",
     modsCount: "modsCount",
     resourcepacksCount: "resourcepacksCount",
@@ -843,7 +854,7 @@ export async function updateBuildFields(buildId: string, fields: Partial<BuildJs
     } else if (key === "locked") {
       // undefined означает «по умолчанию» (для модпаков инстанс заблокирован)
       stored = value === undefined ? null : value ? 1 : 0
-    } else if (key === "javaOverride" || key === "serverOverride" || key === "windowOverride" || key === "memoryOverride") {
+    } else if (key === "javaOverride" || key === "serverOverride" || key === "windowOverride" || key === "memoryOverride" || key === "fullscreenOverride" || key === "forceFullscreen") {
       stored = value ? 1 : 0
     } else if (key === "javaAgents") {
       // Список агентов — JSON-массив; пустой список хранится как '[]', а не NULL.

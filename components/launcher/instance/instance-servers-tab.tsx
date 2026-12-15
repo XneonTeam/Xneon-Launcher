@@ -10,7 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { IconChevronDown, IconChevronUp, IconCircleX, IconPlugConnected, IconPlus, IconPencil, IconRefresh, IconSearch, IconServer, IconStar, IconTrash, IconX, IconLoader2 } from "@tabler/icons-react"
 import { useAccounts } from "@/src/AccountsContext"
-import { loadLaunchSettings, resolveLaunchDimensions } from "@/src/hooks/use-build-launch"
+import { loadLaunchSettings, resolveBuildFullscreen, resolveLaunchWindow } from "@/src/hooks/use-build-launch"
 import type { Build } from "./types"
 
 interface ServerStatus {
@@ -215,7 +215,7 @@ export function InstanceServersTab({ build, updateBuild }: InstanceServersTabPro
     setConnectingIp(server.ip)
     try {
       const settings = await loadLaunchSettings()
-      const { width, height } = build.windowOverride && build.windowWidth && build.windowHeight ? { width: build.windowWidth, height: build.windowHeight } : resolveLaunchDimensions(settings)
+      const { width, height, forceFullscreen } = resolveLaunchWindow(build, settings)
 
       const intentPath = build.name ? await api.getBuildIntentPath(build.name) : undefined
 
@@ -230,6 +230,7 @@ export function InstanceServersTab({ build, updateBuild }: InstanceServersTabPro
         javaArgs: build.javaOverride ? build.javaArgs : undefined,
         width,
         height,
+        ...(forceFullscreen === undefined ? {} : { forceFullscreen }),
         buildName: build.name,
         gameDir: intentPath,
         quickPlayMultiplayer: `${status.ip}:${status.port || 25565}`,

@@ -61,7 +61,7 @@ import { loadReactModule, reactNodes } from "../helpers/react-module.mjs"
       db.exec(`CREATE TABLE builds (id TEXT PRIMARY KEY, name TEXT, description TEXT, version TEXT, modLoader TEXT, loaderVersion TEXT, icon TEXT, coverImage TEXT, mods TEXT, resourcepacks TEXT, shaders TEXT, installedMods TEXT, modsCount INTEGER, resourcepacksCount INTEGER, shadersCount INTEGER);
     CREATE TABLE shared_instances (build_id TEXT PRIMARY KEY, repository_id TEXT, branch TEXT, applied_commit TEXT, latest_commit TEXT, user_id TEXT, role TEXT, status TEXT, updated_at INTEGER);
     INSERT INTO builds (id,name,description,icon,coverImage) VALUES ('test','Моя локальная копия','Старое описание','old-icon','old-cover');`)
-      for (const column of ['intentPath TEXT', 'javaOverride INTEGER', 'javaPath TEXT', 'javaArgs TEXT', 'memoryMin TEXT', 'memoryMax TEXT', 'windowOverride INTEGER', 'windowWidth INTEGER', 'windowHeight INTEGER', 'defaultAccountId TEXT', 'serverOverride INTEGER', 'server TEXT', 'serverPort TEXT', '[group] TEXT', 'preLaunchCommand TEXT', 'postLaunchCommand TEXT', 'wrapperCommand TEXT', 'customEnv TEXT']) db.exec('ALTER TABLE builds ADD COLUMN ' + column)
+      for (const column of ['intentPath TEXT', 'javaOverride INTEGER', 'javaPath TEXT', 'javaArgs TEXT', 'memoryMin TEXT', 'memoryMax TEXT', 'windowOverride INTEGER', 'windowWidth INTEGER', 'windowHeight INTEGER', 'fullscreenOverride INTEGER', 'forceFullscreen INTEGER', 'defaultAccountId TEXT', 'serverOverride INTEGER', 'server TEXT', 'serverPort TEXT', '[group] TEXT', 'preLaunchCommand TEXT', 'postLaunchCommand TEXT', 'wrapperCommand TEXT', 'customEnv TEXT']) db.exec('ALTER TABLE builds ADD COLUMN ' + column)
       const module = { exports: {} }
       const core = {
         run: (sql, args) => db.prepare(sql).run(...args),
@@ -90,7 +90,7 @@ import { loadReactModule, reactNodes } from "../helpers/react-module.mjs"
       module.exports.finishShareInstall('test', link, { ...fields, icon: '', coverImage: '' })
       row = db.prepare('SELECT * FROM builds').get()
       assert.equal(row.icon, ''); assert.equal(row.coverImage, '')
-      const launch = { javaOverride: true, javaPath: '/usr/lib/jvm/java-21/bin/java', javaArgs: '-XX:+UseG1GC', memoryMin: '1G', memoryMax: '6G', windowOverride: true, windowWidth: 1600, windowHeight: 900, defaultAccountId: 'local-account', serverOverride: true, server: 'play.example.org', serverPort: '25565', group: 'Friends', preLaunchCommand: 'echo before', postLaunchCommand: 'echo after', wrapperCommand: '', customEnv: 'PACK_MODE=fast' }
+      const launch = { javaOverride: true, javaPath: '/usr/lib/jvm/java-21/bin/java', javaArgs: '-XX:+UseG1GC', memoryMin: '1G', memoryMax: '6G', windowOverride: true, windowWidth: 1600, windowHeight: 900, fullscreenOverride: true, forceFullscreen: true, defaultAccountId: 'local-account', serverOverride: true, server: 'play.example.org', serverPort: '25565', group: 'Friends', preLaunchCommand: 'echo before', postLaunchCommand: 'echo after', wrapperCommand: '', customEnv: 'PACK_MODE=fast' }
       module.exports.finishShareInstall('test', link, { ...fields, launch })
       row = db.prepare('SELECT * FROM builds').get()
       for (const [key, value] of Object.entries(launch)) assert.equal(row[key], typeof value === 'boolean' ? Number(value) : value)
@@ -102,7 +102,7 @@ import { loadReactModule, reactNodes } from "../helpers/react-module.mjs"
       const { serializeLaunchSettings, resolveLaunchSettings } = launchModule
       const ownerAccount = { id: 'owner-account', type: 'microsoft', username: 'Alice', uuid: 'abcd-1234', isActive: true, accessToken: 'private-access-token', refreshToken: 'private-refresh-token' }
       const sourceJava = { path: 'C:\\Java\\jdk-21\\bin\\java.exe', version: '21.0.1', vendor: 'Adoptium' }
-      const source = { javaOverride: true, javaPath: sourceJava.path, memoryMin: '1G', memoryMax: '6G', javaArgs: '-XX:+UseG1GC', windowOverride: true, windowWidth: 1600, windowHeight: 900, defaultAccountId: ownerAccount.id }
+      const source = { javaOverride: true, javaPath: sourceJava.path, memoryMin: '1G', memoryMax: '6G', javaArgs: '-XX:+UseG1GC', windowOverride: true, windowWidth: 1600, windowHeight: 900, fullscreenOverride: true, forceFullscreen: true, defaultAccountId: ownerAccount.id }
       const portable = serializeLaunchSettings(source, [ownerAccount], [sourceJava])
       assert.equal(JSON.stringify(portable).includes('private-'), false)
       assert.equal(JSON.stringify(portable).includes('owner-account'), false)
@@ -113,6 +113,7 @@ import { loadReactModule, reactNodes } from "../helpers/react-module.mjs"
       assert.equal(resolved.defaultAccountId, account.id)
       assert.equal(resolved.memoryMax, '6G')
       assert.equal(resolved.windowWidth, 1600)
+      assert.equal(resolved.forceFullscreen, true)
       assert.deepEqual(serializeLaunchSettings(resolved, [account], [java], portable), portable)
       const missing = resolveLaunchSettings(portable, [], [])
       assert.equal(missing.javaPath, '')
