@@ -18,7 +18,9 @@ export function useShare(buildId: string) {
       if (current !== generation.current) return
       if (!result.success) {
         if (result.error.code === "CANCELLED") return
-        const message = t(`share.errors.${result.error.code}`, { defaultValue: t("share.failed") })
+        const message = t(`share.errors.${result.error.code}`, { defaultValue: "" })
+          || `${t("share.failed")} · ${result.error.code}`
+        // Код ошибки помогает понять причину, когда ответ сервера ещё не переведён.
         setError(result.error.filePath ? t("share.flow.fileError", { message, path: result.error.filePath }) : message)
         return
       }

@@ -129,14 +129,16 @@ import { createRequire } from "node:module"
       assert.equal(make({ action: 'apply', stage: 'download', total: 0 }).progress, null)
     })
 
-    test('Share: причина ошибки переведена, неизвестный код заменён понятным текстом', async () => {
+    test('Share: причина ошибки переведена, неизвестный код показан рядом с понятным текстом', async () => {
       const { make, i18n } = await notificationFixture()
       const failed = make({ action: 'publish', stage: 'error', errorCode: 'PREVIEW' })
       assert.equal(failed.kind, 'error')
       assert.equal(failed.message, i18n.t('share.errors.PREVIEW'))
       assert.match(failed.title, /опубликовать/)
       const unknown = make({ action: 'apply', stage: 'error', errorCode: 'PRIVATE_SERVER_ERROR' })
-      assert.doesNotMatch(unknown.message, /share\.|PRIVATE_SERVER_ERROR/)
+      assert.doesNotMatch(unknown.message, /share\./)
+      // Код ответа сервера без перевода виден, иначе причину не диагностировать.
+      assert.match(unknown.message, /PRIVATE_SERVER_ERROR/)
     })
 
     test('Share: отмена не выглядит ошибкой, а фоновые чтения не засоряют панель', async () => {

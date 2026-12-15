@@ -13,8 +13,11 @@ export function createShareNotification(event: ShareProgress, t: TFunction): Act
   const cancelled = event.stage === "cancelled"
   const busy = !done && !failed && !cancelled
   const title = t(`share.flow.activity.${event.action}.${done ? "done" : failed ? "error" : "progress"}`)
+  const code = event.errorCode || "SHARE"
+  const localized = t(`share.errors.${code}`, { defaultValue: "" })
   const message = done ? t(`share.flow.activity.${event.action}.message`)
-    : failed ? t(`share.errors.${event.errorCode || "SHARE"}`, { defaultValue: t("share.flow.activity.error") })
+    // Неизвестный код показываем рядом с текстом: иначе причину не видно.
+    : failed ? localized || `${t("share.flow.activity.error")} · ${code}`
     : cancelled ? t("share.flow.activity.cancelled")
     : t(`share.flow.stage.${event.stage}`, { defaultValue: t("share.flow.working") })
   const measurable = busy && ["upload", "download", "verify"].includes(event.stage)
