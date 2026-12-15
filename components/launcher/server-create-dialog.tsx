@@ -20,7 +20,7 @@ import { SettingsSwitch } from "./settings/settings-switch"
 import { IconPickerModal } from "./instance/icon-picker-modal"
 import { EntityIcon } from "./instance/entity-icon"
 import type { JavaInstallation } from "./settings/types"
-import { JAVA_ARGS_PRESETS } from "./server/java-flag-presets"
+import { JAVA_ARGS_PRESETS, currentJavaFlagsPlatform, trimJavaArgsForPlatform } from "./server/java-flag-presets"
 
 interface ServerCreateDialogProps {
   open: boolean
@@ -152,7 +152,8 @@ export function ServerCreateDialog({ open, onOpenChange, onCreate }: ServerCreat
   }, [selectedVersion, spongeSupported, spongeType, modloader])
 
   const steps = customJarPath ? STEPS_CUSTOM : STEPS_FULL
-  const availablePresets = JAVA_ARGS_PRESETS
+  const platform = currentJavaFlagsPlatform()
+  const availablePresets = JAVA_ARGS_PRESETS.filter(preset => !preset.platforms || preset.platforms.includes(platform))
   const activePreset = JAVA_ARGS_PRESETS.find(preset => preset.id === argsPreset)
 
   const loaderDesc = (id: string) => t(`servers.types.${id}.desc`)
@@ -706,7 +707,7 @@ export function ServerCreateDialog({ open, onOpenChange, onCreate }: ServerCreat
                     const preset = availablePresets.find(item => item.id === value)
                     if (!preset) return
                     setArgsPreset(preset.id)
-                    setExtraJavaArgs(preset.flags)
+                    setExtraJavaArgs(trimJavaArgsForPlatform(preset.flags, platform))
                   }}
                 >
                   <SelectTrigger className="h-10 w-full rounded-xl border-border bg-muted/50 px-3.5 text-sm text-foreground">

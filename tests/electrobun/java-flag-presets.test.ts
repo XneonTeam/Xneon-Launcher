@@ -1,6 +1,6 @@
 import { test } from "bun:test"
 import { expect } from "bun:test"
-import { JAVA_ARGS_PRESETS } from "../../components/launcher/server/java-flag-presets"
+import { JAVA_ARGS_PRESETS, trimJavaArgsForPlatform } from "../../components/launcher/server/java-flag-presets"
 
 test("пресеты аргументов сервера: уникальные id и источники", () => {
   const ids = JAVA_ARGS_PRESETS.map(preset => preset.id)
@@ -16,4 +16,16 @@ test("пресеты аргументов сервера: уникальные i
     expect(preset.flags).not.toContain("-jar")
     expect(preset.flags).not.toContain("server.jar")
   }
+})
+
+test("пресеты аргументов: Linux-only наборы скрыты на Windows, чужие флаги убраны", () => {
+  const forWindows = JAVA_ARGS_PRESETS.filter(preset => !preset.platforms || preset.platforms.includes("win32"))
+  expect(forWindows.some(preset => preset.id === "aikar")).toBe(true)
+  expect(forWindows.some(preset => preset.id === "hilltty")).toBe(false)
+  expect(forWindows.some(preset => preset.id === "meowice")).toBe(false)
+  expect(forWindows.some(preset => preset.id === "obydux")).toBe(false)
+
+  expect(trimJavaArgsForPlatform("-XX:+UseNUMA -XX:+UseG1GC -Djava.security.egd=file:/dev/urandom", "win32"))
+    .toBe("-XX:+UseG1GC")
+  expect(trimJavaArgsForPlatform("-XX:+UseNUMA", "linux")).toBe("-XX:+UseNUMA")
 })
