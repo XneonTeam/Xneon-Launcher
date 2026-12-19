@@ -57,7 +57,8 @@ if (!repo) {
 }
 
 const cli = path.join(repo, "package", "src", "mobile", "cli.ts")
-const rest = args.length ? args : ["diag"]
+const withSources = args.includes('--sources')
+const rest = args.length ? args.filter(arg => arg !== '--sources') : ["diag"]
 // Возвращает useWideViewPort/loadWithOverviewMode в ElectrobunActivity.kt
 // (прежняя схема масштабирования десктопной сетки 1420px из index.html).
 const preload = ["--preload", path.join(import.meta.dir, "android-webview-overlay.mjs")]
@@ -84,7 +85,14 @@ if (!env.GRADLE_HOME && !Bun.which('gradle') && ['build','dev','doctor'].include
   }
   env.GRADLE_HOME = path.dirname(path.dirname(findGradle()))
 }
+const started = Date.now()
 const result = spawnSync(process.execPath, [...preload, cli, 'android', ...rest, `--root=${root}`], {
   cwd: repo, stdio: 'inherit', env: { ...env, ELECTROBUN_ANDROID_REPO: repo, XNLC_ANDROID_TARGET: '1' },
 })
+if (withSources && result.status === 0) {
+  const output = path.join(root, 'release-electrobun', env.XNEON_ARTIFACT_CHANNEL || 'stable', 'android')
+  const archive = spawnSync(windows ? 'python' : 'python3', ['scripts/android-sources.py', repo, output, String(started)], {cwd: root, stdio: 'inherit'})
+  if (archive.error) throw archive.error
+  process.exit(archive.status ?? 1)
+}
 process.exit(result.status ?? 1)

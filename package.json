@@ -63,6 +63,7 @@
     "android:doctor": "bun scripts/android.mjs doctor",
     "android:init": "bun scripts/android.mjs init",
     "android:build": "bun run prepare:desktop && bun run build:renderer && bun scripts/android.mjs build --apk",
+    "android:dist": "bun run prepare:desktop && bun run build:renderer && bun scripts/android.mjs build --apk --sources",
     "android:dev": "bun run build:renderer && bun scripts/android.mjs dev",
     "test:prepare": "bun scripts/gen-repository-identity.ts && bun scripts/electrobun.mjs prepare && bun scripts/gen-credentials.mjs && bun scripts/gen-agent-ipc-catalog.mjs && bun run --filter \"@xnlc/*\" build && bun scripts/build-electrobun-tests.mjs",
     "test:desktop": "bun run test:prepare && bun test tests/electrobun",
