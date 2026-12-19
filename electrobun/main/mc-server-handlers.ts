@@ -14,6 +14,7 @@ import { dbHelpers, type McServerRow } from "../db"
 import { serverManager, ensureServerJar, analyzeServerJar } from "@xnlc/servers"
 import { readProcessMetrics } from "../platform/process-metrics"
 import type { DownloadProgress } from "@xnlc/servers"
+import { isAndroidPlatform, androidLimitations } from "../platform/android"
 import { xnConnectManager } from "./xn-connect-manager"
 import {
   downloadBuffer,
@@ -432,7 +433,7 @@ export function registerMcServerHandlers() {
         prefix: path.basename(picked.filePath, ".zip"),
         include,
       })
-      await archiveService.pack(sources, picked.filePath)
+      await picked.write(file => archiveService.pack(sources, file))
       return { success: true, path: picked.filePath }
     } catch (error) {
       return opFailure(error)
@@ -478,6 +479,9 @@ export function registerMcServerHandlers() {
   })
 
   registerMcServerHandler("mc-server:start", async (_event, id: string) => {
+    // Android не может исполнить java из каталога приложения: хостинг серверов
+    // недоступен, пока нет встроенного JVM-рантайма.
+    if (isAndroidPlatform) throw new Error(androidLimitations.serverHosting)
     // Повторный клик по «Запустить» не поднимает второй процесс.
     if (pendingServerStarts.has(id) || serverManager.isRunning(id)) return
 
@@ -687,7 +691,7 @@ export function registerMcServerHandlers() {
     const serverDir = getServerDir(id)
     if (fs.existsSync(serverDir)) {
       const { shell } = await import("../platform/desktop")
-      shell.openPath(serverDir)
+      await shell.openPath(serverDir)
     }
   })
 

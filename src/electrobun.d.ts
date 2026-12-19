@@ -18,6 +18,16 @@ import type { ElectrobunAPI } from '@xnlc/types'
 // Перенос сборок: getDataMoveStatus/restartForDataMove — из общего IPC-контракта.
 export {}
 
+declare global {
+  interface Window {
+    /**
+     * Платформа рендерера. Android-preload Electrobun выставляет `"android"`;
+     * на десктопе значение может отсутствовать.
+     */
+    __electrobunPlatform?: string
+  }
+}
+
 // startupReady/startupThemeSnapshot объявлены в общем контракте @xnlc/types.
 // getSettings(keys) читает разрешённые настройки одним IPC; секреты AI исключены в main.
 // ── Launcher Extra API ─────────────────────────────────────

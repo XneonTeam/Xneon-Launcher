@@ -320,6 +320,7 @@ import * as sharedUrls from "../../packages/xnlc-urls/src/index.ts"
         './builds/modpack-persistence': { assertBuildMetadataIdle: () => { if (busy) throw new Error('MODPACK_BUSY') } },
         './external-links': {}, './errors': {}, './runtime': {}, './import': {}, './java-discovery': {}, '@xnlc/core/retry': {},
         '../platform/desktop': { rpcRegistry: { handle: (name, handler) => handlers.set(name, handler) } },
+        '../platform/android': { isAndroidPlatform: false, androidLimitations: {} },
         './builds/helpers': { isLoaderSelectionFieldChange: () => true, cleanupReplacedLoaderArtifacts: async () => {}, cleanupReplacedLoaderArtifactsForBuilds: async () => {} },
         '../db': { dbHelpers: {
           findBuildById: async () => { busy = true; return { id: 'build', name: 'Pack' } },

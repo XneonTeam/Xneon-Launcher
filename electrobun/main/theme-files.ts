@@ -45,7 +45,7 @@ export function registerThemeFiles() {
   rpcRegistry.handle("theme:local-import", async () => {
     const win = getMainWindow()
     if (!win) return null
-    const result = await dialog.showOpenDialog(win, { properties: ["openFile"], filters: [{ name: "Xneon Theme", extensions: ["xntheme"] }] })
+    const result = await dialog.showOpenDialog(win, { properties: ["openFile"], filters: [{ name: "Xneon Launcher Theme", extensions: ["xntheme"] }] })
     if (result.canceled || !result.filePaths[0]) return null
     const file = result.filePaths[0]
     if (path.extname(file).toLowerCase() !== ".xntheme" || (await fs.stat(file)).size > 512 * 1024 * 1024) throw new Error("Unsupported or oversized theme archive")
@@ -55,9 +55,9 @@ export function registerThemeFiles() {
     if (!theme || typeof theme.name !== "string" || format !== "xntheme") throw new Error("Invalid theme export")
     const win = getMainWindow()
     if (!win) return false
-    const result = await dialog.showSaveDialog(win, { defaultPath: `${theme.name.replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").slice(0, 80) || "theme"}.${format}`, filters: [{ name: "Xneon Theme", extensions: [format] }] })
+    const result = await dialog.showSaveDialog(win, { defaultPath: `${theme.name.replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").slice(0, 80) || "theme"}.${format}`, filters: [{ name: "Xneon Launcher Theme", extensions: [format] }] })
     if (result.canceled || !result.filePath) return false
-    await createThemeBundle(theme, directory(), result.filePath)
+    await result.write(file => createThemeBundle(theme, directory(), file))
     return true
   })
   const startWatcher = () => {

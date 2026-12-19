@@ -759,19 +759,19 @@ export function registerBuildHandlers() {
       // В манифест попадает только переносимая иконка: локальный маркер или
       // session URL другой машине бесполезны.
       const icon = buildRow?.icon ? await embeddedContentIcon(buildRow.icon).catch(() => "") : ""
-      await exportBuildArchive({
+      await picked.write(outputPath => exportBuildArchive({
         intentPath,
         buildDirName: path.basename(intentPath),
         label: buildNameLabel || dirName,
         format,
         selection: options.selection ?? null,
         blocked: options.blocked ?? null,
-        outputPath: picked.filePath,
+        outputPath,
         build: buildRow ? { ...buildRow, icon } : null,
         onProgress: (done, total) => {
           sendToRenderer("build:export-progress", { current: done, total })
         },
-      })
+      }))
       return { success: true, path: picked.filePath }
     } catch (error) {
       return opFailure(error)
@@ -914,7 +914,7 @@ export function registerBuildHandlers() {
         ].join("\n")
       }
 
-      await fs.writeFile(picked.filePath, content, "utf-8")
+      await picked.write(file => fs.writeFile(file, content, "utf-8"))
       return { success: true, path: picked.filePath }
     } catch (error) {
       return opFailure(error)

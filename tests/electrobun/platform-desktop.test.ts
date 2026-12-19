@@ -406,17 +406,21 @@ import packageJson from "../../package.json"
     const errors = []
     const file = "C:\\bundle\\Resources\\app\\native\\nfd\\win32-x64\\nfd.dll"
     const module = { exports: {} }
+    // Импорт nfd теперь ленивый (`nativeFileDialog()`), чтобы Android не грузил
+    // .dll/.so при старте; в VM-песочнице модуль подставляем той же функцией.
+    const nfd = {
+      setLibraryPath: directory => calls.push(["library", directory]),
+      getBackendName: () => { calls.push(["backend"]); return backend },
+      saveFile: async options => { calls.push(["save", options]); if (error) throw error; return selected },
+    }
     vm.runInNewContext(saveCode, {
       module, exports: module.exports, path: path.win32,
       process: { platform: "win32" },
       nativeFileDialogLibraryPath: () => file,
+      nativeFileDialog: () => nfd,
       existsSync: name => { assert.equal(name, file); return exists },
       console: { error: (...args) => errors.push(args) },
-      nfd: {
-        setLibraryPath: directory => calls.push(["library", directory]),
-        getBackendName: () => { calls.push(["backend"]); return backend },
-        saveFile: async options => { calls.push(["save", options]); if (error) throw error; return selected },
-      },
+      nfd,
       powershell: "powershell.exe", startup: [],
       exec: () => { throw new Error("PowerShell save dialog must not be used") },
     })

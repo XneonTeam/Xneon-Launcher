@@ -13,6 +13,7 @@ import { xnConnectManager } from "./xn-connect-manager"
 import { markIpcRegistrationComplete } from "../platform/ipc"
 import { logRuntime } from "./runtime"
 import { unixUpdateStartupBarrier } from "../platform/unix-update-startup-barrier"
+import { detectAppPlatform } from "../platform/android"
 
 configureLauncherScan()
 
@@ -84,7 +85,10 @@ void registerDeferredHandlers()
   .finally(() => markIpcRegistrationComplete())
 
 import("@xnlc/mods").catch(() => {})
-void unixUpdateStartupBarrier.wait().then(() => import("./discord-rpc.js")).catch(() => {})
+// Discord RPC работает через локальный сокет Discord-клиента; на Android его нет.
+if (detectAppPlatform() !== "android") {
+  void unixUpdateStartupBarrier.wait().then(() => import("./discord-rpc.js")).catch(() => {})
+}
 
 /**
  * При выходе закрываем туннели XN-Connect: метод существовал, но не вызывался,

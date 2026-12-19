@@ -1,3 +1,5 @@
+import { androidThemeSnapshot } from "../lib/android-control-theme"
+import { isAndroidRenderer } from "../lib/app-platform"
 import { installDesktopApi, desktopRpc, stageLocalFile } from './platform/renderer'
 import i18n from 'i18next'
 import { localizeImportProgress } from '../lib/import-progress-text'
@@ -149,6 +151,7 @@ installDesktopApi({
 
   // ── News ───────────────────────────────────────────────
   fetchMinecraftNews: invoke('fetch:minecraft-news'),
+  openNewsReader: invoke('news:open-reader'),
   fetchLauncherNews: (url?: string) => desktopRpc.invoke('fetch:launcher-news', url) as Promise<LauncherNewsEntry[]>,
 
   // ── Database ───────────────────────────────────────────
@@ -266,7 +269,10 @@ installDesktopApi({
   // ── Settings ───────────────────────────────────────────
   getSetting: (key: string) => desktopRpc.invoke('settings:get', key) as Promise<string | undefined>,
   getSettings: (keys: string[]) => desktopRpc.invoke('settings:get-many', keys) as Promise<Record<string, string | undefined>>,
-  setSetting: (key: string, value: string) => desktopRpc.invoke('settings:set', key, value) as Promise<void>,
+  setSetting: (key: string, value: string) => desktopRpc.invoke('settings:set', key,
+    key === '_startupThemeSnapshot' && isAndroidRenderer() ? androidThemeSnapshot(value) : value) as Promise<void>,
+  importLayout: invoke('layouts:import'),
+  exportLayout: (layout: string) => desktopRpc.invoke('layouts:export', layout) as Promise<boolean>,
   getTotalMemory: invoke('system:get-total-memory'),
 
   // ── Servers ────────────────────────────────────────────

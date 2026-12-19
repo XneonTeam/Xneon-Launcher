@@ -17,10 +17,15 @@ import { consumeOpenTab, consumePlayLast, setLauncherIntentHandler } from "./lau
 import { refreshJumpList } from "./jumplist"
 import { unixUpdateStartupBarrier } from "../platform/unix-update-startup-barrier"
 import { confirmUnixUpdateStartup } from "./unix-update-lifecycle"
+import { detectAppPlatform } from "../platform/android"
 
 async function registerPlatformUpdater() {
-  if (process.platform === "win32") registerUpdater()
-  else (await import("./unix-updater")).registerUnixUpdater()
+  const platform = detectAppPlatform()
+  if (platform === "windows") registerUpdater()
+  else if (platform === "android") {
+    const { registerAndroidUpdater } = await import("./updater-android")
+    registerAndroidUpdater()
+  } else (await import("./unix-updater")).registerUnixUpdater()
 }
 
 let finishStartup: (error: string | null) => void
@@ -119,16 +124,19 @@ async function startLauncher() {
   void migrateLegacyContentIcons().catch(error => logRuntime(`[Icons] ${error instanceof Error ? error.message : String(error)}`))
   // Задачи панели задач читают lastLaunched/language из базы, поэтому после initDatabase().
   void refreshJumpList()
-  void import("./remote-servers/index.js").then(({ startRemoteServerHosts }) => {
-    const refresh = () => {
-      if (!launcherOperations.blocked) void launcherOperations.run(startRemoteServerHosts)
-    }
-    refresh()
-    const timer = setInterval(refresh, 15000)
-    timer.unref()
-  }).catch((error: unknown) => {
-    logRuntime(`[Remote servers] Could not initialize hosts: ${error instanceof Error ? error.message : String(error)}`)
-  })
+  // Android не хостит серверы: XN-Connect hosts поднимать нечего.
+  if (detectAppPlatform() !== "android") {
+    void import("./remote-servers/index.js").then(({ startRemoteServerHosts }) => {
+      const refresh = () => {
+        if (!launcherOperations.blocked) void launcherOperations.run(startRemoteServerHosts)
+      }
+      refresh()
+      const timer = setInterval(refresh, 15000)
+      timer.unref()
+    }).catch((error: unknown) => {
+      logRuntime(`[Remote servers] Could not initialize hosts: ${error instanceof Error ? error.message : String(error)}`)
+    })
+  }
   void launcherOperations.run(refreshAuthServersInBackground).catch(error => logRuntime(`[Authlib] ${String(error)}`))
 
   // Каталог инстансов нужен миграции: она переименовывает папки сборок,

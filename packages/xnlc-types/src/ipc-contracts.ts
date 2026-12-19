@@ -136,7 +136,16 @@ import type {
 // ── IPC Invoke Channel Map ──────────────────────────────────
 // Maps channel name → { args: tuple of arguments, return: return type }
 
+type ReaderBounds = { x: number; y: number; width: number; height: number; radius: number }
+export type NewsReaderRequest = { id: string } & (
+  | { action: 'open'; url: string; bounds: ReaderBounds; script: string }
+  | { action: 'resize'; bounds: ReaderBounds }
+  | { action: 'theme'; script: string }
+  | { action: 'close' }
+)
+
 export interface IpcInvokeMap {
+  "news:open-reader": { args: [article: NewsReaderRequest]; return: boolean }
   "share:cancel-install": { args: [requestId: string]; return: boolean }
   "share:execute": { args: [request: import("./share-types.js").ShareRequest]; return: import("./share-types.js").ShareResult }
   "mc-server:remote": { args: [request: import("./remote-server-types.js").RemoteServerRequest]; return: import("./remote-server-types.js").RemoteServerResponse }
@@ -387,6 +396,8 @@ export interface IpcInvokeMap {
   "settings:get": { args: [key: string]; return: string | undefined }
   "settings:get-many": { args: [keys: string[]]; return: Record<string, string | undefined> }
   "settings:set": { args: [key: string, value: string]; return: void }
+  "layouts:import": { args: []; return: string | null }
+  "layouts:export": { args: [layout: string]; return: boolean }
 
   // ── Content ──
 
@@ -412,7 +423,7 @@ export interface IpcInvokeMap {
 
   // ── Shell ──
   "shell:open-external": { args: [url: string]; return: void }
-  "shell:open-launcher-folder": { args: []; return: void }
+  "shell:open-launcher-folder": { args: [parts?: string[]]; return: { name: string; directory: boolean }[] | void }
   "shell:open-path": { args: [dirPath: string]; return: void }
 
   // ── Servers ──
@@ -609,6 +620,7 @@ export interface IpcEventMap {
 // The ElectrobunAPIExplicit below is derived from it and used by preload.ts and electrobun.d.ts.
 
 export interface ElectrobunAPIExplicit {
+  openNewsReader: (article: NewsReaderRequest) => Promise<boolean>
   shareExecute: (request: import("./share-types.js").ShareRequest) => Promise<import("./share-types.js").ShareResult>
   mcServerRemote: (request: import("./remote-server-types.js").RemoteServerRequest) => Promise<import("./remote-server-types.js").RemoteServerResponse>
   mcServerHistory: (id: string, command: ServerHistoryCommand) => Promise<ServerHistoryResponse>
@@ -733,9 +745,12 @@ export interface ElectrobunAPIExplicit {
   onMinecraftData: (callback: (message: string) => void) => CleanupFn
   onMinecraftDownloadStatus: (callback: (progress: MinecraftProgress) => void) => CleanupFn
   onMinecraftClose: (callback: (info: MinecraftCloseInfo) => void) => CleanupFn
+
   getSetting: (key: string) => Promise<string | undefined>
   getSettings: (keys: string[]) => Promise<Record<string, string | undefined>>
   setSetting: (key: string, value: string) => Promise<void>
+  importLayout: () => Promise<string | null>
+  exportLayout: (layout: string) => Promise<boolean>
   getBuildIntentPath: (buildId: string) => Promise<string>
   getDataMoveStatus: () => Promise<{ pendingRoot?: string; error?: string }>
   restartForDataMove: () => Promise<{ success: boolean; error?: string }>
@@ -766,7 +781,7 @@ export interface ElectrobunAPIExplicit {
   onBuildExportProgress: (callback: (progress: { current: number; total: number }) => void) => CleanupFn
   onContentDownloadProgress: (callback: (progress: ContentDownloadProgress) => void) => CleanupFn
   openExternal: (url: string) => Promise<void>
-  openLauncherFolder: () => Promise<void>
+  openLauncherFolder: (parts?: string[]) => Promise<{ name: string; directory: boolean }[] | void>
   openPath: (dirPath: string) => Promise<void>
   detectJavaInstallations: (force?: boolean) => Promise<JavaDetectResult[]>
   pickJavaFile: () => Promise<string | null>

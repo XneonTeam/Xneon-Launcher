@@ -1,4 +1,6 @@
 import { toErrorMessage } from "./errors"
+import { isAndroidPlatform } from '../platform/android'
+import { androidRunning, launchAndroidGame, stopAndroidGame } from './android-game'
 import { getMinecraftResourceRoot } from "./shared-game-cache"
 import type { AuthSession, VersionInfo } from "@xnlc/core" with { "resolution-mode": "import" }
 import type { MinecraftLaunchParams } from "@xnlc/types" with { "resolution-mode": "import" }
@@ -264,7 +266,7 @@ export async function launchMinecraft(options: MinecraftLaunchParams): Promise<L
   const request = resolveLaunchRequest(toLaunchRequestOptions(options))
 
   try {
-    if (isLaunchActive()) {
+    if (isAndroidPlatform ? await androidRunning() : isLaunchActive()) {
       return { success: false, error: "Minecraft is already launching or running" }
     }
 
@@ -304,11 +306,12 @@ export async function launchMinecraft(options: MinecraftLaunchParams): Promise<L
       customVersionPath: options.customVersionPath,
     }
 
+    if (isAndroidPlatform) return await launchAndroidGame(launchAccount, extendedRequest)
     return await runLaunchWorker(launchAccount, extendedRequest)
   } catch (error) {
     const errorMessage = toErrorMessage(error)
     console.error("Launch failed:", errorMessage)
-    clearLaunchState()
+    if (!isAndroidPlatform) clearLaunchState()
     return { success: false, error: errorMessage }
   }
 }
@@ -320,9 +323,10 @@ const launchHandlers: IpcHandlerDef[] = [
 
   rawHandler("minecraft:get-game-dir", async () => getGameDir()),
 
-  rawHandler("minecraft:is-running", async () => isLaunchActive()),
+  rawHandler("minecraft:is-running", async () => isAndroidPlatform ? androidRunning() : isLaunchActive()),
 
   rawHandler("minecraft:stop", async () => {
+    if (isAndroidPlatform) return stopAndroidGame()
     if (!isLaunchActive()) {
       clearLaunchState()
       return

@@ -24,6 +24,8 @@ import { fetchWithRetry } from "@xnlc/core/retry"
 import type { LoaderType, VersionSelection } from "@xnlc/core"
 import type { LauncherNewsEntry } from "@xnlc/types"
 import { SERVICE_URLS } from "@xnlc/urls"
+import { isAndroidPlatform, androidLimitations } from "../platform/android"
+import { listLauncherFolder } from "./launcher-folder"
 
 const MOJANG_BASE = SERVICE_URLS.minecraftNews
 
@@ -152,6 +154,14 @@ export function registerSystemHandlers() {
     } catch {
       return []
     }
+  })
+
+  rpcRegistry.handle('news:open-reader', async (_event, article) => {
+    if (!isAndroidPlatform) return false
+    if (article.action !== 'open') return (await import('./android-game')).openAndroidReader(article)
+    const url = new URL(article.url)
+    if (url.protocol !== 'https:' || url.username || url.password) return false
+    return (await import('./android-game')).openAndroidReader({...article,url:url.href})
   })
 
   rpcRegistry.handle("fetch:launcher-news", async (_event, customUrl?: string) => {
@@ -318,16 +328,25 @@ export function registerSystemHandlers() {
   registerSettingsHandlers()
 
   rpcRegistry.handle("shell:open-external", (_event, url: string) => openExternalLink(url))
-  rpcRegistry.handle("shell:open-launcher-folder", async (): Promise<void> => {
+  rpcRegistry.handle("shell:open-launcher-folder", async (_event, parts: string[] = []) => {
     const launcherDir = await dbHelpers.getLauncherDirectory()
-    await shell.openPath(launcherDir)
+    if (isAndroidPlatform) {
+      if (!parts.length && await (await import('./android-game')).openAndroidFolder()) return
+      return listLauncherFolder(launcherDir, parts)
+    }
+    const error = await shell.openPath(launcherDir)
+    if (error) throw new Error(error)
   })
 
   rpcRegistry.handle("shell:open-path", async (_event, dirPath: string): Promise<void> => {
-    await shell.openPath(dirPath)
+    const error = await shell.openPath(dirPath)
+    if (error) throw new Error(error)
   })
 
   rpcRegistry.handle("java:detect", async (_event, force?: boolean): Promise<JavaDetectEntry[]> => {
+    // На Android системной Java нет, а сканирование реестра/PATH только
+    // запускает `java.exe` в пустоту. Рантайм игры будет встроенным.
+    if (isAndroidPlatform) return []
     // Кэш + in-flight: повторные вызовы из разных экранов больше не запускают
     // скан реестра и java.exe заново (см. detectJavaInstallations).
     return detectJavaInstallations(force === true)
@@ -345,6 +364,10 @@ export function registerSystemHandlers() {
   })
 
   rpcRegistry.handle("java:pick-file", async (): Promise<string | null> => {
+    if (isAndroidPlatform) {
+      console.warn(`[Java] ${androidLimitations.javaDiscovery}`)
+      return null
+    }
     const win = getMainWindow()
     if (!win) return null
     const result = await dialog.showOpenDialog(win, {
@@ -357,6 +380,7 @@ export function registerSystemHandlers() {
   })
 
   rpcRegistry.handle("java:pick-agent-jar", async (): Promise<string | null> => {
+    if (isAndroidPlatform) return null
     const win = getMainWindow()
     if (!win) return null
     const result = await dialog.showOpenDialog(win, {

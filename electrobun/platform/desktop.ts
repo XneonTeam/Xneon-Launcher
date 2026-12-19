@@ -15,6 +15,8 @@ import { launcherOperations } from "./operation-gate"
 import { launcherShutdown, registerShutdownTask, SHUTDOWN_PRIORITY } from "./shutdown"
 import { launcherEntryUrl } from "./dev-renderer"
 import { startNativeSmokeProbe } from "./native-smoke-probe"
+import { isAndroidPlatform, resolveAndroidPaths, androidLauncherDataRoot } from "./android"
+import { documentId, saveDocument } from './android-documents'
 
 declare const XNEON_DEV_HMR: boolean
 
@@ -23,11 +25,18 @@ export { net, protocol } from "./assets"
 export { nativeImage } from "./image"
 export { safeStorage } from "./windows-native"
 
-const paths: Record<string, string> = {
-  home: os.homedir(),
-  appData: process.env.APPDATA || path.join(os.homedir(), ".config"),
-  temp: os.tmpdir(),
-}
+/**
+ * На Android у процесса нет ни `~`, ни `APPDATA`, ни `/tmp` в привычном виде:
+ * домашний каталог и кэш приходят от Kotlin-хоста и живут внутри APK-песочницы.
+ */
+const androidPaths = isAndroidPlatform ? resolveAndroidPaths() : null
+const paths: Record<string, string> = androidPaths
+  ? { home: androidPaths.home, appData: androidPaths.home, temp: androidPaths.cache }
+  : {
+      home: os.homedir(),
+      appData: process.env.APPDATA || path.join(os.homedir(), ".config"),
+      temp: os.tmpdir(),
+    }
 const build = BuildConfig.getSync()
 const appUserModelId = build.runtime?.appUserModelId
 // AUMID нужен и в dev: задачи Windows Jump List регистрируются под ним, и без
@@ -112,12 +121,18 @@ function eventUrl(event: unknown): string | null {
   return detailUrl(data) ?? detailUrl(event)
 }
 
-/** Навигация внутри собственных views лаунчера — её не уводим в браузер. */
+/**
+ * На Android Electrobun отдаёт `views://launcher/index.html` как
+ * `https://appassets.local/views/launcher/index.html`: навигацию по этому хосту
+ * тоже считаем внутренней, иначе восстановление процесса/переходы уводят
+ * страницу лаунчера во внешний браузер.
+ */
 function isAppNavigation(url: string, base: string) {
   try {
     const target = new URL(url)
     const app = new URL(base)
-    return target.protocol === app.protocol && target.host === app.host
+    if (target.protocol === app.protocol && target.host === app.host) return true
+    return isAndroidPlatform && target.protocol === "https:" && target.host === "appassets.local"
   } catch {
     return false
   }
@@ -303,7 +318,15 @@ export const shell = {
       throw new Error("Could not open external URL")
     }
   },
-  async openPath(file: string) { return Utils.openPath(file) ? "" : "Could not open path" },
+  async openPath(file: string) {
+    if (isAndroidPlatform) {
+      const id = documentId(androidLauncherDataRoot(), file)
+      const {openAndroidFolder} = await import('../main/android-game')
+      if (!await openAndroidFolder(id)) throw new Error('Could not open document')
+      return ''
+    }
+    return Utils.openPath(file) ? '' : 'Could not open path'
+  },
   showItemInFolder: Utils.showItemInFolder,
 }
 
@@ -311,17 +334,40 @@ type DialogOptions = { properties?: string[]; defaultPath?: string; title?: stri
 export const dialog = {
   async showOpenDialog(_window: DesktopWindow, options: DialogOptions) {
     const directory = Boolean(options.properties?.includes("openDirectory"))
-    const filePaths = await Utils.openFileDialog({
-      startingFolder: options.defaultPath ?? os.homedir(),
+    let filePaths = await Utils.openFileDialog({
+      startingFolder: options.defaultPath ?? app.getPath("home"),
       canChooseFiles: !directory,
       canChooseDirectory: directory,
       allowsMultipleSelection: Boolean(options.properties?.includes("multiSelections")),
       allowedFileTypes: options.filters?.flatMap(filter => filter.extensions).join(",") || "*",
     })
+    if (isAndroidPlatform && filePaths.length) {
+      const {stageAndroidDocuments} = await import('../main/android-game')
+      filePaths = await stageAndroidDocuments(filePaths,directory)
+    }
     return { canceled: filePaths.length === 0, filePaths }
   },
-  showSaveDialog(_window: DesktopWindow, options: DialogOptions) {
-    return saveFile(options.defaultPath, options.filters)
+  async showSaveDialog(_window: DesktopWindow, options: DialogOptions) {
+    if (androidPaths) {
+      const {documents, grant} = await import('../main/layout-documents')
+      const saf = documents()
+      const name = path.basename(options.defaultPath || 'export.bin')
+      const uri = (await saf.pick({mode:'create', name, mimeType:'application/octet-stream'}, grant))?.[0]?.uri
+      return {canceled:!uri, filePath:uri, async write(produce:(file:string)=>Promise<unknown>) {
+        if (!uri) throw new Error('Export cancelled')
+        await saveDocument(androidPaths!.cache, name, produce, async file => {
+          const writer = (await saf.write(uri,grant)).getWriter()
+          try {
+            for await (const chunk of Bun.file(file).stream()) {
+              for (let i = 0; i < chunk.length; i += 65536) await writer.write(chunk.subarray(i, i + 65536))
+            }
+            await writer.close()
+          } catch (error) { await writer.abort().catch(()=>{}); throw error }
+        })
+      }}
+    }
+    const result = await saveFile(options.defaultPath, options.filters)
+    return {...result, write: (produce:(file:string)=>Promise<unknown>) => produce(result.filePath!)}
   },
 }
 export const clipboard = {

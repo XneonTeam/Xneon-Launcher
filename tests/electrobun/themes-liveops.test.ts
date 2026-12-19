@@ -188,6 +188,8 @@ import { loadReactModule, reactNodes } from "../helpers/react-module.mjs"
         "./runtime": { sendToRenderer: (channel, payload) => notifications.push([channel, payload]) },
         "./liveops": { selectLiveopsTheme: async ref => selections.push(ref) },
         "./jumplist": { refreshJumpList: async () => {} },
+        "../platform/android": { detectAppPlatform: () => "windows" },
+        "./layout-documents": { importLayoutDocument: async () => null, exportLayoutDocument: async () => false },
         "../../lib/liveops-theme-refs": refs,
       })
       registerSettingsHandlers()

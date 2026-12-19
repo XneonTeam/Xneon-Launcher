@@ -1,6 +1,6 @@
 // ============================================================
 // XNLC — Authlib-Injector: server resolve & metadata
-// Нативная реализация locateServer + fetchMetadata для Xneon:
+// Нативная реализация locateServer + fetchMetadata для Xneon Launcher:
 //   1. нормализация URL (https по умолчанию);
 //   2. GET исходного URL;
 //   3. header x-authlib-injector-api-location → реальный API root
