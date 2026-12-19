@@ -114,7 +114,7 @@ Microsoft OAuth использует явно настроенный `microsoftC
 Это независимые сценарии: OAuth — стандартный вход Minecraft через Live
 `oauth20_authorize.srf`/`oauth20_token.srf`, desktop redirect и scope
 `service::user.auth.xboxlive.com::MBI_SSL`; Device Code — зарегистрированное
-приложение Xneon через consumers v2 и scopes `XboxLive.SignIn XboxLive.offline_access`.
+приложение Xneon Launcher через consumers v2 и scopes `XboxLive.SignIn XboxLive.offline_access`.
 Client ID явно задаются отдельно, между способами не подставляются. Client Secret
 desktop-приложению не нужен. Оба способа выбираются вручную; ошибки авторизации
 не запускают другой способ автоматически. Проверки согласия, регистрации и

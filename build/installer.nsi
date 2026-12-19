@@ -314,7 +314,7 @@ FunctionEnd
 ; ключ в HKCU и запуск лаунчера из $INSTDIR.
 ; ---------------------------------------------------------------------------
 Function WriteSchemeRegistry
-  WriteRegStr HKCU "${SCHEME_KEY}" "" "URL:Xneon Protocol"
+  WriteRegStr HKCU "${SCHEME_KEY}" "" "URL:Xneon Launcher Protocol"
   WriteRegStr HKCU "${SCHEME_KEY}" "URL Protocol" ""
   WriteRegStr HKCU "${SCHEME_KEY}\DefaultIcon" "" "${LAUNCH_EXE},0"
   WriteRegStr HKCU "${SCHEME_KEY}\shell\open\command" "" '"${LAUNCH_EXE}" "%1"'

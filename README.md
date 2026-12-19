@@ -137,9 +137,9 @@ bun run package
 
 ## Импорт из других лаунчеров
 
-Локальный импорт поддерживает архивы Modrinth (`.mrpack`), CurseForge (ZIP с `manifest.json`) и сборок, экспортированных из Xneon (ZIP с `xnlauncher.json`). Произвольные архивы готовых клиентских версий этим способом не импортируются.
+Локальный импорт поддерживает архивы Modrinth (`.mrpack`), CurseForge (ZIP с `manifest.json`) и сборок, экспортированных из Xneon Launcher (ZIP с `xnlauncher.json`). Произвольные архивы готовых клиентских версий этим способом не импортируются.
 
-Xneon автоматически обнаружит установленные сборки из:
+Xneon Launcher автоматически обнаружит установленные сборки из:
 
 | Лаунчер | Windows | macOS | Linux |
 |---------|---------|-------|-------|
@@ -153,14 +153,14 @@ Xneon автоматически обнаружит установленные �
 
 ### Что переносится вместе со сборкой
 
-При импорте создаётся отдельная сборка Xneon с названием и иконкой исходной. В неё копируются:
+При импорте создаётся отдельная сборка Xneon Launcher с названием и иконкой исходной. В неё копируются:
 
 - моды, ресурспаки и шейдеры;
 - миры, настройки, скриншоты и остальные файлы игровой папки;
 - выбранный профиль из общего каталога `versions` другого лаунчера: JSON, JAR и наследование через `inheritsFrom`;
 - версия Minecraft, загрузчик и его версия.
 
-Профили `versions` переносятся из Prism Launcher, MultiMC, PolyMC, GDLauncher Carbon, XMCL, Modrinth App и Millida Launcher. После импорта такой профиль используется `@xnlc/core` через `customVersionPath` и доступен сборке для запуска. При ручной смене Minecraft или загрузчика в Xneon привязка к импортированному профилю сбрасывается.
+Профили `versions` переносятся из Prism Launcher, MultiMC, PolyMC, GDLauncher Carbon, XMCL, Modrinth App и Millida Launcher. После импорта такой профиль используется `@xnlc/core` через `customVersionPath` и доступен сборке для запуска. При ручной смене Minecraft или загрузчика в Xneon Launcher привязка к импортированному профилю сбрасывается.
 
 Если лаунчер установлен в нестандартном месте, в окне импорта можно вручную выбрать его корневую папку, каталог сборок или одну конкретную сборку. Для Modrinth App можно указать корень данных, `profiles` или `app.db`; для Millida — корень данных, игровой корень или `profiles`. Перенос игрового корня Millida через `game-root.txt` и внешние сборки XMCL через `instances.json` определяются автоматически.
 
@@ -237,8 +237,11 @@ SQLite (`data.db`, драйвер `bun:sqlite`) хранит аккаунты и
 
 [GPL-3.0](LICENSE)
 
+Для распространения Android-версии выполните `bun run android:dist` (нужен Python 3.9+). Опубликуйте APK и соответствующий `*-sources.zip` вместе. [Изменения и инструкции по сборке](android/NOTICE.md).
+
 ## Благодарности
 
+- MovTery и команде [Zalith Launcher 2](https://github.com/ZalithLauncher/ZalithLauncher2) — за компоненты и технические решения, на которых основан Android Game Runtime Xneon Launcher ([GPL-3.0](android/LICENSE))
 - [Prism Launcher](https://prismlauncher.org/) — за вдохновение в области управления инстансами
 - [X Minecraft Launcher](https://xmcl.app) — за отличный пример Electron-лаунчера
 - [Modrinth](https://modrinth.com), [CurseForge](https://curseforge.com) и [FTB](https://api.modpacks.ch) — за API для модов и модпаков

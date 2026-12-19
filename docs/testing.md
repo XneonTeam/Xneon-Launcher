@@ -1,4 +1,4 @@
-# Проверки Xneon
+# Проверки Xneon Launcher
 
 Нужен проектный Bun **1.4.4**. При clean checkout сначала:
 
