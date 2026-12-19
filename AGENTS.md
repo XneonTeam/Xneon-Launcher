@@ -71,6 +71,25 @@ Release/pre-release публикуют Windows x64, Linux x64 и macOS arm64 в 
 Нужен `makensis` (NSIS 3): ищется через `XNEON_MAKENSIS`, PATH, `Program Files\NSIS` и кэш electron-builder. Установщик ставит неизменённый SDK payload в `$INSTDIR\app\{bin,Resources}`; ярлыки, `xneon://` и `--force-run` запускают `$INSTDIR\app\bin\launcher.exe`. Junction `%LOCALAPPDATA%\org.xneon.launcher\<channel>` больше не создаётся: Windows обновляется собственным подписанным каналом, а не нативным ядром Electrobun (оно требует именно такой каталог и отвергает `Programs`). Junction прежних установок снимаются при установке и удалении.
 Идентификатор приложения — `org.xneon.launcher` (`electrobun/main/app-identity.ts`, portable — `org.xneon.launcher.portable`). Миграция старого `com.xneonlauncher.app` и Electron-установок сохранена: `ClearLegacyInstallRoot`, очистка старых ключей, обработчик `xneon://`, параметры `--updated --force-run /D=… --package-file=…` и `RunLauncherIfRequested` не являются лишней упаковкой. Данные `%APPDATA%\xneonlauncher` не удаляются. Обновление/переустановка сохраняют `$INSTDIR\WebView2`; удаляется только бандл `app\`.
 
+## Android
+
+Android-таргет собирается форком [`MAINER4IK/electrobun-android`](https://github.com/MAINER4IK/electrobun-android), а не npm-пакетом `electrobun`. Обёртка — `scripts/android.mjs`, checkout ищется в `ELECTROBUN_ANDROID_REPO`, затем в `../electrobun-android` и `<temp>/opencode/electrobun-android` (`bun run android:clone`). Сборка требует Android SDK + NDK, JDK 17–23, Kotlin, Zig 0.17, `bun-linux-aarch64-android` в `<buildFolder>/mobile/runtime/arm64-v8a/bun` или `ELECTROBUN_BUN_ANDROID`.
+
+```bash
+bun run android:clone   # shallow clone форка, если его нет
+bun run android:doctor  # SDK/NDK/Kotlin/Zig/adb
+bun run android:build   # renderer + APK → release-electrobun/<channel>/android/
+bun run android:dev     # adb reverse, hot reload, logcat
+```
+
+`XNLC_ANDROID_TARGET=1` добавляет в конфиг `build.views` и `dist/index.html` в `build.copy` — этого требует мобильный сборщик, десктопная сборка о них не знает. Платформенные отличия собраны в `electrobun/platform/android.ts` (`detectAppPlatform`, `resolveAndroidPaths`, `androidLimitations`); `process.platform === "android"` и `ELECTROBUN_HOST_BRIDGE=1` равнозначны.
+
+Игровой процесс Android — `android/`, плагин `game-runtime` подключается в `electrobun.config.ts`, вызовы — в `electrobun/main/android-game.ts`.
+
+Android UI и настройки платформы сохранены: `electrobun/platform/android.ts`, `lib/android-game-settings.ts`, `lib/android-components.ts` (сопоставление рендереров), `components/launcher/settings/settings-android-*`, `instance-android-settings.tsx`, `lib/android-*.json`. Импорт/экспорт раскладок `.xnkeys` (`electrobun/main/layout-documents.ts`, IPC `layouts:import`/`layouts:export`, формат в `docs/xnkeys.md`) работает через системные диалоги desktop; на Android обработчики возвращают `null`/`false` без SAF и старого Android Engine.
+
+На Android также отсутствуют хостинг серверов, вложенные webview, updater и системный keyring. `@xnlc/servers` отклоняет `start()`, updater отвечает через `updater-android.ts`, а `safeStorage` использует AES-GCM с ключом в приватном `filesDir`. Логин Microsoft/Ely.By/XN Skins идёт через системный браузер и loopback-callback (`ExternalAuthWindow` в `auth.ts`). Данные лежат в `<filesDir>/xneonlauncher`. Instance lock на Android внутрипроцессный, CLI-канала нет.
+
 ## Key architecture notes
 
 - **Релизы — штатные артефакты Electrobun**: `<channel>-<platform>-<arch>-update.json`, `-update-v2.json`, `.tar.zst` и SDK-установщик. Windows: `win-x64-XneonLauncher-Setup.zip` + отдельный NSIS в **обоих** каналах (NSIS — единственный способ сменить канал из приложения); macOS arm64: `macos-arm64-XneonLauncher.dmg`; Linux x64: `linux-x64-XneonLauncher-Setup.tar.gz` плюс системные пакеты `xneon-launcher-<version>-{amd64.deb,x86_64.rpm,x86_64.pacman,x86_64.AppImage,x64.tar.xz}` в обоих каналах (собираются `scripts/package-linux.ts` из того же payload). Обычный unpacked ZIP и electron-builder metadata удалены. Подписанный Windows update feed (`scripts/sign-update-feed.ts`, `verify-signed-update-feed.ts`) хранит хеш NSIS в манифесте (`installer.file/size/sha256`), поэтому установщик проверяется по Ed25519-подписи.
