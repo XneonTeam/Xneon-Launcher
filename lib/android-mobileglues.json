@@ -1,0 +1,349 @@
+[
+  {
+    "id": "sfpewLayer",
+    "kind": "switch",
+    "title": "renderer_config_mg_sfpew_title",
+    "desc": "renderer_config_mg_sfpew_desc",
+    "initial": true,
+    "options": []
+  },
+  {
+    "id": "MG_COUNT_LAUNCH",
+    "kind": "switch",
+    "title": "renderer_config_mg_count_launch_title",
+    "desc": "renderer_config_mg_count_launch_desc",
+    "initial": true,
+    "options": []
+  },
+  {
+    "id": "enableANGLE",
+    "kind": "choice",
+    "title": "renderer_config_mg_angle_title",
+    "desc": "renderer_config_mg_angle_desc",
+    "initial": 0,
+    "options": [
+      [
+        "0",
+        "renderer_config_mg_angle_disable_when_possible"
+      ],
+      [
+        "1",
+        "renderer_config_mg_angle_enable_when_possible"
+      ],
+      [
+        "2",
+        "renderer_config_mg_angle_force_disable"
+      ],
+      [
+        "3",
+        "renderer_config_mg_angle_force_enable"
+      ]
+    ]
+  },
+  {
+    "id": "enableNoError",
+    "kind": "choice",
+    "title": "renderer_config_mg_noerror_title",
+    "desc": "renderer_config_mg_noerror_desc",
+    "initial": 0,
+    "options": [
+      [
+        "0",
+        "renderer_config_mg_noerror_auto"
+      ],
+      [
+        "1",
+        "renderer_config_mg_noerror_off"
+      ],
+      [
+        "2",
+        "renderer_config_mg_noerror_shader"
+      ],
+      [
+        "3",
+        "renderer_config_mg_noerror_framebuffer"
+      ]
+    ]
+  },
+  {
+    "id": "multidrawOrder",
+    "kind": "orderedChoice",
+    "title": "renderer_config_mg_multidraw_order_title",
+    "desc": "renderer_config_mg_multidraw_order_desc",
+    "initial": "native,multiindirect,multibasevertex,multiarrays,indirect,basevertex,unroll,compute",
+    "options": [
+      [
+        "native",
+        "renderer_config_mg_multidraw_native"
+      ],
+      [
+        "multiindirect",
+        "MultiIndirect"
+      ],
+      [
+        "multibasevertex",
+        "MultiBaseVertex"
+      ],
+      [
+        "multiarrays",
+        "MultiArrays"
+      ],
+      [
+        "indirect",
+        "Indirect"
+      ],
+      [
+        "basevertex",
+        "BaseVertex"
+      ],
+      [
+        "unroll",
+        "renderer_config_mg_multidraw_unroll"
+      ],
+      [
+        "compute",
+        "renderer_config_mg_multidraw_compute"
+      ]
+    ]
+  },
+  {
+    "id": "multidrawOrderArrays",
+    "kind": "orderedChoice",
+    "title": "glMultiDrawArrays",
+    "desc": "renderer_config_mg_multidraw_exception_desc",
+    "initial": "multiarrays,multiindirect,unroll",
+    "native": "multiarrays",
+    "options": [
+      [
+        "multiarrays",
+        "MultiArrays"
+      ],
+      [
+        "multiindirect",
+        "MultiIndirect"
+      ],
+      [
+        "unroll",
+        "renderer_config_mg_multidraw_unroll"
+      ]
+    ]
+  },
+  {
+    "id": "multidrawOrderElements",
+    "kind": "orderedChoice",
+    "title": "glMultiDrawElements",
+    "desc": "renderer_config_mg_multidraw_exception_desc",
+    "initial": "multiarrays,multiindirect,multibasevertex,indirect,unroll",
+    "native": "multiarrays",
+    "options": [
+      [
+        "multiarrays",
+        "MultiArrays"
+      ],
+      [
+        "multiindirect",
+        "MultiIndirect"
+      ],
+      [
+        "multibasevertex",
+        "MultiBaseVertex"
+      ],
+      [
+        "indirect",
+        "Indirect"
+      ],
+      [
+        "unroll",
+        "renderer_config_mg_multidraw_unroll"
+      ]
+    ]
+  },
+  {
+    "id": "multidrawOrderElementsBaseVertex",
+    "kind": "orderedChoice",
+    "title": "glMultiDrawElementsBaseVertex",
+    "desc": "renderer_config_mg_multidraw_exception_desc",
+    "initial": "multibasevertex,multiindirect,indirect,basevertex,unroll,compute",
+    "native": "multibasevertex",
+    "options": [
+      [
+        "multibasevertex",
+        "MultiBaseVertex"
+      ],
+      [
+        "multiindirect",
+        "MultiIndirect"
+      ],
+      [
+        "indirect",
+        "Indirect"
+      ],
+      [
+        "basevertex",
+        "BaseVertex"
+      ],
+      [
+        "unroll",
+        "renderer_config_mg_multidraw_unroll"
+      ],
+      [
+        "compute",
+        "renderer_config_mg_multidraw_compute"
+      ]
+    ]
+  },
+  {
+    "id": "multidrawOrderArraysIndirect",
+    "kind": "orderedChoice",
+    "title": "glMultiDrawArraysIndirect",
+    "desc": "renderer_config_mg_multidraw_exception_desc",
+    "initial": "multiindirect,indirect",
+    "native": "multiindirect",
+    "options": [
+      [
+        "multiindirect",
+        "MultiIndirect"
+      ],
+      [
+        "indirect",
+        "Indirect"
+      ]
+    ]
+  },
+  {
+    "id": "multidrawOrderElementsIndirect",
+    "kind": "orderedChoice",
+    "title": "glMultiDrawElementsIndirect",
+    "desc": "renderer_config_mg_multidraw_exception_desc",
+    "initial": "multiindirect,indirect",
+    "native": "multiindirect",
+    "options": [
+      [
+        "multiindirect",
+        "MultiIndirect"
+      ],
+      [
+        "indirect",
+        "Indirect"
+      ]
+    ]
+  },
+  {
+    "id": "angleDepthClearFixMode",
+    "kind": "switch",
+    "title": "renderer_config_mg_depthfix_title",
+    "desc": "renderer_config_mg_depthfix_desc",
+    "initial": false,
+    "options": []
+  },
+  {
+    "id": "customGLVersion",
+    "kind": "choice",
+    "title": "renderer_config_mg_glversion_title",
+    "desc": "renderer_config_mg_glversion_desc",
+    "initial": 0,
+    "options": [
+      [
+        "0",
+        "renderer_config_mg_glversion_automatic"
+      ],
+      [
+        "46",
+        "OpenGL 4.6"
+      ],
+      [
+        "45",
+        "OpenGL 4.5"
+      ],
+      [
+        "44",
+        "OpenGL 4.4"
+      ],
+      [
+        "43",
+        "OpenGL 4.3"
+      ],
+      [
+        "42",
+        "OpenGL 4.2"
+      ],
+      [
+        "41",
+        "OpenGL 4.1"
+      ],
+      [
+        "40",
+        "OpenGL 4.0"
+      ],
+      [
+        "33",
+        "OpenGL 3.3"
+      ],
+      [
+        "32",
+        "OpenGL 3.2"
+      ]
+    ]
+  },
+  {
+    "id": "maxGlslCacheSize",
+    "kind": "number",
+    "title": "renderer_config_mg_glslcache_title",
+    "desc": "renderer_config_mg_glslcache_desc",
+    "initial": 32,
+    "options": []
+  },
+  {
+    "id": "enableExtTimerQuery",
+    "kind": "switch",
+    "title": "renderer_config_mg_ext_timer_title",
+    "desc": "renderer_config_mg_ext_timer_desc",
+    "initial": true,
+    "options": []
+  },
+  {
+    "id": "enableExtComputeShader",
+    "kind": "switch",
+    "title": "renderer_config_mg_ext_compute_title",
+    "desc": "renderer_config_mg_ext_compute_desc",
+    "initial": false,
+    "options": []
+  },
+  {
+    "id": "enableExtDirectStateAccess",
+    "kind": "switch",
+    "title": "renderer_config_mg_ext_dsa_title",
+    "desc": "renderer_config_mg_ext_dsa_desc",
+    "initial": false,
+    "options": []
+  },
+  {
+    "id": "fsr1Setting",
+    "kind": "choice",
+    "title": "renderer_config_mg_fsr1_title",
+    "desc": "renderer_config_mg_fsr1_desc",
+    "initial": 0,
+    "options": [
+      [
+        "0",
+        "generic_disable"
+      ],
+      [
+        "1",
+        "renderer_config_mg_fsr1_ultra_quality"
+      ],
+      [
+        "2",
+        "renderer_config_mg_fsr1_quality"
+      ],
+      [
+        "3",
+        "renderer_config_mg_fsr1_balanced"
+      ],
+      [
+        "4",
+        "renderer_config_mg_fsr1_performance"
+      ]
+    ]
+  }
+]
