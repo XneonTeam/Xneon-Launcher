@@ -76,6 +76,7 @@ export class Xnlc {
     this.versionService = new XnlcVersionService(
       this.metaClient, this.versionResolver, this.downloader,
       this.librariesManager, this.assetsManager, this.options.resourceDir ?? this.options.gameDir, this.osInfo, this.options.gameDir,
+      options.android,
     );
     this.loaderService = new XnlcLoaderService(
       this.loaderResolver, this.versionResolver, this.osInfo,
@@ -104,6 +105,7 @@ export class Xnlc {
       this.metaClient,
       this.options.resourceDir ?? this.options.gameDir,
       this.options.customVersionsDir,
+      this.options.android,
     );
   }
 
@@ -207,7 +209,12 @@ export class Xnlc {
     loaderVersion: string,
     onProgress?: DownloadProgressCallback,
   ): Promise<LoaderInstallResult> {
-    return this.loaderService.installLoader(mcVersion, loaderType, loaderVersion, onProgress);
+    const result = await this.loaderService.installLoader(mcVersion, loaderType, loaderVersion, onProgress);
+    if (this.options.android && result.versionJson) {
+      const merged = await this.versionResolver.resolveVersionFromJson(result.versionJson, this.osInfo);
+      await this.versionService.installResolved(merged, onProgress);
+    }
+    return result;
   }
 
   /**
@@ -224,6 +231,13 @@ export class Xnlc {
   }
 
   // ---------- Launch (→ LaunchPipeline) ----------
+
+  async prepareAndroid(...args: Parameters<Xnlc['launch']>) {
+    if (this.osInfo.os !== 'linux' || this.osInfo.arch !== 'arm64') throw new Error('Android requires Linux arm64 rules');
+    const plan = await this.launchPipeline.prepare(true, ...args);
+    if (!('schema' in plan)) throw new Error('Missing Android launch plan');
+    return plan;
+  }
 
   async launch(
     selection: VersionSelection,

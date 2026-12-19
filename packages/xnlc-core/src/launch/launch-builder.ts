@@ -42,6 +42,7 @@ export class LaunchBuilder {
       clientJarPath?: string;
       /** Применены пользовательские jar-моды — нужны FML-флаги. */
       hasJarMods?: boolean;
+      onArguments?: (jvm: string[], main: string, game: string[]) => void;
     }
   ): string[] {
     const { javaPath, memoryMin, memoryMax, width, height, extraJvmArgs = [], extraGameArgs = [] } = options;
@@ -71,12 +72,15 @@ export class LaunchBuilder {
     if (legacy) {
       const mainClass = versionJson.mainClass === "net.minecraft.launchwrapper.Launch"
         ? "net.minecraft.client.Minecraft" : versionJson.mainClass;
-      return [javaPath, ...jvmArgs, LEGACY_MAIN_CLASS, mainClass,
+      const legacyArgs = [mainClass,
         auth.profileName || auth.username, this.getSession(auth),
         String(width || DEFAULT_GAME_RESOLUTION.width), String(height || DEFAULT_GAME_RESOLUTION.height),
         versionJson.traits?.includes("noapplet") ? "-" : String(versionJson.appletClass || "net.minecraft.client.MinecraftApplet"),
         ...gameArgs];
+      options.onArguments?.(jvmArgs, LEGACY_MAIN_CLASS, legacyArgs);
+      return [javaPath, ...jvmArgs, LEGACY_MAIN_CLASS, ...legacyArgs];
     }
+    options.onArguments?.(jvmArgs, versionJson.mainClass, gameArgs);
     return [javaPath, ...jvmArgs, versionJson.mainClass, ...gameArgs];
   }
 

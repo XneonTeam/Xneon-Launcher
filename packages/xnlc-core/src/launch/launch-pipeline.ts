@@ -20,6 +20,7 @@ import { LibrariesManager } from "../install/libraries-manager.js";
 import { AssetsManager } from "../install/assets-manager.js";
 import { NativesExtractor } from "../install/natives-extractor.js";
 import { LaunchBuilder } from "./launch-builder.js";
+import { androidPlan, androidVersion, type AndroidLaunchPlan } from './android-runtime.js';
 import { JavaRunner } from "../java/java-runner.js";
 import { JavaManager } from "../java/java-manager.js";
 import { getVersionDir } from "../utils/index.js";
@@ -58,7 +59,14 @@ export class XnlcLaunchPipeline {
 
   // ---------- Launch ----------
 
-  async launch(
+  async launch(...args: Parameters<XnlcLaunchPipeline['prepare']> extends [unknown, ...infer Rest] ? Rest : never): Promise<LaunchResult> {
+    const result = await this.prepare(false, ...args);
+    if ('schema' in result) throw new Error('Unexpected Android launch plan');
+    return result;
+  }
+
+  async prepare(
+    android: boolean,
     selection: VersionSelection,
     auth: LaunchAuth,
     config: {
@@ -77,7 +85,7 @@ export class XnlcLaunchPipeline {
       jarMods?: string[];
     } = {},
     onProgress?: DownloadProgressCallback,
-  ): Promise<LaunchResult> {
+  ): Promise<LaunchResult | AndroidLaunchPlan> {
     this.ensureLauncherProfiles();
     console.log(`Launch requested selection=${JSON.stringify(selection)} config=${JSON.stringify({
       javaPath: config.javaPath ?? "",
@@ -103,7 +111,7 @@ export class XnlcLaunchPipeline {
 
     // Order requirement: Java -> Vanilla -> Modloader.
     // For non-custom launches we can resolve required Java from base vanilla metadata first.
-    if (!customVersionPath && loaderType !== "custom") {
+    if (!android && !customVersionPath && loaderType !== "custom") {
       const baseVersionJson = await this.versionResolver.resolveVersion(resolvedSelection.mcVersion, this.osInfo);
       console.log(`Base version metadata resolved id=${baseVersionJson.id} javaComponent=${baseVersionJson.javaVersion?.majorVersion ?? "unknown"} ${formatLibrarySummary(baseVersionJson)}`);
       const requiredJavaVersion = resolveJavaVersion(baseVersionJson);
@@ -123,16 +131,17 @@ export class XnlcLaunchPipeline {
     
     // For custom versions with inheritsFrom, resolve inheritance to get base Minecraft libraries
     // Otherwise use the resolved versionJson directly
-    const resolvedJson = customVersionPath
+    const merged = customVersionPath
       ? (versionJson.inheritsFrom
         ? await this.versionResolver.resolveVersionFromJson(versionJson, this.osInfo)
         : versionJson)
       : loaderType === "vanilla"
         ? await this.versionResolver.resolveVersion(versionJson.id, this.osInfo)
         : await this.versionResolver.resolveVersionFromJson(versionJson, this.osInfo);
+    const resolvedJson = android ? androidVersion(merged, true) : merged;
     console.log(`Final resolved JSON id=${resolvedJson.id} inheritsFrom=${resolvedJson.inheritsFrom ?? ""} mainClass=${resolvedJson.mainClass} assetIndex=${resolvedJson.assetIndex?.id ?? ""} ${formatLibrarySummary(resolvedJson)}`);
 
-    const plan = await this.versionService.buildPreparationPlan(resolvedJson);
+    const plan = await this.versionService.buildPreparationPlan(merged);
     const tracker = new ProgressTracker(plan, onProgress);
 
     // Step 4: Ensure the client jar exists for the launch target.
@@ -157,11 +166,18 @@ export class XnlcLaunchPipeline {
     console.log(`Assets download stage completed for assetIndex=${resolvedJson.assetIndex?.id ?? ""}`);
 
     // Step 7: Extract natives
-    const nativesDir = await this.nativesExtractor.extractNatives(resolvedJson, this.options.gameDir, this.options.resourceDir);
-    console.log(`Natives extracted to ${nativesDir}`);
+    if (android) await this.versionService.finishPreparation(plan, tracker);
+    if (android && this.options.android?.checkGraphics) {
+      const jar = resolvedJson.jar || resolvedJson.inheritsFrom || resolvedJson.id;
+      await this.options.android.checkGraphics(clientJarPath ?? path.join(this.options.resourceDir ?? this.options.gameDir, 'versions', jar, `${jar}.jar`));
+    }
+    if (!android) {
+      const nativesDir = await this.nativesExtractor.extractNatives(resolvedJson, this.options.gameDir, this.options.resourceDir);
+      console.log(`Natives extracted to ${nativesDir}`);
+    }
 
     // Fallback for custom version paths where required Java is unknown before resolving version JSON.
-    if (!javaRuntime) {
+    if (!android && !javaRuntime) {
       const requiredJavaVersion = resolveJavaVersion(resolvedJson);
       console.log(`Required Java version after full resolve: ${requiredJavaVersion}`);
       javaRuntime = await this.javaManager.findOrDownloadJava(
@@ -172,8 +188,10 @@ export class XnlcLaunchPipeline {
       );
     }
 
-    const javaPath = javaRuntime.path;
-    const java8PerformancePack = javaRuntime.version === 8 && this.javaManager.isJava8PerformancePack(javaPath);
+    const javaPath = javaRuntime?.path ?? '';
+    const major = javaRuntime?.version ?? resolveJavaVersion(resolvedJson);
+    const java8PerformancePack = !android && major === 8 && this.javaManager.isJava8PerformancePack(javaPath);
+    let prepared: AndroidLaunchPlan | undefined;
 
     // Step 9: Build launch command
     const fullCommand = this.launchBuilder.build(
@@ -182,7 +200,12 @@ export class XnlcLaunchPipeline {
       auth,
       {
         javaPath,
-        javaMajorVersion: javaRuntime.version,
+        javaMajorVersion: major,
+        onArguments: android ? (jvm, main, game) => {
+          if (!this.options.android) throw new Error('Missing Android target');
+          const names = merged.libraries.map(lib => lib.name);
+          prepared = androidPlan(this.options.gameDir, major, jvm, main, game, names, this.options.android.root, resolvedJson.libraries.map(lib => lib.name));
+        } : undefined,
         java8PerformancePack,
         clientJarPath,
         hasJarMods: userJarMods.length > 0,
@@ -196,9 +219,13 @@ export class XnlcLaunchPipeline {
     );
     console.log(`Launch command built with ${fullCommand.length} segments`);
 
+    if (android) {
+      if (!prepared) throw new Error('Missing Android launch plan');
+      return prepared;
+    }
     // Step 10: Launch
     return this.javaRunner.launch(fullCommand, this.options.gameDir, {
-      javaMajorVersion: javaRuntime.version,
+      javaMajorVersion: major,
       java8PerformancePack,
       env: config.env,
       wrapperCommand: config.wrapperCommand,
@@ -244,6 +271,7 @@ export class XnlcLaunchPipeline {
     }
 
     if (loaderType === "vanilla") {
+      if (this.options.android) return this.versionResolver.resolveVersion(mcVersion, this.osInfo);
       return this.versionService.downloadVanilla(mcVersion, onProgress);
     }
 
@@ -308,7 +336,12 @@ export class XnlcLaunchPipeline {
       }
     }
 
-    if (loaderType === "optifine" && this.shouldRepairOptifineProfile(current)) {
+    // Старый обработчик сохранял JSON до выполнения Patcher, даже если JVM не стартовала.
+    const brokenAndroidOverlay = loaderType === 'optifine' && this.options.android && (
+      current.libraries.some(lib => lib.name.startsWith('optifine:OptiFine:')) ||
+      !fs.existsSync(versionJsonPath.replace(/\.json$/, '.jar'))
+    );
+    if (loaderType === "optifine" && (brokenAndroidOverlay || this.shouldRepairOptifineProfile(current))) {
       await this.loaderService.installLoader(mcVersion, loaderType, loaderVersion, onProgress);
       return;
     }

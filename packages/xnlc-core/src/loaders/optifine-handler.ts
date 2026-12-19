@@ -6,6 +6,10 @@
 import * as fs from "fs";
 import * as path from "path";
 import { execFileSync } from "child_process";
+import { randomUUID } from 'node:crypto';
+import type { AndroidTarget } from '../install/android-artifacts.js';
+import { androidPlan } from '../launch/android-runtime.js';
+import { getRequiredJavaVersion } from '../utils/index.js';
 import type {
   LoaderInstallResult,
   DownloadProgressCallback,
@@ -80,6 +84,7 @@ export class OptifineHandler implements ILoaderHandler {
     private downloader: Downloader,
     private metaClient: MetaClient,
     private gameDir: string,
+    private android?: AndroidTarget,
   ) {}
 
   /**
@@ -211,10 +216,16 @@ export class OptifineHandler implements ILoaderHandler {
 
     const versionJson = this.buildVersionJson(info, vanilla);
     const versionJsonPath = path.join(versionDir, `${profileName}.json`);
-    fs.writeFileSync(versionJsonPath, JSON.stringify(versionJson, null, 2));
-
     await this.extractBundledLaunchwrapper(installerDest, info.launchWrapperVersion);
-    await this.patchClientJar(installerDest, vanillaClientPath, path.join(versionDir, `${profileName}.jar`));
+    const output = path.join(versionDir, `${profileName}.jar`);
+    if (this.android) {
+      await this.patchAndroid(installerDest, vanillaClientPath, output, vanilla, onProgress);
+      // В classpath должен попасть обработанный JAR перед vanilla, а не копия installer.
+      versionJson.libraries = versionJson.libraries.filter(l => !l.name.startsWith('optifine:OptiFine:'));
+    } else {
+      await this.patchClientJar(installerDest, vanillaClientPath, output);
+    }
+    fs.writeFileSync(versionJsonPath, JSON.stringify(versionJson, null, 2));
 
     return {
       versionJson,
@@ -301,6 +312,7 @@ export class OptifineHandler implements ILoaderHandler {
           `optifine/launchwrapper-of-${bundleVersion}.jar`,
         ]
       : [];
+    if (bundleVersion === '2.0') candidates.push('launchwrapper-2.0.jar');
     candidates.push(
       "launchwrapper-of.jar",
       "optifine/launchwrapper-of.jar",
@@ -336,14 +348,14 @@ export class OptifineHandler implements ILoaderHandler {
       .find((name) => names.includes(name));
     if (versionName) {
       const version = (await readArchiveEntryText(installerJar, versionName))?.trim();
-      if (version) {
+      if (version && /^[\w-]+(?:\.[\w-]+)*$/.test(version) && names.some(n => n === `launchwrapper-of-${version}.jar` || n === `optifine/launchwrapper-of-${version}.jar`)) {
         return version;
       }
     }
 
-    const bundledJar = names.find((name) => /(?:^|\/)launchwrapper-of-[^.]+\.jar$/.test(name));
-    const versionFromEntry = bundledJar?.match(/launchwrapper-of-([^.]+)\.jar$/)?.[1]?.trim();
-    return versionFromEntry || fallback;
+    const bundledJar = names.find((name) => /^(?:optifine\/)?launchwrapper-of-[\w.-]+\.jar$/.test(name));
+    const versionFromEntry = bundledJar?.match(/launchwrapper-of-([\w-]+(?:\.[\w-]+)*)\.jar$/)?.[1];
+    return versionFromEntry || (names.includes('launchwrapper-2.0.jar') ? '2.0' : fallback);
   }
 
   private buildVersionJson(info: OptifineInstallerInfo, vanilla: VersionJson): VersionJson {
@@ -423,6 +435,29 @@ export class OptifineHandler implements ILoaderHandler {
         },
       },
     };
+  }
+
+  private async patchAndroid(installer: string, client: string, output: string, vanilla: VersionJson, progress?: DownloadProgressCallback) {
+    const target = this.android!;
+    const stage = `${output}.${randomUUID()}.jar`;
+    try {
+      const entries = await listArchiveEntries(installer);
+      if (entries.some(e => e.name === 'optifine/Patcher.class')) {
+        if (!target.runInstaller) throw new Error('Android installer JVM unavailable');
+        const names = vanilla.libraries.map(l => l.name);
+        const plan = androidPlan(this.gameDir, getRequiredJavaVersion(vanilla), ['-Xmx1024M','-cp',installer],
+          'optifine.Patcher', [client,installer,stage], names, target.root);
+        await target.runInstaller(plan, names, progress);
+      } else {
+        await fs.promises.copyFile(installer,stage);
+      }
+      if (!(await listArchiveEntries(stage)).some(e => e.name === 'optifine/OptiFineTweaker.class')) {
+        throw new Error('Invalid OptiFine overlay: missing OptiFineTweaker');
+      }
+      await fs.promises.rename(stage,output);
+    } finally {
+      await fs.promises.rm(stage,{force:true});
+    }
   }
 
   private async patchClientJar(installerJar: string, vanillaClientJar: string, outputJar: string): Promise<void> {

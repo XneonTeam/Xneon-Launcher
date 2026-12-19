@@ -335,6 +335,7 @@ export interface DownloadProgress {
 export type DownloadProgressCallback = (progress: DownloadProgress) => void;
 
 export interface XnlcOptions {
+  android?: import('../install/android-artifacts.js').AndroidTarget;
   gameDir: string;
   /** Общие игровые ресурсы; по умолчанию сохраняется автономная структура gameDir. */
   resourceDir?: string;

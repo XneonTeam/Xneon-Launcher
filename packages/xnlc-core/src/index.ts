@@ -4,6 +4,7 @@
 // ============================================================
 
 export { Xnlc } from "./xnlc.js";
+export type { AndroidLaunchPlan } from './launch/android-runtime.js';
 
 // Types
 export type {

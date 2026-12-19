@@ -8,6 +8,7 @@
 import * as path from "path";
 import { LoaderType, DownloadProgressCallback, LoaderInstallResult } from "../types/index.js";
 import { ForgeHandler } from "./forge-handler.js";
+import {androidArtifacts, androidJavaReady, prepareArtifacts, prepareAndroidJava} from '../install/android-artifacts.js';
 import { NeoForgeHandler } from "./neoforge-handler.js";
 import { FabricHandler } from "./fabric-handler.js";
 import { FabricLegacyHandler } from "./fabric-legacy-handler.js";
@@ -37,6 +38,7 @@ export class LoaderResolver {
     private metaClient: MetaClient,
     private gameDir: string,
     private customVersionsDir?: string,
+    private android?: import('../install/android-artifacts.js').AndroidTarget,
   ) {}
 
   getForgeHandler(): ForgeHandler {
@@ -83,7 +85,17 @@ export class LoaderResolver {
 
   getOptifineHandler(): OptifineHandler {
     if (!this._optifineHandler) {
-      this._optifineHandler = new OptifineHandler(this.downloader, this.metaClient, this.gameDir);
+      const target = this.android;
+      this._optifineHandler = new OptifineHandler(this.downloader, this.metaClient, this.gameDir, target && {
+        ...target, runInstaller: async (plan, names, progress) => {
+          if (!target.runInstaller) throw new Error('Android installer JVM unavailable');
+          const ready = await androidJavaReady(target,plan.java);
+          const files = androidArtifacts(plan.java,plan.lwjgl,target.renderer,names);
+          await prepareArtifacts(target.root, ready ? files.filter(f=>!f.source.includes('/runtimes/jre-')) : files, this.downloader, progress);
+          await prepareAndroidJava(target,plan.java);
+          await target.runInstaller(plan, names, progress);
+        },
+      });
     }
     return this._optifineHandler;
   }

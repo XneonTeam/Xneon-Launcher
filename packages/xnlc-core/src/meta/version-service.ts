@@ -17,6 +17,9 @@ import { VersionResolver } from "./version-resolver.js";
 import { Downloader } from "../install/downloader.js";
 import { LibrariesManager } from "../install/libraries-manager.js";
 import { AssetsManager } from "../install/assets-manager.js";
+import { androidArtifacts, androidJavaReady, prepareArtifacts, prepareAndroidJava, type AndroidTarget } from '../install/android-artifacts.js';
+import { androidVersion, androidVersions } from '../launch/android-runtime.js';
+import { getRequiredJavaVersion } from '../utils/index.js';
 import { getVersionDir, ensureDirSync } from "../utils/index.js";
 import {
   PreparationPlan,
@@ -35,6 +38,7 @@ export class XnlcVersionService {
     private gameDir: string,
     private osInfo: OSInfo,
     private instanceDir = gameDir,
+    private android?: AndroidTarget,
   ) {}
 
   // ---------- Version Discovery ----------
@@ -55,6 +59,13 @@ export class XnlcVersionService {
 
   async downloadVanilla(mcVersion: string, onProgress?: DownloadProgressCallback): Promise<VersionJson> {
     const versionJson = await this.versionResolver.resolveVersion(mcVersion, this.osInfo);
+    if (this.android) {
+      const dir = getVersionDir(this.gameDir, mcVersion);
+      ensureDirSync(dir);
+      fs.writeFileSync(path.join(dir, `${mcVersion}.json`), JSON.stringify(versionJson, null, 2));
+      await this.installResolved(versionJson, onProgress);
+      return versionJson;
+    }
     const plan = await this.buildPreparationPlan(versionJson, mcVersion);
     const tracker = new ProgressTracker(plan, onProgress);
 
@@ -89,7 +100,35 @@ export class XnlcVersionService {
     return versionJson;
   }
 
+  async installResolved(merged: VersionJson, onProgress?: DownloadProgressCallback) {
+    const plan = await this.buildPreparationPlan(merged);
+    const tracker = new ProgressTracker(plan, onProgress);
+    const version = androidVersion(merged, true);
+    await this.ensureClientJar(version, withStage('game', tracker.onProgress));
+    await this.librariesManager.downloadLibraries(version, withStage('libraries', tracker.onProgress));
+    await this.assetsManager.downloadAssets(version, this.gameDir, withStage('assets', tracker.onProgress), this.instanceDir);
+    await this.finishPreparation(plan, tracker);
+  }
+
+  async finishPreparation(plan: PreparationPlan, tracker: ProgressTracker) {
+    if (!this.android || !plan.android) return;
+    const { java, files } = plan.android;
+    await prepareArtifacts(this.android.root, files, this.downloader, tracker.onProgress);
+    tracker.onProgress({type:'libraries', fileName:`jre-${java}`, downloaded:0, total:0, percent:0});
+    await prepareAndroidJava(this.android, java);
+    tracker.finishAndroid();
+  }
+
   async buildPreparationPlan(versionJson: VersionJson, versionIdOverride?: string): Promise<PreparationPlan> {
+    let android: PreparationPlan['android'];
+    if (this.android) {
+      const names = versionJson.libraries.map(lib => lib.name);
+      const {java, lwjgl} = androidVersions(getRequiredJavaVersion(versionJson), names);
+      const ready = await androidJavaReady(this.android,java);
+      versionJson = androidVersion(versionJson, true);
+      const files = androidArtifacts(java, lwjgl, this.android.renderer, versionJson.libraries.map(lib => lib.name), this.android.turnip);
+      android = {java, files:ready ? files.filter(f => !f.source.includes('/runtimes/jre-')) : files};
+    }
     const vanillaMeta = this.countVanillaMeta(versionJson, versionIdOverride);
     const libraries = {
       totalFiles: this.librariesManager.countTotalFiles(versionJson),
@@ -100,10 +139,15 @@ export class XnlcVersionService {
       totalBytes: await this.assetsManager.countTotalSize(versionJson, this.gameDir),
     };
 
-    const plan = {
+    const plan: PreparationPlan = {
       totalFiles: vanillaMeta.totalFiles + libraries.totalFiles + assets.totalFiles,
       totalBytes: vanillaMeta.totalBytes + libraries.totalBytes + assets.totalBytes,
     };
+    if (android) {
+      plan.android = android;
+      plan.totalFiles += android.files.length + 1;
+      plan.totalBytes += android.files.reduce((sum, file) => sum + file.size, 0);
+    }
     console.log(`Preparation plan for ${resolveVersionId(versionJson, versionIdOverride)}: gameFiles=${vanillaMeta.totalFiles} libraryFiles=${libraries.totalFiles} assetFiles=${assets.totalFiles} totalFiles=${plan.totalFiles} totalBytes=${plan.totalBytes}`);
     return plan;
   }
@@ -165,6 +209,14 @@ export class XnlcVersionService {
       return;
     }
 
+    if (this.android) {
+      // Установщику загрузчика нужен базовый клиент. Зависимости выбираются по итоговому JSON.
+      const base = await this.versionResolver.resolveVersion(mcVersion, this.osInfo);
+      ensureDirSync(baseVersionDir);
+      fs.writeFileSync(baseVersionJsonPath, JSON.stringify(base, null, 2));
+      await this.ensureClientJar(base, withStage('game', onProgress));
+      return;
+    }
     await this.downloadVanilla(mcVersion, onProgress);
   }
 
