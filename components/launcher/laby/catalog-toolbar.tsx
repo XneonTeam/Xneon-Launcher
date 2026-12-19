@@ -94,7 +94,7 @@ export function CatalogToolbar({
   return (
     <div data-ui="laby-catalog-toolbar-div-1" data-component="catalog-toolbar" className={`flex shrink-0 flex-col gap-2 ${CONTENT_ENTER_DELAYED}`}>
       <div data-ui="laby-catalog-toolbar-div-2" className="flex flex-wrap items-center gap-2">
-        <div data-ui="laby-catalog-toolbar-div-3" className="relative min-w-[200px] flex-1">
+        <div data-ui="laby-catalog-toolbar-div-3" className="relative min-w-0 lg:min-w-[200px] flex-1">
           <IconSearch aria-hidden="true" className="pointer-events-none absolute z-10 left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <input data-ui="laby-catalog-toolbar-input-1"
             value={query}

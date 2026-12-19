@@ -37,24 +37,10 @@ function NotificationIcon({ notification }: { notification: ActivityNotification
   return <IconBell className="h-4 w-4" />
 }
 
-export function TitleBar() {
+export function NotificationMenu() {
   const { t, i18n } = useTranslation()
   const { notifications, unreadCount, isOpen, setIsOpen, toggleOpen, markAllRead } = useActivityCenter()
   const panelRef = useRef<HTMLDivElement | null>(null)
-  const titleBarRef = useRef<HTMLElement | null>(null)
-
-  useLayoutEffect(() => {
-    const titleBar = titleBarRef.current
-    if (!titleBar) return
-    const updateHeight = () => document.documentElement.style.setProperty("--launcher-titlebar-height", `${titleBar.getBoundingClientRect().height}px`)
-    updateHeight()
-    const observer = new ResizeObserver(updateHeight)
-    observer.observe(titleBar)
-    return () => {
-      observer.disconnect()
-      document.documentElement.style.removeProperty("--launcher-titlebar-height")
-    }
-  }, [])
 
   useEffect(() => {
     if (!isOpen) return
@@ -71,9 +57,144 @@ export function TitleBar() {
   }, [isOpen, markAllRead, setIsOpen])
 
   return (
+    <div data-ui="title-bar-div-3" className="relative" ref={panelRef}>
+      <button data-ui="title-bar-button-1"
+        type="button"
+        onClick={toggleOpen}
+        className={cn(
+          "relative flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary",
+          isOpen && "bg-muted/70 text-foreground",
+        )}
+        aria-label={t("notifications.open")}
+        aria-expanded={isOpen}
+      >
+        <IconBell className="h-4 w-4" />
+        {unreadCount > 0 && (
+          <span data-ui="title-bar-span-2" className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-none text-primary-foreground">
+            {unreadCount > 9 ? "9+" : unreadCount}
+          </span>
+        )}
+      </button>
+
+      {isOpen && (
+        <div data-ui="title-bar-div-4" className="absolute right-0 top-[calc(100%+0.75rem)] w-[360px] overflow-hidden rounded-3xl border border-border/70 bg-popover/95 shadow-2xl backdrop-blur-xl">
+          <div data-ui="title-bar-div-5" className="border-b border-border/70 bg-gradient-to-r from-primary/12 via-transparent to-transparent px-4 py-4">
+            <div data-ui="title-bar-div-6" className="flex items-center justify-between gap-3">
+              <div data-ui="title-bar-div-7">
+                <p data-ui="title-bar-p-1" className="text-sm font-semibold text-foreground">{t("notifications.title")}</p>
+                <p data-ui="title-bar-p-2" className="mt-1 text-xs text-muted-foreground">{t("notifications.description")}</p>
+              </div>
+              {unreadCount > 0 && (
+                <span data-ui="title-bar-span-3" className="rounded-full bg-primary/12 px-2.5 py-1 text-xs font-medium text-primary">
+                  {unreadCount} {t("notifications.unreadSuffix")}
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div data-ui="title-bar-div-8" className="max-h-[420px] overflow-y-auto p-3">
+            {notifications.length === 0 ? (
+              <div data-ui="title-bar-div-9" className="rounded-2xl border border-dashed border-border/80 bg-muted/30 px-4 py-8 text-center">
+                <p data-ui="title-bar-p-3" className="text-sm font-medium text-foreground">{t("notifications.emptyTitle")}</p>
+                <p data-ui="title-bar-p-4" className="mt-1 text-xs text-muted-foreground">{t("notifications.emptyDescription")}</p>
+              </div>
+            ) : (
+              <div data-ui="title-bar-div-10" className="space-y-2">
+                {notifications.map((notification) => (
+                  <div data-ui="title-bar-div-11"
+                    key={notification.id}
+                    className={cn(
+                      "rounded-2xl border px-3 py-3 transition-colors",
+                      notification.read ? "border-border/70 bg-background/70" : "border-primary/25 bg-primary/6",
+                    )}
+                  >
+                    <div data-ui="title-bar-div-12" className="flex items-start gap-3">
+                      <div data-ui="title-bar-div-13"
+                        className={cn(
+                          "mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl",
+                          notification.kind === "error" && "bg-destructive/12 text-destructive",
+                          notification.kind === "success" && "bg-success/12 text-success",
+                          notification.kind === "progress" && "bg-primary/12 text-primary",
+                          notification.kind === "info" && "bg-muted text-muted-foreground",
+                        )}
+                      >
+                        <NotificationIcon notification={notification} />
+                      </div>
+
+                      <div data-ui="title-bar-div-14" className="min-w-0 flex-1">
+                        <div data-ui="title-bar-div-15" className="flex items-start justify-between gap-3">
+                          <p data-ui="title-bar-p-5" className="text-sm font-medium text-foreground">{notification.title}</p>
+                          <span data-ui="title-bar-span-4" className="shrink-0 text-[11px] text-muted-foreground">
+                            {formatRelativeTime(notification.timestamp, i18n.resolvedLanguage || i18n.language, t("notifications.justNow"))}
+                          </span>
+                        </div>
+
+                        <p data-ui="title-bar-p-6" className="mt-1 text-xs leading-5 text-muted-foreground">{notification.message}</p>
+
+                        {notification.itemName && (
+                          <p data-ui="title-bar-p-7" className="mt-2 truncate text-[11px] text-muted-foreground/90">{notification.itemName}</p>
+                        )}
+
+                        {typeof notification.progress === "number" ? (
+                          <div data-ui="title-bar-div-16" className="mt-3">
+                            <div data-ui="title-bar-div-17" className="h-1.5 overflow-hidden rounded-full bg-muted">
+                              <div data-ui="title-bar-div-18"
+                                className="h-full rounded-full bg-primary transition-[width] duration-300"
+                                style={{ width: `${notification.progress}%` }}
+                              />
+                            </div>
+                            <div data-ui="title-bar-div-19" className="mt-1 flex items-center justify-between text-[11px] text-muted-foreground">
+                              <span data-ui="title-bar-span-5">{formatSourceLabel(notification.source, t)}</span>
+                              <div className="flex items-center gap-2">
+                                <span data-ui="title-bar-span-6">{notification.progress}%</span>
+                                {notification.downloadId && <button type="button" onClick={() => void window.electrobunAPI?.cancelContentDownload(notification.downloadId!)} className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-muted/50 px-2.5 py-1.5 text-xs text-foreground hover:bg-muted"><IconX className="h-3.5 w-3.5 text-primary" />{t("common.cancel")}</button>}
+                              </div>
+                            </div>
+                          </div>
+                        ) : notification.busy ? (
+                          // Этапы без байтов (поиск версии, окно зависимостей): процентов
+                          // ещё нет, но полоса должна показывать, что процесс идёт.
+                          <div data-ui="title-bar-div-20" className="mt-3">
+                            <div data-ui="title-bar-div-21" className="progress-indeterminate h-1.5 rounded-full bg-muted" />
+                            <div data-ui="title-bar-div-22" className="mt-1 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                              <span>{formatSourceLabel(notification.source, t)}</span>
+                              {notification.downloadId && <button type="button" onClick={() => void window.electrobunAPI?.cancelContentDownload(notification.downloadId!)} className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-muted/50 px-2.5 py-1.5 text-xs text-foreground hover:bg-muted"><IconX className="h-3.5 w-3.5 text-primary" />{t("common.cancel")}</button>}
+                            </div>
+                          </div>
+                        ) : null}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function TitleBar() {
+  const titleBarRef = useRef<HTMLElement | null>(null)
+
+  useLayoutEffect(() => {
+    const titleBar = titleBarRef.current
+    if (!titleBar) return
+    const updateHeight = () => document.documentElement.style.setProperty("--launcher-titlebar-height", `${titleBar.getBoundingClientRect().height}px`)
+    updateHeight()
+    const observer = new ResizeObserver(updateHeight)
+    observer.observe(titleBar)
+    return () => {
+      observer.disconnect()
+      document.documentElement.style.removeProperty("--launcher-titlebar-height")
+    }
+  }, [])
+
+  return (
     <header data-ui="title-bar-header-1" data-component="title-bar" id="launcher-titlebar"
       ref={titleBarRef}
-      className="relative z-[1000] flex h-10 shrink-0 items-center justify-between border-b border-sidebar-border bg-sidebar/95 px-3"
+      className="relative z-[1000] hidden h-10 md:flex shrink-0 items-center justify-between border-b border-sidebar-border bg-sidebar/95 px-3"
       style={{ ...dragRegionStyle, pointerEvents: "auto" }}
     >
       <div data-ui="title-bar-div-1" className="flex items-center gap-2">
@@ -84,122 +205,7 @@ export function TitleBar() {
       </div>
 
       <div data-ui="title-bar-div-2" className="flex items-center gap-1" style={noDragStyle}>
-        <div data-ui="title-bar-div-3" className="relative" ref={panelRef}>
-          <button data-ui="title-bar-button-1"
-            type="button"
-            onClick={toggleOpen}
-            className={cn(
-              "relative flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary",
-              isOpen && "bg-muted/70 text-foreground",
-            )}
-            aria-label={t("notifications.open")}
-            aria-expanded={isOpen}
-          >
-            <IconBell className="h-4 w-4" />
-            {unreadCount > 0 && (
-              <span data-ui="title-bar-span-2" className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-none text-primary-foreground">
-                {unreadCount > 9 ? "9+" : unreadCount}
-              </span>
-            )}
-          </button>
-
-          {isOpen && (
-            <div data-ui="title-bar-div-4" className="absolute right-0 top-[calc(100%+0.75rem)] w-[360px] overflow-hidden rounded-3xl border border-border/70 bg-popover/95 shadow-2xl backdrop-blur-xl">
-              <div data-ui="title-bar-div-5" className="border-b border-border/70 bg-gradient-to-r from-primary/12 via-transparent to-transparent px-4 py-4">
-                <div data-ui="title-bar-div-6" className="flex items-center justify-between gap-3">
-                  <div data-ui="title-bar-div-7">
-                    <p data-ui="title-bar-p-1" className="text-sm font-semibold text-foreground">{t("notifications.title")}</p>
-                    <p data-ui="title-bar-p-2" className="mt-1 text-xs text-muted-foreground">{t("notifications.description")}</p>
-                  </div>
-                  {unreadCount > 0 && (
-                    <span data-ui="title-bar-span-3" className="rounded-full bg-primary/12 px-2.5 py-1 text-xs font-medium text-primary">
-                      {unreadCount} {t("notifications.unreadSuffix")}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <div data-ui="title-bar-div-8" className="max-h-[420px] overflow-y-auto p-3">
-                {notifications.length === 0 ? (
-                  <div data-ui="title-bar-div-9" className="rounded-2xl border border-dashed border-border/80 bg-muted/30 px-4 py-8 text-center">
-                    <p data-ui="title-bar-p-3" className="text-sm font-medium text-foreground">{t("notifications.emptyTitle")}</p>
-                    <p data-ui="title-bar-p-4" className="mt-1 text-xs text-muted-foreground">{t("notifications.emptyDescription")}</p>
-                  </div>
-                ) : (
-                  <div data-ui="title-bar-div-10" className="space-y-2">
-                    {notifications.map((notification) => (
-                      <div data-ui="title-bar-div-11"
-                        key={notification.id}
-                        className={cn(
-                          "rounded-2xl border px-3 py-3 transition-colors",
-                          notification.read ? "border-border/70 bg-background/70" : "border-primary/25 bg-primary/6",
-                        )}
-                      >
-                        <div data-ui="title-bar-div-12" className="flex items-start gap-3">
-                          <div data-ui="title-bar-div-13"
-                            className={cn(
-                              "mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl",
-                              notification.kind === "error" && "bg-destructive/12 text-destructive",
-                              notification.kind === "success" && "bg-success/12 text-success",
-                              notification.kind === "progress" && "bg-primary/12 text-primary",
-                              notification.kind === "info" && "bg-muted text-muted-foreground",
-                            )}
-                          >
-                            <NotificationIcon notification={notification} />
-                          </div>
-
-                          <div data-ui="title-bar-div-14" className="min-w-0 flex-1">
-                            <div data-ui="title-bar-div-15" className="flex items-start justify-between gap-3">
-                              <p data-ui="title-bar-p-5" className="text-sm font-medium text-foreground">{notification.title}</p>
-                              <span data-ui="title-bar-span-4" className="shrink-0 text-[11px] text-muted-foreground">
-                                {formatRelativeTime(notification.timestamp, i18n.resolvedLanguage || i18n.language, t("notifications.justNow"))}
-                              </span>
-                            </div>
-
-                            <p data-ui="title-bar-p-6" className="mt-1 text-xs leading-5 text-muted-foreground">{notification.message}</p>
-
-                            {notification.itemName && (
-                              <p data-ui="title-bar-p-7" className="mt-2 truncate text-[11px] text-muted-foreground/90">{notification.itemName}</p>
-                            )}
-
-                            {typeof notification.progress === "number" ? (
-                              <div data-ui="title-bar-div-16" className="mt-3">
-                                <div data-ui="title-bar-div-17" className="h-1.5 overflow-hidden rounded-full bg-muted">
-                                  <div data-ui="title-bar-div-18"
-                                    className="h-full rounded-full bg-primary transition-[width] duration-300"
-                                    style={{ width: `${notification.progress}%` }}
-                                  />
-                                </div>
-                                <div data-ui="title-bar-div-19" className="mt-1 flex items-center justify-between text-[11px] text-muted-foreground">
-                                  <span data-ui="title-bar-span-5">{formatSourceLabel(notification.source, t)}</span>
-                                  <div className="flex items-center gap-2">
-                                    <span data-ui="title-bar-span-6">{notification.progress}%</span>
-                                    {notification.downloadId && <button type="button" onClick={() => void window.electrobunAPI?.cancelContentDownload(notification.downloadId!)} className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-muted/50 px-2.5 py-1.5 text-xs text-foreground hover:bg-muted"><IconX className="h-3.5 w-3.5 text-primary" />{t("common.cancel")}</button>}
-                                  </div>
-                                </div>
-                              </div>
-                            ) : notification.busy ? (
-                              // Этапы без байтов (поиск версии, окно зависимостей): процентов
-                              // ещё нет, но полоса должна показывать, что процесс идёт.
-                              <div data-ui="title-bar-div-20" className="mt-3">
-                                <div data-ui="title-bar-div-21" className="progress-indeterminate h-1.5 rounded-full bg-muted" />
-                                <div data-ui="title-bar-div-22" className="mt-1 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                                  <span>{formatSourceLabel(notification.source, t)}</span>
-                                  {notification.downloadId && <button type="button" onClick={() => void window.electrobunAPI?.cancelContentDownload(notification.downloadId!)} className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-muted/50 px-2.5 py-1.5 text-xs text-foreground hover:bg-muted"><IconX className="h-3.5 w-3.5 text-primary" />{t("common.cancel")}</button>}
-                                </div>
-                              </div>
-                            ) : null}
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-
+        <NotificationMenu />
         <button data-ui="title-bar-button-2"
           type="button"
           onClick={() => window.electrobunAPI?.minimize()}

@@ -442,7 +442,7 @@ export function ServerDetailPage({ server, onBack, onServerUpdated }: ServerDeta
       )}
 
       {/* Tabs */}
-      <div data-ui="server-detail-page-div-18" className="flex gap-0.5 p-1 mt-4 rounded-xl bg-muted/30 border border-border/50 mx-auto w-fit">
+      <div data-ui="server-detail-page-div-18" className="flex gap-0.5 p-1 mt-4 rounded-xl bg-muted/30 border border-border/50 mx-auto w-fit max-w-full max-lg:overflow-x-auto max-lg:whitespace-nowrap max-lg:[&>button]:shrink-0">
         {tabs.map(tab => (
           <button data-ui="server-detail-page-button-8"
             key={tab.id}

@@ -410,7 +410,7 @@ export function ServersPage({ onSelectServer, rootResetToken }: ServersPageProps
             <p data-ui="servers-page-p-1" className="text-sm text-muted-foreground">{t("servers.subtitle")}</p>
           </div>
         </div>
-        <div data-ui="servers-page-div-6" className="flex items-center gap-2">
+        <div data-ui="servers-page-div-6" className="flex min-w-0 max-w-full items-center gap-2 max-lg:overflow-x-auto max-lg:whitespace-nowrap max-lg:[&>*]:shrink-0">
           {/* Табы страницы — в общем контейнере, как в настройках и в шапке сборок. */}
           <div data-ui="servers-page-div-7" className="flex gap-0.5 p-1 rounded-xl bg-card border border-border/50">
           <button data-ui="servers-page-button-1" key="servers" type="button" onClick={() => setView("servers")}
@@ -631,7 +631,7 @@ export function ServersPage({ onSelectServer, rootResetToken }: ServersPageProps
 
                     {!isCollapsed && (
                       layoutMode === "grid" ? (
-                        <div data-ui="servers-page-div-23" className="grid grid-cols-[repeat(auto-fill,minmax(148px,1fr))] gap-3 items-start">
+                        <div data-ui="servers-page-div-23" className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,148px),1fr))] gap-3 items-start">
                           {groupServers.map(server => (
                             <div key={server.id} data-server-id={server.id} draggable
                               className={cn("min-w-0", draggingServerId === server.id && "opacity-40")}

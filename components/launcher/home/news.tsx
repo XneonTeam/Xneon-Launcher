@@ -93,13 +93,14 @@ const NewsCard = memo(function NewsCard({ entry, height, onRead }: { entry: News
 const VirtualNewsGrid = memo(function VirtualNewsGrid({ entries, onRead }: { entries: NewsEntry[]; onRead: (entry: NewsEntry) => void }) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const frameRef = useRef<number | null>(null)
-  const [viewport, setViewport] = useState({ scrollTop: 0, height: 0, width: 0 })
+  const [viewport, setViewport] = useState({ scrollTop: 0, height: 0, width: 0, columns: 2 })
   const updateViewport = useCallback(() => {
     const el = scrollRef.current
     if (!el) return
     setViewport(prev => {
-      const next = { scrollTop: el.scrollTop, height: el.clientHeight, width: el.clientWidth }
-      return prev.scrollTop === next.scrollTop && prev.height === next.height && prev.width === next.width ? prev : next
+      const columns = window.matchMedia("(width < 48rem)").matches ? 1 : 2
+      const next = { scrollTop: el.scrollTop, height: el.clientHeight, width: el.clientWidth, columns }
+      return prev.scrollTop === next.scrollTop && prev.height === next.height && prev.width === next.width && prev.columns === next.columns ? prev : next
     })
   }, [])
   const scheduleViewportUpdate = useCallback(() => {
@@ -119,9 +120,9 @@ const VirtualNewsGrid = memo(function VirtualNewsGrid({ entries, onRead }: { ent
     }
   }, [updateViewport])
 
-  const columns = 2
+  const { columns } = viewport
   const rowCount = Math.ceil(entries.length / columns)
-  const columnWidth = viewport.width > 0 ? (viewport.width - NEWS_GRID_GAP) / columns : 320
+  const columnWidth = viewport.width > 0 ? (viewport.width - (columns - 1) * NEWS_GRID_GAP) / columns : 320
   const cardHeight = Math.ceil((columnWidth * 9) / 16 + NEWS_CARD_TEXT_HEIGHT)
   const rowHeight = cardHeight + NEWS_GRID_GAP
   const startRow = Math.max(0, Math.floor(viewport.scrollTop / rowHeight) - NEWS_GRID_OVERSCAN_ROWS)
@@ -131,7 +132,7 @@ const VirtualNewsGrid = memo(function VirtualNewsGrid({ entries, onRead }: { ent
   return (
     <div data-ui="home-news-div-6" data-component="virtual-news-grid" ref={scrollRef} onScroll={scheduleViewportUpdate} className="overflow-y-auto flex-1 px-4 pb-4 pr-5" style={NEWS_SCROLL_STYLE}>
       <div data-ui="home-news-div-7" style={{ height: startRow * rowHeight }} />
-      <div data-ui="home-news-div-8" className="grid grid-cols-2 gap-3">{visibleEntries.map(entry => <NewsCard key={entry.id} entry={entry} height={cardHeight} onRead={onRead} />)}</div>
+      <div data-ui="home-news-div-8" className="grid" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gap: NEWS_GRID_GAP }}>{visibleEntries.map(entry => <NewsCard key={entry.id} entry={entry} height={cardHeight} onRead={onRead} />)}</div>
       <div data-ui="home-news-div-9" style={{ height: Math.max(0, (rowCount - endRow) * rowHeight) }} />
     </div>
   )
@@ -245,10 +246,10 @@ export const NewsSection = memo(function NewsSection() {
   ], [t])
 
   return (
-    <div data-ui="home-news-div-10" data-component="news-section" className="flex flex-col h-[calc(100vh-5rem)] min-h-0">
+    <div data-ui="home-news-div-10" data-component="news-section" className="flex flex-col h-full min-h-0">
       <div data-ui="home-news-div-11" className="relative rounded-2xl bg-card/80 border border-border overflow-hidden flex flex-col" style={{ height: "100%" }}>
         <div data-ui="home-news-div-12" className="p-4 flex-shrink-0">
-          <div data-ui="home-news-div-13" className="flex items-center justify-between mb-4">
+          <div data-ui="home-news-div-13" className="flex items-center justify-between mb-4 max-lg:flex-wrap max-lg:gap-2">
             <div data-ui="home-news-div-14" className="flex items-center gap-3">
               <div data-ui="home-news-div-15" className="w-7 h-7 rounded-lg bg-primary/20 flex items-center justify-center"><IconNews className="w-4 h-4 text-primary" strokeWidth={2} /></div>
               <h2 data-ui="home-news-h2-1" className="text-base font-bold text-foreground">{t("home.news.title")}</h2>
@@ -276,7 +277,7 @@ export const NewsSection = memo(function NewsSection() {
 
         {loading ? (
           <div data-ui="home-news-div-18" className="overflow-y-auto flex-1 px-4 pb-4 pr-5" style={NEWS_SCROLL_STYLE}>
-            <div data-ui="home-news-div-19" className="grid grid-cols-2 gap-3">{Array.from({ length: 4 }).map((_, i) => <div data-ui="home-news-div-20" key={i} className="rounded-2xl bg-card border border-border overflow-hidden animate-pulse"><div data-ui="home-news-div-21" className="aspect-video bg-muted/50" /><div data-ui="home-news-div-22" className="p-4 space-y-2"><div data-ui="home-news-div-23" className="h-2.5 bg-muted/60 rounded w-1/3" /><div data-ui="home-news-div-24" className="h-3 bg-muted/60 rounded w-full" /><div data-ui="home-news-div-25" className="h-3 bg-muted/60 rounded w-4/5" /></div></div>)}</div>
+            <div data-ui="home-news-div-19" className="grid grid-cols-1 md:grid-cols-2 gap-3">{Array.from({ length: 4 }).map((_, i) => <div data-ui="home-news-div-20" key={i} className="rounded-2xl bg-card border border-border overflow-hidden animate-pulse"><div data-ui="home-news-div-21" className="aspect-video bg-muted/50" /><div data-ui="home-news-div-22" className="p-4 space-y-2"><div data-ui="home-news-div-23" className="h-2.5 bg-muted/60 rounded w-1/3" /><div data-ui="home-news-div-24" className="h-3 bg-muted/60 rounded w-full" /><div data-ui="home-news-div-25" className="h-3 bg-muted/60 rounded w-4/5" /></div></div>)}</div>
           </div>
         ) : filtered.length === 0 ? (
           <div data-ui="home-news-div-26" className="overflow-y-auto flex-1 px-4 pb-4 pr-5" style={NEWS_SCROLL_STYLE}>

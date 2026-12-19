@@ -48,7 +48,7 @@ export function SettingsJava({
   const { t } = useTranslation()
   return (
     <>
-      <div data-ui="settings-settings-java-div-1" data-component="settings-java" className={`space-y-3 ${SETTINGS_CONTENT_ENTER_DELAYED}`}>
+      <div data-ui="settings-settings-java-div-1" data-component="settings-java" className={`flex flex-col gap-4 ${SETTINGS_CONTENT_ENTER_DELAYED}`}>
         <div data-settings-tone="amber" className="settings-color-panel settings-java-list">
         {autoVersions.map((java) => (
           <button data-ui="settings-settings-java-button-1"

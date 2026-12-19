@@ -328,7 +328,7 @@ export function AddonDetailModal({
       onClick={onClose}
     >
       <div data-ui="addon-detail-modal-div-3"
-        className="w-full max-w-5xl h-[85vh] max-h-[calc(100dvh-var(--launcher-titlebar-height,0px)-2rem)] mx-4 rounded-2xl bg-card border border-border shadow-2xl overflow-hidden flex flex-col"
+        className="w-full max-w-5xl h-[85dvh] max-h-[calc(100dvh-var(--launcher-titlebar-height,0px)-2rem)] mx-4 rounded-2xl bg-card border border-border shadow-2xl overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         <div data-ui="addon-detail-modal-div-4" className="p-5 border-b border-border flex-shrink-0">

@@ -15,6 +15,8 @@
 #settings-page .settings-nav {
   display: flex;
   align-self: center;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
   flex-shrink: 0;
   max-width: 100%;
   min-height: 0;
@@ -67,7 +69,7 @@
   min-width: 0;
 }
 
-#settings-page [data-settings-section]:not([data-settings-section="about"]) {
+#settings-page [data-settings-section] {
   padding-right: 14px;
   padding-bottom: 24px;
   scrollbar-gutter: stable;
@@ -75,11 +77,18 @@
 }
 
 #settings-page [data-settings-section="game"],
-#settings-page [data-component="settings-language"] { gap: 16px; display: flex; flex-direction: column; }
+#settings-page [data-component="settings-language"] {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
 
-/* Один контур на смысловую группу; заголовок больше не отдельная плашка. */
+/* Общая геометрия карточек игры, сервисов и мобильного управления. */
 #settings-page [data-settings-section="game"] > section,
-#settings-page [data-component="settings-language"] > section {
+#settings-page :is([data-component="settings-language"], [data-component="settings-themes"], [data-component="settings-storage"], [data-component="settings-ai"]) > section,
+#settings-page [data-component="settings-java"] > .settings-color-panel:not(.settings-java-list),
+#settings-page .launcher-settings-panel {
+  min-width: 0;
   margin: 0;
   padding: 18px;
   border: 1px solid var(--border);
@@ -158,7 +167,7 @@
 }
 .settings-switch[aria-checked="true"] { background: var(--primary); border-color: var(--primary); }
 .settings-switch-thumb { position: absolute; left: 2px; top: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--foreground); transition: transform 150ms; }
-.settings-switch[aria-checked="true"] .settings-switch-thumb { transform: translateX(20px); background: var(--foreground); }
+.settings-switch[aria-checked="true"] .settings-switch-thumb { transform: translateX(20px); background: var(--primary-foreground); }
 .settings-switch:hover { filter: brightness(1.12); }
 .settings-switch:focus-visible,
 .settings-nav-item:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
@@ -170,7 +179,8 @@
   .settings-workspace { display: flex; flex-direction: column; gap: 14px; }
   #settings-page .settings-nav { align-self: stretch; }
   #settings-page .settings-nav-item { min-height: 36px; white-space: nowrap; }
-  .settings-panel { flex: 1; }
+  #settings-page [data-settings-section] { padding-right: 4px; scrollbar-gutter: auto; }
+  #settings-page .settings-nav-item { padding-inline: 10px; }
   #settings-page [data-ui="settings-index-div-14"] { align-items: stretch; flex-direction: column; gap: 10px; }
   #settings-page [data-ui="settings-index-div-14"] [data-slot="select-trigger"] { width: 100%; max-width: 100%; }
   #settings-page [data-ui="settings-settings-language-about-div-2"] { grid-template-columns: minmax(0, 1fr); }

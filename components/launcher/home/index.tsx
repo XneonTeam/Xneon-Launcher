@@ -176,7 +176,7 @@ export function HomePage() {
   }, [selectedLoaderVersion, selectedModLoader, selectedVersion])
 
   return (
-    <div data-ui="home-index-div-1" data-component="home-page" id="home-page-root" className={`flex h-[calc(100vh-5rem)] gap-5 overflow-hidden items-start ${CONTENT_ENTER_DELAYED}`}>
+    <div data-ui="home-index-div-1" data-component="home-page" id="home-page-root" className={`flex h-full min-h-0 gap-5 overflow-hidden items-start lg:h-[min(100%,calc(100dvh-5rem))] ${CONTENT_ENTER_DELAYED}`}>
       <HomeControls
         accounts={accounts}
         account={account}
@@ -203,7 +203,7 @@ export function HomePage() {
         onQuickPlayLaunch={handleQuickPlay}
         quickPlayAvailable={quickPlayAvailable}
       />
-      <div data-ui="home-index-div-2" id="home-news-container" className="flex-1 overflow-hidden"><NewsSection /></div>
+      <div data-ui="home-index-div-2" id="home-news-container" className="h-full min-w-0 flex-1 overflow-hidden"><NewsSection /></div>
     </div>
   )
 }

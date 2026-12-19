@@ -475,7 +475,7 @@ export const InstanceList = memo(function InstanceList({
                 </div>
 
                 {!isCollapsed && layoutMode === "grid" && (
-                  <div data-ui="instance-instance-list-div-12" data-slot="build-grid" className="grid grid-cols-[repeat(auto-fill,minmax(148px,1fr))] gap-4 px-3 pt-3 pb-4">
+                  <div data-ui="instance-instance-list-div-12" data-slot="build-grid" className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,148px),1fr))] gap-4 px-3 pt-3 pb-4">
                     {groupBuilds.map(build => {
                       const hasImage = !!build.icon
                       const isLinkedModpack = (build.source === "modrinth" || build.source === "curseforge") && build.locked !== false

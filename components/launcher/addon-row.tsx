@@ -84,7 +84,7 @@ export function AddonRow({
       )}
     >
       {confirmationDialog}
-      <div data-ui="addon-row-div-2" className="flex min-w-0 items-center gap-3.5">
+      <div data-ui="addon-row-div-2" className="flex min-w-0 items-center gap-3.5 max-sm:flex-wrap">
         {onSelectionChange && <Checkbox checked={selected} disabled={installed || selectionDisabled} onCheckedChange={value => onSelectionChange(value === true)} aria-label={t("addon.batch.select", { name: project.name })} />}
         <div data-ui="addon-row-div-3" className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-lg bg-muted flex-shrink-0">
           {project.iconUrl ? (
@@ -93,7 +93,7 @@ export function AddonRow({
             <span data-ui="addon-row-span-1" className="text-sm font-bold text-muted-foreground">{project.name[0]}</span>
           )}
         </div>
-        <div data-ui="addon-row-div-4" className="min-w-0 flex-1">
+        <div data-ui="addon-row-div-4" className="min-w-0 flex-1 max-sm:basis-1/2">
           <div data-ui="addon-row-div-5" className="flex min-w-0 items-center gap-1.5">
             <p data-ui="addon-row-p-1" className="min-w-0 truncate text-sm font-medium text-foreground transition-colors group-hover:text-primary">{project.name}</p>
             <SourceMark source={project.source} />
@@ -140,7 +140,7 @@ export function AddonRow({
                 if (confirmMessage && !await ask(confirmMessage)) return
                 onInstall()
               }}
-              className="flex items-center justify-center gap-1.5 min-w-[90px] rounded-lg bg-primary px-3.5 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
+              className="flex items-center justify-center gap-1.5 min-w-0 lg:min-w-[90px] rounded-lg bg-primary px-3.5 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {installing ? (
                 <>

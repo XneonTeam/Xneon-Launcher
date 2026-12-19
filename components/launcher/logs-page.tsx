@@ -495,7 +495,7 @@ export function LogsPage({ focus }: { focus?: { crash: boolean; at: number } | n
           ))}
         </div>
 
-        <div data-ui="logs-page-div-10" className="relative flex-1 min-w-[180px]">
+        <div data-ui="logs-page-div-10" className="relative flex-1 min-w-0 lg:min-w-[180px]">
           <IconSearch className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
           <input data-ui="logs-page-input-1" data-slot="logs-search" type="text" value={search} onChange={e => setSearch(e.target.value)} placeholder={t("logs.search")}
             className="w-full pl-9 pr-4 py-2 rounded-xl bg-input border border-border text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary" />

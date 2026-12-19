@@ -1,0 +1,130 @@
+/*
+ * Мобильная адаптация.
+ *
+ * На Android (см. index.html и electrobun.config.ts) приложение рендерит
+ * десктопную сетку шириной 1420 CSS-пикселей (на планшетах шире 1420 —
+ * по ширине экрана), а WebView пропорционально масштабирует её под экран.
+ * Поэтому брейкпоинты Tailwind
+ * (lg = 1024px) и раскладка совпадают с десктопными; здесь остаются только
+ * безопасные зоны и поправки под низкий альбомный экран телефона.
+ */
+
+/* Узкие окна десктопа: запасной вариант, на Android не срабатывает. */
+@media (width < 64rem) {
+  #launcher-sidebar {
+    width: 3.5rem;
+    padding-block: 0.75rem;
+  }
+
+  #sidebar-nav {
+    min-height: 0;
+    overflow-y: auto;
+    padding-inline: 0.375rem;
+  }
+
+  .launcher-page-header {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .launcher-page-header > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  #home-page-root {
+    flex-direction: column;
+    align-items: stretch;
+    overflow-y: auto;
+  }
+
+  #home-controls-panel {
+    width: 100%;
+  }
+
+  #home-news-container {
+    flex: none;
+    height: max(24rem, 68dvh);
+  }
+
+  .launcher-modal-overlay {
+    top: calc(var(--launcher-titlebar-height, 0px) + env(safe-area-inset-top));
+    bottom: env(safe-area-inset-bottom);
+    left: env(safe-area-inset-left);
+    right: env(safe-area-inset-right);
+  }
+
+  [data-slot="dialog-content"] {
+    top: calc(50% + (var(--launcher-titlebar-height, 0px) + env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 2);
+    left: calc(50% + (env(safe-area-inset-left) - env(safe-area-inset-right)) / 2);
+    width: min(100%, calc(100% - env(safe-area-inset-left) - env(safe-area-inset-right) - 2rem));
+    max-height: calc(100dvh - var(--launcher-titlebar-height, 0px) - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 2rem);
+    overflow-wrap: anywhere;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  [data-slot="dialog-content"]:not(.overflow-hidden) {
+    overflow-y: auto;
+  }
+
+  [data-slot="modal-content"] > :is(div, section, form) {
+    max-height: calc(100% - 2rem);
+    overflow-wrap: anywhere;
+  }
+
+  [data-slot="modal-content"] > :is(div, section, form):not(.overflow-hidden) {
+    overflow-y: auto;
+  }
+}
+
+/* Альбомный экран телефона ниже десктопного окна: главная занимает всю
+   высоту, а панель запуска при нехватке места прокручивается сама. */
+html[data-platform="android"] #home-page-root {
+  height: 100%;
+}
+
+html[data-platform="android"] #home-controls-panel {
+  height: 100%;
+  min-height: 0;
+  gap: 0.625rem;
+  overflow-y: auto;
+}
+
+html[data-platform="android"] #home-controls-panel > * {
+  flex-shrink: 0;
+}
+
+/* Локальная палитра редактора при отключённом наследовании темы. */
+[data-editor-theme="template"] {
+  --background: #0c1118;
+  --foreground: #ffffff;
+  --card: #1b2330;
+  --card-foreground: #ffffff;
+  --primary: #a8c8ff;
+  --primary-foreground: #102844;
+  --border: #526078;
+  --input: #303b4c;
+  --muted: #202b3b;
+  --muted-foreground: #c3ccdc;
+  --accent: #354863;
+  --accent-foreground: #ffffff;
+}
+[data-editor-theme="template"] [class*="touch-none"] {
+  background: linear-gradient(135deg,#1b2330,#0c1118);
+}
+
+html[data-platform="android"] .sidebar-development-badge {
+  position: absolute;
+  inset-inline-start: 42px;
+  inset-block-start: 1px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 1px 4px;
+  background: var(--card);
+  color: var(--muted-foreground);
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: .04em;
+  pointer-events: none;
+}

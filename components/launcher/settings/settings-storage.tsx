@@ -102,7 +102,7 @@ function BuildStorageRow({ entry, onClean, cleaning }: {
         </button>
         <div data-ui="settings-settings-storage-div-6" className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border bg-background">
           {entry.icon ? (
-            // Встроенные логотипы Xneon лежат в public как SVG с захардкоженным
+            // Встроенные логотипы Xneon Launcher лежат в public как SVG с захардкоженным
             // оранжевым — EntityIcon подменяет их на инлайн-SVG с currentColor,
             // поэтому иконка красится в цвет темы, как на карточках сборок.
             <EntityIcon
@@ -353,7 +353,7 @@ export function SettingsStorage() {
   }, [scan])
 
   return (
-    <div data-ui="settings-settings-storage-div-23" data-component="settings-storage" className={cn("space-y-6", contentEnter)}>
+    <div data-ui="settings-settings-storage-div-23" data-component="settings-storage" className={cn("flex flex-col gap-4", contentEnter)}>
       <section data-ui="settings-settings-storage-section-1" className="space-y-4 rounded-2xl border border-border bg-card p-4 text-card-foreground sm:p-5">
         <div data-ui="settings-settings-storage-div-24" className="flex items-center justify-between">
           <h3 data-ui="settings-settings-storage-h3-1" className="text-lg font-medium text-foreground flex items-center gap-2">

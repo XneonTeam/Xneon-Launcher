@@ -856,8 +856,8 @@ export const InstanceDetail = memo(function InstanceDetail(props: InstanceDetail
 
 
         </div>
-        <div data-ui="instance-instance-detail-div-8" className="flex flex-col gap-1">
-          <div data-ui="instance-instance-detail-div-9" className="flex gap-0.5 p-1 rounded-xl bg-muted/30 border border-border/50">
+        <div data-ui="instance-instance-detail-div-8" className="flex min-w-0 max-w-full flex-col gap-1">
+          <div data-ui="instance-instance-detail-div-9" className="flex gap-0.5 p-1 rounded-xl bg-muted/30 border border-border/50 max-lg:overflow-x-auto max-lg:whitespace-nowrap max-lg:[&>button]:shrink-0">
             {([
               { tab: "general" as const, icon: IconInfoCircle, label: t("builds.tab.general"), locked: false },
               { tab: "settings" as const, icon: IconSettings, label: t("builds.tab.settings"), locked: false },
@@ -889,7 +889,7 @@ export const InstanceDetail = memo(function InstanceDetail(props: InstanceDetail
               </button>
             ))}
           </div>
-          <div data-ui="instance-instance-detail-div-10" className="flex gap-0.5 p-1 rounded-xl bg-muted/30 border border-border/50">
+          <div data-ui="instance-instance-detail-div-10" className="flex gap-0.5 p-1 rounded-xl bg-muted/30 border border-border/50 max-lg:overflow-x-auto max-lg:whitespace-nowrap max-lg:[&>button]:shrink-0">
             {([
               { tab: "servers" as const, icon: IconServer, label: t("builds.tab.servers") },
               { tab: "worlds" as const, icon: IconMap, label: t("builds.tab.worlds") },

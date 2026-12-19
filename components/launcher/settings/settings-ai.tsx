@@ -107,7 +107,7 @@ export function SettingsAi() {
   }
   const filtered = useMemo(() => catalog.filter(id => id.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())), [catalog, query])
   if (loading) return <div className="flex justify-center p-12"><IconLoader2 className="animate-spin text-primary" /></div>
-  return <div data-component="settings-ai" className={`space-y-5 ${SETTINGS_CONTENT_ENTER}`}>
+  return <div data-component="settings-ai" className={`flex flex-col gap-4 ${SETTINGS_CONTENT_ENTER}`}>
     <aside className="flex flex-wrap items-center gap-3 rounded-xl border border-primary/25 bg-primary/5 p-3.5"><span aria-hidden="true" className="size-7 shrink-0 bg-primary" style={{ mask: `url("${codexSaleLogo}") center / contain no-repeat`, WebkitMask: `url("${codexSaleLogo}") center / contain no-repeat` }} /><div className="min-w-0 flex-1"><p className="text-sm font-medium">{t("ai.promo.title")}</p><p className="mt-1 text-xs text-muted-foreground">{t("ai.promo.desc")}</p></div><button type="button" className={buttonClass} onClick={() => void window.electrobunAPI?.openExternal("https://codex.sale/register?ref=stepangavrilov736")}>{t("ai.promo.cta")}<IconExternalLink size={14} /></button></aside>
     <section data-settings-tone="blue" className="settings-color-panel space-y-4 rounded-2xl border border-border p-4">
       <label className="block space-y-2"><span className="flex items-center gap-2 text-sm font-medium"><IconApi size={16} className="text-primary" />{t("ai.library.protocol")}</span>

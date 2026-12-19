@@ -128,6 +128,15 @@ const INSTALLATION_PHASE_KEYS: Record<string, string> = {
   "downloading-assets": "launchStage.downloadingAssets",
   "downloading-client": "launchStage.downloadingClient",
   "installing": "launchStage.installing",
+  // Фазы установки Android-компонентов (JVM, LWJGL, renderer).
+  "downloading-java": "launchStage.downloadingJava",
+  "extracting-java": "launchStage.extractingJava",
+  "downloading-lwjgl": "launchStage.downloadingLwjgl",
+  "extracting-lwjgl": "launchStage.extractingLwjgl",
+  "downloading-renderer": "launchStage.downloadingRenderer",
+  "extracting-renderer": "launchStage.extractingRenderer",
+  "downloading-native": "launchStage.downloadingNative",
+  "extracting-native": "launchStage.extractingNative",
 }
 
 /** Этапы обычной загрузки, которые приходят в `type` у прогресса. */

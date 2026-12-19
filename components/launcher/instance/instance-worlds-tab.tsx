@@ -581,7 +581,7 @@ export function InstanceWorldsTab({ build }: InstanceWorldsTabProps) {
         <div data-ui="instance-instance-worlds-tab-div-5" className="flex-1 min-h-0 flex flex-col gap-3 overflow-hidden">
           {/* Тулбар поиска и фильтров */}
           <div data-ui="instance-instance-worlds-tab-div-6" className="shrink-0 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-border bg-card p-4">
-            <div data-ui="instance-instance-worlds-tab-div-7" className="relative flex-1 min-w-[240px]">
+            <div data-ui="instance-instance-worlds-tab-div-7" className="relative flex-1 min-w-0 lg:min-w-[240px]">
               <IconSearch className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <input data-ui="instance-instance-worlds-tab-input-1"
                 type="text"

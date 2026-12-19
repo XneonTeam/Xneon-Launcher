@@ -236,7 +236,7 @@ export function SettingsThemes({ registry }: SettingsThemesProps) {
   }) }
 
   return (
-    <div data-ui="settings-settings-themes-div-5" data-component="settings-themes" className={`space-y-8 ${SETTINGS_CONTENT_ENTER_DELAYED}`}>
+    <div data-ui="settings-settings-themes-div-5" data-component="settings-themes" className={`flex flex-col gap-4 ${SETTINGS_CONTENT_ENTER_DELAYED}`}>
       <section data-ui="settings-settings-themes-section-1" className="space-y-4 rounded-2xl border border-border bg-card p-5">
         <h3 data-ui="settings-settings-themes-h3-1" className="flex items-center gap-2 text-lg font-medium text-foreground">
           <IconPalette className="h-5 w-5 text-primary" strokeWidth={1.75} />

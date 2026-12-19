@@ -228,7 +228,7 @@ export function OnboardingModal({ selectedTheme, themes, onSelectTheme, onFinish
 
   return createPortal(
     <div data-ui="onboarding-modal-div-1" data-component="onboarding-modal" className="launcher-modal-overlay fixed inset-0 z-[100] flex items-center justify-center bg-background/72 px-4 py-5 backdrop-blur-sm">
-      <div data-ui="onboarding-modal-div-2" className="mx-auto flex h-[min(680px,calc(100vh-6rem))] w-full max-w-[980px] flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
+      <div data-ui="onboarding-modal-div-2" className="mx-auto flex h-[min(680px,calc(100dvh_-_6rem_-_env(safe-area-inset-top)_-_env(safe-area-inset-bottom)))] w-full max-w-[980px] flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl">
         <div data-ui="onboarding-modal-div-3" className="border-b border-border px-5 py-4">
           <div data-ui="onboarding-modal-div-4" className="flex items-start justify-between gap-4">
             <div data-ui="onboarding-modal-div-5" className="flex min-w-0 items-start gap-3">
@@ -271,7 +271,7 @@ export function OnboardingModal({ selectedTheme, themes, onSelectTheme, onFinish
           <OfflineModal copy={copy} offlineUsername={offlineUsername} allowInvalidUsername={allowInvalidUsername} onUsernameChange={setOfflineUsername} onAllowInvalidChange={setAllowInvalidUsername} onAdd={addOfflineAccount} onClose={() => setShowOfflineAccountModal(false)} />
         )}
 
-        <div data-ui="onboarding-modal-div-16" className="flex items-center justify-between gap-3 border-t border-border px-5 py-4">
+        <div data-ui="onboarding-modal-div-16" className="flex items-center justify-between gap-3 max-lg:flex-wrap border-t border-border px-5 py-4">
           <button data-ui="onboarding-modal-button-2" type="button" onClick={handleBack} disabled={stepIndex === 0 || saving}
             className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-border bg-card px-5 text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50">
             <IconArrowLeft className="h-4 w-4" strokeWidth={1.9} /> {copy.back}

@@ -20,6 +20,11 @@ import { SettingsLanguage } from "./settings-language-about"
 import { SettingsAbout } from "./settings-language-about"
 import { SettingsAi } from "./settings-ai"
 import { SettingsStorage } from "./settings-storage"
+import { SettingsAndroidRenderer, SettingsAndroidGame } from "./settings-android-renderer"
+import { SettingsAndroidControls } from "./settings-android-controls"
+import { SettingsAndroidGamepad } from "./settings-android-gamepad"
+import { SettingsAndroidLayouts } from "./settings-android-layouts"
+import { isAndroidRenderer } from "@/lib/app-platform"
 import { MemorySettings } from "@/components/launcher/memory-settings"
 import { isGameResolutionDimension } from "@xnlc/core/game-resolution"
 import { readGameResolution } from "@/src/hooks/use-build-launch"
@@ -198,6 +203,7 @@ export function SettingsPage({ initialTab = "game" }: { initialTab?: SettingsTab
 
   const persistSetting = useCallback((key: string, value: string) => {
     if (!settingsHydratedRef.current) return
+    if (isAndroidRenderer() && ["gameResolutionWidth", "gameResolutionHeight", "forceFullscreen", "memoryMin", "memoryMax", "memoryMode", "permGen", "javaArgs"].includes(key)) return
     if (lastPersistedSettingsRef.current[key] === value) return
     const pending = pendingSettingsRef.current[key]
     if (pending) {
@@ -311,6 +317,11 @@ export function SettingsPage({ initialTab = "game" }: { initialTab?: SettingsTab
     finally { setDataMoveBusy(false) }
   }
 
+  const android = isAndroidRenderer()
+  const visibleTabs = settingsTabs.filter(tab => android
+    ? tab.id !== "java" && tab.id !== "ai" && tab.id !== "storage"
+    : !tab.id.startsWith("android-"))
+
   return (
     <div data-ui="settings-index-div-1" data-component="settings-page" id="settings-page" data-tab={activeSettingsTab} className="flex h-full min-h-0 flex-col">
       <div data-ui="settings-index-div-2" className="flex h-full min-h-0 flex-col">
@@ -326,11 +337,13 @@ export function SettingsPage({ initialTab = "game" }: { initialTab?: SettingsTab
         </div>
 
         <div className="settings-workspace">
-        <SettingsTabs tabs={settingsTabs} activeTab={activeSettingsTab} setActiveTab={setActiveSettingsTab} t={t} />
+        <SettingsTabs tabs={visibleTabs} activeTab={activeSettingsTab} setActiveTab={setActiveSettingsTab} t={t} />
         <div id="settings-panel" className="settings-panel">
 
         {activeSettingsTab === "game" && (
-          <div data-ui="settings-index-div-6" data-settings-section="game" className={`min-h-0 flex-1 space-y-8 overflow-y-auto pr-6 pb-6 ${SETTINGS_CONTENT_ENTER_DELAYED}`}>
+          <div data-ui="settings-index-div-6" data-settings-section="game" className={`min-h-0 flex-1 overflow-y-auto ${SETTINGS_CONTENT_ENTER_DELAYED}`}>
+
+            {android ? <SettingsAndroidGame /> : <>
             <section data-ui="settings-index-section-1" data-settings-tone="blue" className="settings-color-panel space-y-4">
               <h3 data-ui="settings-index-h3-1" className="text-lg font-medium text-foreground flex items-center gap-2">
                 <IconDeviceDesktop className="w-5 h-5 text-primary" strokeWidth={1.75} />
@@ -367,6 +380,7 @@ export function SettingsPage({ initialTab = "game" }: { initialTab?: SettingsTab
                 normalize={(_field, raw) => normalizeMemorySize(raw) ?? raw.trim()}
               />
             </section>
+            </>}
 
             <section data-ui="settings-index-section-2" data-settings-tone="blue" className="settings-color-panel space-y-4">
               <h3 data-ui="settings-index-h3-2" className="text-lg font-medium text-foreground flex items-center gap-2">
@@ -376,8 +390,8 @@ export function SettingsPage({ initialTab = "game" }: { initialTab?: SettingsTab
               <div data-ui="settings-index-div-7" className="p-4 rounded-xl border border-border bg-muted/30">
                 <div data-ui="settings-index-div-8" className="flex items-center justify-between">
                   <div data-ui="settings-index-div-9" className="flex-1">
-                    <div data-ui="settings-index-div-10" className="font-medium text-foreground">{t("settings.autoJoin.label")}</div>
-                    <p data-ui="settings-index-p-2" className="text-sm text-muted-foreground mt-1">{t("settings.autoJoin.desc")}</p>
+                    <div data-ui="settings-index-div-10" className="text-sm font-medium text-foreground">{t("settings.autoJoin.label")}</div>
+                    <p data-ui="settings-index-p-2" className="text-xs text-muted-foreground mt-1">{t("settings.autoJoin.desc")}</p>
                   </div>
                   <SettingsSwitch checked={autoJoinServer} onCheckedChange={setAutoJoinServer} label={t("settings.autoJoin.label")} />
                 </div>
@@ -443,7 +457,8 @@ export function SettingsPage({ initialTab = "game" }: { initialTab?: SettingsTab
               />
             </section>
 
-            <section data-ui="settings-index-section-5" data-settings-tone="cyan" className="settings-color-panel space-y-4">
+
+            {!android && <section data-ui="settings-index-section-5" data-settings-tone="cyan" className="settings-color-panel space-y-4">
               <h3 data-ui="settings-index-h3-5" className="text-lg font-medium text-foreground flex items-center gap-2">
                 <IconFolder className="w-5 h-5 text-primary" strokeWidth={1.75} />
                 {t("settings.buildsFolder.title")}
@@ -458,12 +473,12 @@ export function SettingsPage({ initialTab = "game" }: { initialTab?: SettingsTab
                   </button>
                 </div>
                 {pendingDataRoot && <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/20 bg-primary/10 p-3">
-                  <div className="min-w-0 text-xs"><p className="font-medium text-foreground">{t("settings.buildsFolder.pending")}</p><code className="mt-1 block break-all text-muted-foreground">{pendingDataRoot}</code></div>
+                  <div className="min-w-0 text-xs"><p className="text-sm font-medium text-foreground">{t("settings.buildsFolder.pending")}</p><code className="mt-1 block break-all text-muted-foreground">{pendingDataRoot}</code></div>
                   <button type="button" disabled={dataMoveBusy} onClick={() => void restartForMove()} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-foreground disabled:opacity-50"><IconRefresh className="h-3.5 w-3.5 text-primary-foreground" />{t("settings.buildsFolder.restart")}</button>
                 </div>}
                 {dataMoveError && <p role="alert" className="mt-3 text-xs text-destructive">{t(`settings.buildsFolder.errors.${dataMoveError}`, { defaultValue: t("settings.buildsFolder.failed", { message: dataMoveError }) })}</p>}
               </div>
-            </section>
+            </section>}
 
             <section data-ui="settings-index-section-6" data-settings-tone="violet" className="settings-color-panel space-y-4">
               <h3 data-ui="settings-index-h3-6" className="text-lg font-medium text-foreground flex items-center gap-2">
@@ -488,8 +503,8 @@ export function SettingsPage({ initialTab = "game" }: { initialTab?: SettingsTab
               <div data-ui="settings-index-div-17" className="p-4 rounded-xl border border-border bg-muted/30">
                 <div data-ui="settings-index-div-18" className="flex items-center justify-between">
                   <div data-ui="settings-index-div-19" className="flex-1">
-                    <div data-ui="settings-index-div-20" className="font-medium text-foreground">BMCL API</div>
-                    <p data-ui="settings-index-p-5" className="text-sm text-muted-foreground mt-1">{t("settings.bmclapiDesc")}</p>
+                    <div data-ui="settings-index-div-20" className="text-sm font-medium text-foreground">BMCL API</div>
+                    <p data-ui="settings-index-p-5" className="text-xs text-muted-foreground mt-1">{t("settings.bmclapiDesc")}</p>
                   </div>
                   <SettingsSwitch checked={useBmclapi} onCheckedChange={setUseBmclapi} label={t("settings.bmclapiDesc")} />
                 </div>
@@ -498,8 +513,32 @@ export function SettingsPage({ initialTab = "game" }: { initialTab?: SettingsTab
           </div>
         )}
 
+        {android && activeSettingsTab === "android-renderer" && (
+          <div data-settings-section="android-renderer" className={SETTINGS_CONTENT_ENTER_DELAYED + " min-h-0 flex-1 space-y-6 overflow-y-auto"}>
+            <SettingsAndroidRenderer />
+          </div>
+        )}
+
+        {activeSettingsTab === "android-controls" && (
+          <div data-settings-section="android-controls" className={`min-h-0 flex-1 space-y-6 overflow-y-auto ${SETTINGS_CONTENT_ENTER_DELAYED}`}>
+            <SettingsAndroidControls />
+          </div>
+        )}
+
+        {activeSettingsTab === "android-gamepad" && (
+          <div data-settings-section="android-gamepad" className={`min-h-0 flex-1 space-y-6 overflow-y-auto ${SETTINGS_CONTENT_ENTER_DELAYED}`}>
+            <SettingsAndroidGamepad />
+          </div>
+        )}
+
+        {activeSettingsTab === "android-layouts" && (
+          <div data-settings-section="android-layouts" className={`min-h-0 flex-1 space-y-6 overflow-y-auto ${SETTINGS_CONTENT_ENTER_DELAYED}`}>
+            <SettingsAndroidLayouts />
+          </div>
+        )}
+
         {activeSettingsTab === "java" && (
-          <div data-ui="settings-index-div-21" data-settings-section="java" className="scrollbar-none min-h-0 flex-1 overflow-y-auto pb-2">
+          <div data-ui="settings-index-div-21" data-settings-section="java" className="min-h-0 flex-1 overflow-y-auto">
             <SettingsJava
               selectedJavaPath={selectedJavaPath}
               setSelectedJavaPath={setSelectedJavaPath}
@@ -518,13 +557,13 @@ export function SettingsPage({ initialTab = "game" }: { initialTab?: SettingsTab
         )}
 
         {activeSettingsTab === "themes" && (
-          <div data-ui="settings-index-div-22" data-settings-section="themes" className="min-h-0 flex-1 overflow-y-auto pr-6">
+          <div data-ui="settings-index-div-22" data-settings-section="themes" className="min-h-0 flex-1 overflow-y-auto">
             <SettingsThemes registry={registry} />
           </div>
         )}
 
         {activeSettingsTab === "language" && (
-          <div data-ui="settings-index-div-23" data-settings-section="language" className="min-h-0 flex-1 overflow-y-auto pr-6">
+          <div data-ui="settings-index-div-23" data-settings-section="language" className="min-h-0 flex-1 overflow-y-auto">
             <SettingsLanguage
               selectedLanguage={selectedLanguage}
               setSelectedLanguage={setSelectedLanguage}
@@ -536,19 +575,19 @@ export function SettingsPage({ initialTab = "game" }: { initialTab?: SettingsTab
         )}
 
         {activeSettingsTab === "ai" && (
-          <div data-ui="settings-index-div-24" data-settings-section="ai" className="min-h-0 flex-1 overflow-y-auto pr-6">
+          <div data-ui="settings-index-div-24" data-settings-section="ai" className="min-h-0 flex-1 overflow-y-auto">
             <SettingsAi />
           </div>
         )}
 
         {activeSettingsTab === "storage" && (
-          <div data-ui="settings-index-div-25" data-settings-section="storage" className="min-h-0 flex-1 overflow-y-auto pr-6">
+          <div data-ui="settings-index-div-25" data-settings-section="storage" className="min-h-0 flex-1 overflow-y-auto">
             <SettingsStorage />
           </div>
         )}
 
         {activeSettingsTab === "about" && (
-          <div data-ui="settings-index-div-26" data-settings-section="about" className={`min-h-0 flex-1 overflow-y-auto pr-6 space-y-8 ${SETTINGS_CONTENT_ENTER_DELAYED}`}>
+          <div data-ui="settings-index-div-26" data-settings-section="about" className={`min-h-0 flex-1 overflow-y-auto space-y-8 ${SETTINGS_CONTENT_ENTER_DELAYED}`}>
             <SettingsAbout t={t} />
 
           </div>

@@ -29,7 +29,7 @@ export function InstanceHeader({ view, setView, createOpen, setCreateOpen, onCre
         </div>
       </div>
 
-      <div data-ui="instance-instance-header-div-5" className="flex items-center gap-2">
+      <div data-ui="instance-instance-header-div-5" className="flex min-w-0 max-w-full items-center gap-2 max-lg:overflow-x-auto max-lg:whitespace-nowrap max-lg:[&>*]:shrink-0">
         <div data-ui="instance-instance-header-div-6" className="flex gap-0.5 p-1 rounded-xl bg-card border border-border/50">
         <button data-ui="instance-instance-header-button-1" key="my" type="button" onClick={() => setView("my")}
           className={cn("flex items-center justify-center gap-1.5 px-3 py-1 rounded-lg text-[13px] font-medium transition-all duration-200 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary",

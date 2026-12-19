@@ -74,7 +74,7 @@ export function InstanceFtb({
   return (
     <div data-ui="instance-instance-ftb-div-1" data-component="instance-ftb" className="flex-1 min-h-0 flex flex-col">
       <div data-ui="instance-instance-ftb-div-2" className={`mb-4 flex flex-wrap items-center gap-3 ${CONTENT_ENTER_DELAYED}`}>
-        <div data-ui="instance-instance-ftb-div-3" className="min-w-[280px] flex-1 relative">
+        <div data-ui="instance-instance-ftb-div-3" className="min-w-0 lg:min-w-[280px] flex-1 relative">
           <IconSearch className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <input data-ui="instance-instance-ftb-input-1"
             type="text"

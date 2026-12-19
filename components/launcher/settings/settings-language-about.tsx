@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils"
 import { APP_NAME, APP_VERSION } from "@/lib/app-meta"
 import { repositoryIdentity } from "@/lib/repository-identity.generated"
 import { IconCheck, IconBrandGithub, IconBrandDiscord, IconDeviceGamepad2, IconLanguage, IconWorld, IconBrandTelegram, IconArrowUpRight, IconRotate } from "@tabler/icons-react"
+import { isAndroidRenderer } from "@/lib/app-platform"
 import type { Language } from "./types"
 
 const FLAG_RU = (
@@ -121,7 +122,7 @@ interface SettingsLanguageProps {
 export function SettingsLanguage({ selectedLanguage, setSelectedLanguage, autoGameLanguage, setAutoGameLanguage, t }: SettingsLanguageProps) {
   const mcCodes = MC_CODES[selectedLanguage] ?? MC_CODES.en
   return (
-    <div data-ui="settings-settings-language-about-div-1" data-component="settings-language" className={`space-y-8 ${SETTINGS_CONTENT_ENTER_DELAYED}`}>
+    <div data-ui="settings-settings-language-about-div-1" data-component="settings-language" className={SETTINGS_CONTENT_ENTER_DELAYED}>
       <section data-ui="settings-settings-language-about-section-1" data-settings-tone="blue" className="settings-color-panel space-y-4">
         <h3 data-ui="settings-settings-language-about-h3-1" className="text-lg font-medium text-foreground flex items-center gap-2">
           <IconLanguage className="w-5 h-5 text-primary" strokeWidth={1.75} />
@@ -240,7 +241,7 @@ export function SettingsAbout({ t }: SettingsAboutProps) {
   ]
 
   return (
-    <div data-component="settings-about" className="w-full space-y-3 pb-4">
+    <div data-component="settings-about" className="w-full space-y-4">
       <section className="relative isolate flex flex-col overflow-hidden rounded-2xl border border-border bg-card lg:flex-row lg:items-center">
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,color-mix(in_srgb,var(--primary)_8%,transparent),transparent_60%)]" />
         <header className="relative flex min-w-0 flex-1 items-center gap-4 px-5 py-5 text-left">
@@ -295,9 +296,12 @@ export function SettingsAbout({ t }: SettingsAboutProps) {
 
       <OnboardingResetCard t={t} />
 
-      <section aria-label={t("launcherUpdate.title")} className="rounded-2xl border border-border bg-card px-5 pb-5">
-        <SettingsUpdate />
-      </section>
+      {/* Android обновляется каналом распространения: встроенный updater не работает. */}
+      {!isAndroidRenderer() && (
+        <section aria-label={t("launcherUpdate.title")} className="rounded-2xl border border-border bg-card px-5 pb-5">
+          <SettingsUpdate />
+        </section>
+      )}
     </div>
   )
 }

@@ -1,3 +1,4 @@
+import { isAndroidRenderer } from "@/lib/app-platform"
 import { useTranslation } from "react-i18next"
 import { preloadPage } from "./page-loaders"
 import { cn } from "@/lib/utils"
@@ -112,6 +113,7 @@ export function Sidebar({ activeTab, onTabChange }: SidebarProps) {
         />
         
         {item.icon}
+        {isAndroidRenderer() && item.id === "servers" && <span data-sidebar-status="development" className="sidebar-development-badge">DEV</span>}
       </button>
 
       <div data-ui="sidebar-div-2" className="sidebar-tooltip absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 rounded-lg bg-popover border border-border shadow-lg text-sm font-medium text-popover-foreground whitespace-nowrap opacity-0 scale-95 pointer-events-none transition-all duration-150 z-50 group-hover:opacity-100 group-hover:scale-100">
@@ -121,7 +123,7 @@ export function Sidebar({ activeTab, onTabChange }: SidebarProps) {
   );
 
   return (
-    <aside data-ui="sidebar-aside-1" data-component="sidebar" id="launcher-sidebar" className="relative z-40 h-full bg-sidebar/95 border-r border-sidebar-border flex flex-col py-6 gap-2 w-[72px]">
+    <aside data-ui="sidebar-aside-1" data-component="sidebar" id="launcher-sidebar" className="relative z-40 h-full bg-sidebar/95 border-r border-sidebar-border flex shrink-0 flex-col py-6 gap-2 w-[72px]">
       <nav data-ui="sidebar-nav-1" id="sidebar-nav" className="flex flex-col gap-1 flex-1 px-2">
         {mainItems.map(renderItem)}
         {settingsItem && (

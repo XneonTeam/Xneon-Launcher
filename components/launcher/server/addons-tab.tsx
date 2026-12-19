@@ -450,7 +450,7 @@ export function AddonsTab({ server, datapacks = false, canReload = false }: Addo
     <div data-ui="server-addons-tab-div-4" data-component="addons-tab" className="flex-1 min-h-0 flex flex-col gap-2">
       {/* Toolbar */}
       <div data-ui="server-addons-tab-div-5" className={`flex items-center justify-between gap-3 flex-wrap ${CONTENT_ENTER_DELAYED}`}>
-        <div data-ui="server-addons-tab-div-6" className="relative flex-1 min-w-[240px]">
+        <div data-ui="server-addons-tab-div-6" className="relative flex-1 min-w-0 lg:min-w-[240px]">
           <IconSearch className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <input data-ui="server-addons-tab-input-1"
             type="text"
@@ -460,10 +460,10 @@ export function AddonsTab({ server, datapacks = false, canReload = false }: Addo
             className="w-full pl-9 pr-3 py-1.5 rounded-lg bg-muted/50 border border-border text-foreground text-sm placeholder:text-muted-foreground focus:outline-none focus:border-primary"
           />
         </div>
-        <div data-ui="server-addons-tab-div-7" className="flex items-center gap-2">
+        <div data-ui="server-addons-tab-div-7" className="flex min-w-0 max-w-full items-center gap-2 max-lg:flex-wrap">
           <Select value={source} onValueChange={v => { setSource(v as SearchSource); setPage(1) }}>
             {/* Ширина по содержимому: значок + «Обе платформы» должны влезать целиком */}
-            <SelectTrigger className="w-auto min-w-[150px] h-8 text-xs rounded-xl bg-muted/50 border border-border text-foreground">
+            <SelectTrigger className="w-auto min-w-0 lg:min-w-[150px] h-8 text-xs rounded-xl bg-muted/50 border border-border text-foreground">
               {/* Значок подставляет сам SelectValue из выбранного пункта — второй не нужен */}
               <SelectValue />
             </SelectTrigger>
@@ -485,7 +485,7 @@ export function AddonsTab({ server, datapacks = false, canReload = false }: Addo
             </SelectContent>
           </Select>
           <Select value={sortBy} onValueChange={v => { setSortBy(v as ModSort); setPage(1) }}>
-            <SelectTrigger className="w-auto min-w-[165px] h-8 text-xs rounded-xl bg-muted/50 border border-border text-foreground">
+            <SelectTrigger className="w-auto min-w-0 lg:min-w-[165px] h-8 text-xs rounded-xl bg-muted/50 border border-border text-foreground">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

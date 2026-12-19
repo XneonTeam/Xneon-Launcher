@@ -8,6 +8,7 @@ import { memoryToMb, mbToMemory } from "@/lib/memory"
 
 interface RamAllocationProps {
   /** Текущий максимум памяти («4G»). */
+  limitMb?: number
   memoryMax: string
   onChange: (memoryMax: string) => void
   /**
@@ -27,6 +28,7 @@ interface RamAllocationProps {
  * настройку, чтобы ползунок, подписи и поведение не разъезжались между ними.
  */
 export function RamAllocation({
+  limitMb,
   memoryMax,
   onChange,
   variant = "settings",
@@ -49,9 +51,9 @@ export function RamAllocation({
       <MemorySlider
         value={memoryToMb(memoryMax)}
         min={512}
-        max={maxMb}
+        max={limitMb ?? maxMb}
         step={64}
-        snapPoints={snapPoints}
+        snapPoints={limitMb ? [] : snapPoints}
         snapRange={512}
         unit="MB"
         onChange={(value) => onChange(mbToMemory(value))}

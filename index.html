@@ -2,8 +2,26 @@
 <html lang="ru" class="h-full dark">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>Xneon Launcher</title>
+    <script>
+      // Android: рисуем десктопную сетку фиксированной ширины, а WebView
+      // (useWideViewPort + loadWithOverviewMode) пропорционально вписывает её
+      // в экран. Так сохраняются все брейкпоинты >= lg и не срабатывают
+      // мобильные переносы тулбаров. 1420px — минимальная ширина с запасом,
+      // при которой шапки разделов с учётом вырезов экрана остаются в одну строку.
+      // На планшетах шире 1420 CSS-px (длинная сторона экрана) берём ширину
+      // экрана, чтобы справа не оставалось пустой полосы: масштаб 1.0.
+      // Ориентация зафиксирована в landscape.
+      (function () {
+        if (!/android/i.test(navigator.userAgent)) return
+        var meta = document.querySelector('meta[name="viewport"]')
+        if (!meta) return
+        var longSide = Math.round(Math.max(screen.width, screen.height) || 0)
+        var width = Math.max(1420, longSide)
+        meta.setAttribute('content', 'width=' + width + ', minimum-scale=0.1, maximum-scale=1.0, user-scalable=no, viewport-fit=cover')
+      })()
+    </script>
     <script>
       try {
         var cachedTheme = window.xneonStartupTheme;
@@ -34,6 +52,25 @@
         @keyframes splash-slide{0%{transform:translateX(-100%)}100%{transform:translateX(350%)}}
         #splash .hint{font-size:22px;color:var(--muted-foreground, #71717a);letter-spacing:.2px;opacity:0;animation:fadeUp .6s ease-out forwards;animation-delay:.2s}
         @keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+        /* Заставка появляется до загрузки стилей приложения. */
+        @media (max-width: 640px), (max-height: 640px) {
+          #splash {
+            gap: clamp(8px, 3.5vmin, 22px);
+            padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+          }
+          #splash .logo-wrap { width: min(28vmin, 176px); height: min(28vmin, 176px); }
+          #splash .logo-wrap svg { width: 82%; height: 82%; }
+          #splash .title { font-size: clamp(17px, 5.4vmin, 30px); line-height: 1.25; }
+          #splash .bar-track { width: min(62vmin, 400px); height: clamp(3px, 1vmin, 6px); }
+          #splash .hint {
+            font-size: clamp(13px, 3.8vmin, 22px);
+            max-width: 86%;
+            max-height: 28dvh;
+            overflow-y: auto;
+            overflow-wrap: anywhere;
+            text-align: center;
+          }
+        }
       </style>
       <div class="logo-wrap">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">

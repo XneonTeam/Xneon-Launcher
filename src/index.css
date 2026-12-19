@@ -304,11 +304,11 @@ svg[data-icon] > :not(title) {
   html,
   body,
   #root {
-    @apply h-full;
+    @apply h-full overflow-x-hidden;
   }
 
   body {
-    @apply min-h-screen bg-background text-foreground;
+    @apply min-h-dvh bg-background text-foreground;
     user-select: none;
   }
 

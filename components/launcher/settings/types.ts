@@ -1,4 +1,5 @@
 export type SettingsTab = "game" | "java" | "themes" | "language" | "ai" | "storage" | "about"
+  | "android-renderer" | "android-controls" | "android-gamepad" | "android-layouts"
 
 export type { Theme, ThemeColorKey, ThemeGlow, ThemeFont, ThemeBackground, ThemeAppearance } from "@xnlc/types"
 

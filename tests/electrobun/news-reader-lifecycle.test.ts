@@ -9,7 +9,7 @@ const require = createRequire(import.meta.url)
 const source = fs.readFileSync(new URL("../../components/launcher/news-reader-modal.tsx", import.meta.url), "utf8")
 const articleUrl = "https://www.minecraft.net/article/test"
 
-function readerFixture(entryPatch: { readMoreLink?: string; newsType?: string[] } = {}) {
+function readerFixture(entryPatch: { readMoreLink?: string; newsType?: string[] } = {}, options: { android?: boolean } = {}) {
   const timers = new Map<number, Function>()
   const listeners = new Map<string, Function>()
   const attributes = new Map<string, string>()
@@ -38,7 +38,7 @@ function readerFixture(entryPatch: { readMoreLink?: string; newsType?: string[] 
   }
   const module = { exports: {} as { NewsReaderModal: (props: any) => any } }
   const timer = (fn: Function) => { timers.set(++timerId, fn); return timerId }
-  const window = { setTimeout: timer, setInterval: timer, clearTimeout: (id: number) => timers.delete(id), clearInterval: (id: number) => timers.delete(id), addEventListener() {}, removeEventListener() {} }
+  const window = { innerWidth:1000, innerHeight:500, electrobunAPI: { async openNewsReader(article: any) { navigations.push(article.url ?? article.action); return true } }, setTimeout: timer, setInterval: timer, clearTimeout: (id: number) => timers.delete(id), clearInterval: (id: number) => timers.delete(id), addEventListener() {}, removeEventListener() {} }
   vm.runInNewContext(transformSync(source, { loader: "tsx", format: "cjs", jsx: "automatic" }).code, {
     module, exports: module.exports, window, console,
     document: { documentElement: { classList: { contains: () => true } } },
@@ -50,6 +50,7 @@ function readerFixture(entryPatch: { readMoreLink?: string; newsType?: string[] 
       if (name === "@/components/ui/dialog") return Object.fromEntries(["Dialog", "DialogClose", "DialogContent", "DialogDescription", "DialogTitle"].map(name => [name, name]))
       if (name === "@/lib/home-page-shared") return { formatDate: () => "2026-11-18" }
       if (name === "./settings/theme-model") return { getAppliedReaderCss: () => "", splitThemeCssPrelude: () => ({ prelude: "", body: "" }) }
+      if (name === "@/lib/app-platform") return { isAndroidRenderer: () => options.android === true }
       if (name.startsWith("@/lib/")) return require("../../" + name.slice(2))
       return require(name)
     },
@@ -245,4 +246,20 @@ test("статьи Minecraft по-прежнему получают тему ч�
   expect(fixture.attributes.get("preload")).toContain("background-color:")
   fixture.listeners.get("dom-ready")!({ detail: articleUrl })
   expect(fixture.scripts[0]).toContain("xneon-news-reader-style")
+})
+
+test("Android: статья передаётся встроенной читалке без десктопного тега", async () => {
+  const fixture = readerFixture({}, { android: true })
+  expect(fixture.webview()).toBeUndefined()
+  const node = reactNodes(fixture.render()).find((n:any) => n.props['data-ui'] === 'android-news-reader')
+  const detach = node.props.ref({ getBoundingClientRect: () => ({left:50,top:100,width:900,height:350}) })
+  for (const fn of [...fixture.timers.values()]) fn()
+  await Promise.resolve()
+  expect(fixture.navigations).toEqual([articleUrl])
+  detach()
+  expect(fixture.navigations).toEqual([articleUrl,'close'])
+})
+
+test("Desktop: читалка по-прежнему создаёт гостевой webview", () => {
+  expect(readerFixture().webview()).toBeDefined()
 })

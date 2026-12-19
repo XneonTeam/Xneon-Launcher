@@ -93,7 +93,7 @@ export function ServersBrowseToolbar({
 
   return (
     <div data-ui="servers-browse-toolbar-div-1" data-component="servers-browse-toolbar" className={`mb-4 flex flex-wrap items-center gap-3 ${CONTENT_ENTER_DELAYED}`}>
-      <div data-ui="servers-browse-toolbar-div-2" className="min-w-[280px] flex-1 relative">
+      <div data-ui="servers-browse-toolbar-div-2" className="min-w-0 lg:min-w-[280px] flex-1 relative">
         <IconSearch className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
         <input data-ui="servers-browse-toolbar-input-1"
           type="text"

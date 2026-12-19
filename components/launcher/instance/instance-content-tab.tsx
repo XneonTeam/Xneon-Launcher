@@ -502,7 +502,7 @@ export const InstanceContentTab = memo(function InstanceContentTab({
         </div>
       )}
       <div data-ui="instance-instance-content-tab-div-4" className="flex items-center justify-between gap-3 flex-wrap">
-        <div data-ui="instance-instance-content-tab-div-5" className="relative flex-1 min-w-[300px]">
+        <div data-ui="instance-instance-content-tab-div-5" className="relative flex-1 min-w-0 lg:min-w-[300px]">
           <IconSearch className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <input data-ui="instance-instance-content-tab-input-1"
             type="text"
@@ -512,10 +512,10 @@ export const InstanceContentTab = memo(function InstanceContentTab({
             className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-muted/50 border border-border text-foreground text-sm placeholder:text-muted-foreground focus:outline-none focus:border-primary"
           />
         </div>
-        <div data-ui="instance-instance-content-tab-div-6" className="flex items-center gap-2">
+        <div data-ui="instance-instance-content-tab-div-6" className="flex min-w-0 max-w-full items-center gap-2 max-lg:flex-wrap">
           <Select value={modSource} onValueChange={(v) => setModSource(v as SearchSource)}>
             {/* Ширина по содержимому: значок + «Обе платформы» должны влезать целиком */}
-            <SelectTrigger className="w-auto min-w-[150px] h-8 text-xs rounded-xl bg-muted/50 border border-border text-foreground">
+            <SelectTrigger className="w-auto min-w-0 lg:min-w-[150px] h-8 text-xs rounded-xl bg-muted/50 border border-border text-foreground">
               {/* Значок подставляет сам SelectValue из выбранного пункта — второй не нужен */}
               <SelectValue />
             </SelectTrigger>
@@ -537,7 +537,7 @@ export const InstanceContentTab = memo(function InstanceContentTab({
             </SelectContent>
           </Select>
           <Select value={modSortBy} onValueChange={(v) => setModSortBy(v as ModSort)}>
-            <SelectTrigger className="w-auto min-w-[165px] h-8 text-xs rounded-xl bg-muted/50 border border-border text-foreground">
+            <SelectTrigger className="w-auto min-w-0 lg:min-w-[165px] h-8 text-xs rounded-xl bg-muted/50 border border-border text-foreground">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

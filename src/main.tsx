@@ -7,8 +7,16 @@ import '@fontsource/plus-jakarta-sans/500.css'
 import '@fontsource/plus-jakarta-sans/600.css'
 import '@fontsource/plus-jakarta-sans/700.css'
 import './index.css'
+import './mobile.css'
 import { prepareStartupReveal, dismissStartupSplash } from './startup-splash'
 import { installExternalLinks } from '@/lib/external-links'
+import { isAndroidRenderer } from '@/lib/app-platform'
+
+if (isAndroidRenderer()) {
+  // Ширина десктопной сетки задаётся в index.html; data-platform включает
+  // поправки под низкий альбомный экран из mobile.css.
+  document.documentElement.dataset.platform = 'android'
+}
 
 // Убираем браузерное меню WebView2; само событие оставляем меню сборок и серверов.
 window.addEventListener('contextmenu', (event) => event.preventDefault(), { capture: true })

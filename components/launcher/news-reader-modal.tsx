@@ -5,6 +5,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } fr
 import { formatDate, type NewsEntry } from "@/lib/home-page-shared"
 import { isLauncherNewsArticle, normalizeNewsArticleUrl } from "@/lib/news-url"
 import { guardNewsReaderInitialization, isNewsReaderDocumentUrl, isNewsReaderReadyMessage, newsReaderPreloadScript, newsReaderStyleScript } from "@/lib/news-reader-webview"
+import { isAndroidRenderer } from "@/lib/app-platform"
 import type { ElectrobunWebviewElement } from "@/src/electrobun-webview"
 import { getAppliedReaderCss, splitThemeCssPrelude } from "./settings/theme-model"
 
@@ -129,6 +130,52 @@ export function NewsReaderModal({ entry, onClose }: NewsReaderModalProps) {
 
   const url = normalizeNewsArticleUrl(entry?.readMoreLink)
   const themeArticle = !isLauncherNewsArticle(entry)
+  const android = isAndroidRenderer()
+  const attachAndroid = useCallback((node: HTMLDivElement | null) => {
+    if (!node || !url) return
+    const id = `${Date.now()}-${Math.random()}`
+    const api = window.electrobunAPI
+    if (!api) { setFailed(true); return }
+    let active = true, started = false
+    const script = () => newsReaderPreloadScript(themeArticle ? buildThemeReaderCss() : undefined)
+    const position = () => {
+      if (!active) return
+      const r = node.getBoundingClientRect()
+      if (!r.width || !r.height) return
+      const bounds = { x:r.left/window.innerWidth, y:r.top/window.innerHeight,
+        width:r.width/window.innerWidth, height:r.height/window.innerHeight,
+        radius:(parseFloat(getComputedStyle(node).borderRadius) || 12)/window.innerWidth }
+      if (started) {
+        void api.openNewsReader({action:'resize',id,bounds}).catch(console.error)
+        return
+      }
+      started = true
+      void api.openNewsReader({action:'open',id,url,bounds,script:script()}).then(ok => {
+        if (active) { setLoading(false); setFailed(!ok) }
+      }).catch(() => { if (active) setFailed(true) })
+    }
+    const theme = () => requestAnimationFrame(() => {
+      if (active && started) void api.openNewsReader({action:'theme',id,script:script()}).catch(console.error)
+    })
+    const frame = requestAnimationFrame(position)
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(position)
+    observer?.observe(node)
+    const modal = node.closest?.('[role="dialog"]')
+    modal?.addEventListener('animationend', position)
+    window.addEventListener('resize',position)
+    if (themeArticle) window.addEventListener('theme:applied',theme)
+    const timer = window.setTimeout(() => { if (active && !started) setFailed(true) }, INIT_TIMEOUT_MS)
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+      cancelAnimationFrame(frame)
+      observer?.disconnect()
+      modal?.removeEventListener('animationend',position)
+      window.removeEventListener('resize',position)
+      window.removeEventListener('theme:applied',theme)
+      if (started) void api.openNewsReader({action:'close',id}).catch(console.error)
+    }
+  }, [url, themeArticle])
   /** Ссылки нет (битая запись ленты): показываем ошибку, а не вечную загрузку. */
   const unavailable = !url
   /** Рубрика — та же связка, что и на карточке: tag → category → первый newsType. */
@@ -150,7 +197,7 @@ export function NewsReaderModal({ entry, onClose }: NewsReaderModalProps) {
   const attachWebview = useCallback((node: HTMLElement | null) => {
     detachRef.current?.()
     detachRef.current = null
-    if (!node) return
+    if (!node || android) return
     const el = node as ElectrobunWebviewElement
     prepareNewsReaderWebview(el)
     el.setAttribute("preload", newsReaderPreloadScript(themeArticle ? buildThemeReaderCss() : undefined))
@@ -255,13 +302,13 @@ export function NewsReaderModal({ entry, onClose }: NewsReaderModalProps) {
         }
       }
     }
-  }, [url, themeArticle])
+  }, [url, themeArticle, android])
 
   return (
     <Dialog open={!!entry} onOpenChange={(open) => { if (!open) onClose() }}>
       <DialogContent data-window="news-reader-modal-window-1"
         showCloseButton={false}
-        className="flex h-[min(88vh,880px)] w-[min(1180px,calc(100vw-3rem))] max-w-none flex-col gap-0 overflow-hidden rounded-2xl border-border bg-card p-0 shadow-2xl"
+        className="flex h-[min(88dvh,880px)] w-[min(1180px,calc(100vw-3rem))] max-w-none flex-col gap-0 overflow-hidden rounded-2xl border-border bg-card p-0 shadow-2xl"
       >
         {/* Мачта читалки: та же связка «чип + рубрика», что и в шапке раздела новостей,
             чтобы модал читался как часть лаунчера, а не как чужое окно. */}
@@ -311,7 +358,7 @@ export function NewsReaderModal({ entry, onClose }: NewsReaderModalProps) {
             давал мутно-серую заливку при загрузке. */}
         <div data-ui="news-reader-modal-div-4" data-component="news-reader-modal" className="min-h-0 flex-1 p-3">
           <div data-ui="news-reader-modal-div-5" className="relative h-full w-full overflow-hidden rounded-xl border border-border bg-muted/30">
-            {url && !failed && (
+            {url && !android && !failed && (
               <electrobun-webview data-ui="news-reader-modal-webview-1"
                 key={`${url}:${reloadKey}`}
                 ref={attachWebview}
@@ -324,6 +371,7 @@ export function NewsReaderModal({ entry, onClose }: NewsReaderModalProps) {
               />
             )}
 
+            {android && url && !failed && <div key={`${url}:${reloadKey}`} className="absolute inset-0 rounded-xl" data-ui="android-news-reader" ref={attachAndroid} />}
             {loading && !failed && !unavailable && (
               <div data-ui="news-reader-modal-div-6" className="pointer-events-none absolute inset-0 flex flex-col gap-4 bg-card/95 p-8">
                 <div data-ui="news-reader-modal-div-7" className="flex items-center gap-2 text-xs text-muted-foreground">

@@ -14,12 +14,12 @@ interface SettingsWindowProps {
 }
 
 /** Строка настройки: заголовок и пояснение слева, элемент управления справа. */
-function SettingsWindowRow({ title, description, children }: { title: string; description: string; children: React.ReactNode }) {
+export function SettingsWindowRow({ title, description, children }: { title: string; description: string; children: React.ReactNode }) {
   return (
-    <div data-component="settings-window-row" className="flex items-center justify-between gap-4">
+    <div data-component="settings-window-row" className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
       <div data-component="settings-window-text" className="min-w-0">
-        <div data-component="settings-window-title" className="font-medium text-foreground">{title}</div>
-        <p data-component="settings-window-desc" className="mt-1 text-sm text-muted-foreground">{description}</p>
+        <div data-component="settings-window-title" className="text-sm font-medium text-foreground">{title}</div>
+        <p data-component="settings-window-desc" className="mt-1 text-xs text-muted-foreground">{description}</p>
       </div>
       <div data-component="settings-window-control" className="shrink-0">{children}</div>
     </div>
@@ -41,7 +41,7 @@ export function SettingsWindow({
   const fieldClassName = "w-28 rounded-lg border border-border bg-input px-3 py-2 text-right text-foreground outline-none placeholder:text-muted-foreground focus:border-primary focus:ring-1 focus:ring-primary"
 
   return (
-    <div data-ui="settings-settings-window-div-1" data-component="settings-window" className="flex flex-col gap-4">
+    <div data-ui="settings-settings-window-div-1" data-component="settings-window" className="divide-y divide-border">
       <SettingsWindowRow title={t("settings.fullscreen")} description={t("settings.fullscreenDesc")}>
         <SettingsSwitch checked={fullscreen} onCheckedChange={setFullscreen} label={t("settings.fullscreen")} />
       </SettingsWindowRow>

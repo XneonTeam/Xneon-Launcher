@@ -399,7 +399,7 @@ export function AccountsPage() {
                   data-active={account.isActive}
                   data-account-type={account.type}
                   className={cn(
-                    "flex items-center gap-4 p-4 rounded-xl border bg-card transition-all duration-200",
+                    "flex items-center gap-4 p-4 rounded-xl border bg-card transition-all duration-200 max-sm:flex-wrap",
                     account.isActive
                       ? "border-primary shadow-[0_0_15px_var(--glow-primary)]"
                       : "border-border hover:border-primary/50"
@@ -412,16 +412,16 @@ export function AccountsPage() {
                     <CachedAvatar src={getAvatarUrl(account, account.username, avatarVersion)} alt="" className="w-full h-full object-cover" />
                   </div>
 
-                  <div data-ui="accounts-page-div-12" className="flex-1 min-w-0">
+                  <div data-ui="accounts-page-div-12" className="flex-1 min-w-0 max-sm:basis-1/2">
                     <div data-ui="accounts-page-div-13" className="flex items-center gap-2">
-                      <span data-ui="accounts-page-span-1" className="font-medium text-foreground truncate">{account.username}</span>
+                      <span data-ui="accounts-page-span-1" className="min-w-0 font-medium text-foreground truncate">{account.username}</span>
                       {account.isActive && (
                         <span data-ui="accounts-page-span-2" className="px-2 py-0.5 rounded-full bg-primary/20 text-primary text-xs font-medium flex-shrink-0">
                           {t("accounts.active")}
                         </span>
                       )}
                     </div>
-                    <span data-ui="accounts-page-span-3" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+                    <span data-ui="accounts-page-span-3" className="inline-flex max-w-full items-center gap-1.5 text-sm text-muted-foreground [overflow-wrap:anywhere]">
                       <span aria-hidden="true" className="inline-flex shrink-0 text-primary">{getAccountIcon(account.type, "w-3.5 h-3.5")}</span>
                       {account.type === "authlib-injector" && account.serverName
                         ? `${accountTypeInfo[account.type]?.name ?? "Authlib"} · ${account.serverName}`
@@ -485,7 +485,7 @@ export function AccountsPage() {
               </button>
             </div>
 
-            <div data-ui="accounts-page-div-18" className="grid grid-cols-2 gap-4">
+            <div data-ui="accounts-page-div-18" className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {(["elyby", "xnskins", "microsoft", "offline", "authlib-injector"] as AccountType[]).map((type) => (
                 <button data-ui="accounts-page-button-7"
                   key={type}

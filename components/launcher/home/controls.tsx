@@ -485,7 +485,22 @@ function QuickPlaySection({ selectedModLoader, selectedVersion, available, onQui
 
 export const HomeControls = memo(function HomeControls(props: HomeControlsProps) {
   const { t } = useTranslation()
-  const handleOpenLauncherFolder = useCallback(() => { void window.electrobunAPI?.openLauncherFolder() }, [])
+  const [folder, setFolder] = useState<{ parts: string[]; entries: {name:string; directory:boolean}[] } | null>(null)
+  const [opening, setOpening] = useState(false)
+  const [folderError, setFolderError] = useState('')
+  async function openFolder(parts: string[]) {
+    setOpening(true)
+    setFolderError('')
+    try {
+      if (!window.electrobunAPI) throw new Error(t('common.errorUnknown'))
+      const entries = await window.electrobunAPI.openLauncherFolder(parts)
+      if (entries) setFolder({ parts, entries })
+    } catch (error) {
+      setFolderError(error instanceof Error ? error.message : t('common.errorUnknown'))
+    } finally {
+      setOpening(false)
+    }
+  }
   const { gameReady } = useLaunchControls()
   const {
     accounts, account, accountComboOpen, setAccountComboOpen, setActiveAccount,
@@ -649,10 +664,29 @@ export const HomeControls = memo(function HomeControls(props: HomeControlsProps)
         </div>
       )}
 
-      <button data-ui="home-controls-button-9" type="button" onClick={handleOpenLauncherFolder} className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-card/80 border border-border text-foreground hover:bg-muted/40 hover:border-primary/40 transition-colors">
-        <IconFolder className="w-4 h-4" />
+      <button data-ui="home-controls-button-9" type="button" disabled={opening} onClick={() => void openFolder([])} className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-card/80 border border-border text-foreground hover:bg-muted/40 hover:border-primary/40 transition-colors">
+        {opening ? <IconLoader2 className="size-4 animate-spin" /> : <IconFolder className="size-4" />}
         {t("home.openFolder")}
       </button>
+      {!folder && folderError && <p role="alert" className="break-all text-xs text-destructive">{folderError}</p>}
+      {folder && <Dialog open onOpenChange={open => { if (!open && !opening) { setFolder(null); setFolderError('') } }}>
+        <DialogContent className="max-h-[85dvh] max-w-lg grid-rows-[auto_minmax(0,1fr)]">
+          <DialogHeader>
+            <DialogTitle>{t('home.openFolder')}</DialogTitle>
+            <p className="break-all text-left text-xs text-muted-foreground">/{folder.parts.join('/')}</p>
+            {folderError && <p role="alert" className="break-all text-xs text-destructive">{folderError}</p>}
+          </DialogHeader>
+          <div key={JSON.stringify(folder.parts)} aria-busy={opening} className="min-h-0 overflow-y-auto text-sm">
+            {folder.parts.length > 0 && <button type="button" disabled={opening} onClick={() => void openFolder(folder.parts.slice(0,-1))} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 hover:bg-muted">
+              <IconChevronLeft className="size-4" /> ..
+            </button>}
+            {folder.entries.length === 0 && <p className="p-3 text-muted-foreground">{t('cloud.folderEmpty')}</p>}
+            {folder.entries.map(entry => entry.directory ? <button type="button" key={entry.name} disabled={opening} onClick={() => void openFolder([...folder.parts,entry.name])} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left hover:bg-muted">
+              <IconFolder className="size-4 shrink-0 text-primary" /><span className="flex-1 break-all">{entry.name}</span><IconChevronRight className="size-4 shrink-0" />
+            </button> : <p key={entry.name} className="select-text break-all px-3 py-2 text-muted-foreground">{entry.name}</p>)}
+          </div>
+        </DialogContent>
+      </Dialog>}
 
       <QuickPlaySection
         key={`${selectedModLoader}:${selectedVersion}:${quickPlayAvailable}`}

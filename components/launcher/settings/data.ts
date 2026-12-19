@@ -43,6 +43,10 @@ export const presetThemes: Theme[] = [
 
 export const settingsTabs: { id: import("./types").SettingsTab; labelKey: string; icon: string }[] = [
   { id: "game", labelKey: "settings.tab.game", icon: "IconDeviceGamepad2" },
+  { id: "android-renderer", labelKey: "settings.tab.renderer", icon: "IconAdjustments" },
+  { id: "android-controls", labelKey: "settings.tab.controls", icon: "IconAdjustments" },
+  { id: "android-gamepad", labelKey: "settings.tab.gamepad", icon: "IconDeviceGamepad" },
+  { id: "android-layouts", labelKey: "settings.tab.layouts", icon: "IconLayoutGrid" },
   { id: "java", labelKey: "settings.tab.java", icon: "IconCoffee" },
   { id: "themes", labelKey: "settings.tab.themes", icon: "IconPalette" },
   { id: "language", labelKey: "settings.tab.language", icon: "IconLanguage" },

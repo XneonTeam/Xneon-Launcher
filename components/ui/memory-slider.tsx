@@ -9,6 +9,7 @@ interface MemorySliderProps {
   snapPoints?: number[]
   snapRange?: number
   unit?: string
+  hideBounds?: boolean
 }
 
 export function MemorySlider({
@@ -20,6 +21,7 @@ export function MemorySlider({
   snapPoints = [],
   snapRange = 100,
   unit = "",
+  hideBounds = false,
 }: MemorySliderProps) {
   const clamped = Math.max(min, Math.min(value, max))
 
@@ -76,10 +78,10 @@ export function MemorySlider({
             "--max-value": max,
           } as React.CSSProperties}
         />
-        <div data-ui="ui-memory-slider-div-6" className="flex flex-row justify-between text-xs m-0">
+        {!hideBounds && <div data-ui="ui-memory-slider-div-6" className="flex flex-row justify-between text-xs m-0">
           <span data-ui="ui-memory-slider-span-1">{min} {unit}</span>
           <span data-ui="ui-memory-slider-span-2">{max} {unit}</span>
-        </div>
+        </div>}
       </div>
       <div data-ui="ui-memory-slider-div-7" className={cn("flex items-center rounded-xl border border-border bg-input/60 px-2 h-10 w-24 shrink-0")}>
         <input data-ui="ui-memory-slider-input-2"
