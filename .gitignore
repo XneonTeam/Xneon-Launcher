@@ -62,6 +62,8 @@ tsconfig.tsbuildinfo
 /.cache/
 /.local-research/
 /benchmarks/
+/.openchamber/screenshots/
+/build/mobile/runtime/arm64-v8a/bun
 # Ручные резервные архивы исходников/тестов — не production inputs
 /scripts/*.rar
 /tests/*.rar
@@ -148,6 +150,10 @@ test-*.mjs
 !/scripts/test-parser.mjs
 # Скачанные артефакты (authlib-injector.jar и прочие) в репозиторий не кладём.
 *.jar
+!android/build/gradle/wrapper/gradle-wrapper.jar
+!android/input/java/com/movtery/layer_controller/data/
+!android/runtime/assets/app_runtime/lwjgl/**/*.jar
+!android/runtime/assets/components/caciocavallo*/**/*.jar
 update-*.js
 
 # Temp docs

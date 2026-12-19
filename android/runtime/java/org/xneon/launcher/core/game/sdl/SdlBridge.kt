@@ -1,0 +1,272 @@
+/*
+ * Zalith Launcher 2
+ * Copyright (C) 2025-2026 MovTery <movtery228@qq.com> and contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/gpl-3.0.txt>.
+ */
+
+package org.xneon.launcher.core.game.sdl
+
+import android.app.Activity
+import android.content.Context
+import android.hardware.input.InputManager
+import android.view.InputDevice
+import android.view.Surface
+import android.view.ViewGroup
+import androidx.annotation.Keep
+import androidx.annotation.MainThread
+import org.xneon.launcher.core.utils.logging.Logger
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import org.libsdl.app.HIDDeviceManager
+import org.libsdl.app.SDL
+import org.libsdl.app.SDLActivity
+import org.libsdl.app.SDLControllerManager
+import org.libsdl.app.SDLSurface
+import org.lwjgl.glfw.CallbackBridge
+import java.lang.ref.WeakReference
+
+/**
+ * Owns the SDL integration state shared by the launcher and game JVM.
+ */
+@Keep
+object SdlBridge {
+    private const val TAG = "SdlBridge"
+
+    private val _enabled = MutableStateFlow(false)
+    val enabled = _enabled.asStateFlow()
+
+    private val _composeFocus = MutableStateFlow(0)
+    val composeFocus = _composeFocus.asStateFlow()
+
+    private var activityRef: WeakReference<Activity>? = null
+    private var layoutRef: WeakReference<ViewGroup>? = null
+    private var currentSurface: Surface? = null
+
+
+    /** 当前注册 Surface 的来源 */
+    private var currentSource: Any? = null
+
+    /** 每次注册新 Surface 递增，供生命周期观测 */
+    private var surfaceGeneration = 0L
+    private var jniReady = false
+    private var sdlInitialized = false
+
+    /** HID 管理器进程级只创建一次，其广播接收器在退出游戏后仍需存活以持续感知插拔 */
+    @Volatile
+    private var hidAcquired = false
+
+    @Volatile
+    private var inputListenerRegistered = false
+
+    @JvmStatic
+    @Synchronized
+    fun setupJNI(): Boolean {
+        if (jniReady) {
+            return true
+        }
+        SDL.setupJNI()
+        jniReady = true
+
+        acquireHIDDeviceManager()
+
+        // JNI 就绪后立即同步一次设备列表：
+        // SDL 的 Android 后端初始化扫描受 3 秒节流且跨 SDL_Quit 不重置，
+        // 可能错过已连接的手柄或残留上一局的失效设备；
+        // 此处的差异会直接转为热插拔事件，保证 Controlify 初始发现可用
+        val devicesSynced = SDLControllerManager.pollInputDevicesSafely("jni-setup")
+        Logger.info(TAG, "Input devices synced after SDL JNI setup: $devicesSynced")
+        return true
+    }
+
+    /**
+     * 创建 SDL 的 HID 设备管理器（USB/蓝牙插拔广播、hidapi 通道）。
+     * 标准流程由 SDLActivity.onCreate 创建，本项目不走该流程，须在 JNI 就绪后手动创建；
+     * Controlify 会强制启用 HIDAPI，缺少它时 hid_init 将静默失效
+     */
+    private fun acquireHIDDeviceManager() {
+        if (hidAcquired) return
+        // native 未启用 HIDAPI 时，Java HID 回调没有对应的 native 实现
+        if (!SDLActivity.nativeIsHIDAPIEnabled()) return
+        val context = SDL.getContext() ?: return
+        hidAcquired = true // 只尝试一次，失败也不重试，避免反复注册广播
+        try {
+            HIDDeviceManager.acquire(context)
+            Logger.info(TAG, "HIDDeviceManager acquired, USB/BT hotplug monitoring enabled")
+        } catch (t: Throwable) {
+            // 创建失败不影响 SDL 其余功能，仅失去 hidapi 与 USB/蓝牙插拔通知
+            Logger.warning(TAG, "HIDDeviceManager acquire failed", t)
+        }
+    }
+
+    /** 注册系统输入设备监听，手柄插拔时主动同步 SDL 设备列表 */
+    private fun registerInputDeviceListener(context: Context) {
+        if (inputListenerRegistered) return
+        val inputManager = context.getSystemService(InputManager::class.java) ?: return
+        inputListenerRegistered = true
+
+        val listener = object : InputManager.InputDeviceListener {
+            override fun onInputDeviceAdded(deviceId: Int) {
+                syncInputDevices("added", deviceId)
+            }
+
+            override fun onInputDeviceRemoved(deviceId: Int) {
+                syncInputDevices("removed", deviceId)
+            }
+
+            override fun onInputDeviceChanged(deviceId: Int) {
+                syncInputDevices("changed", deviceId)
+            }
+        }
+        inputManager.registerInputDeviceListener(listener, null)
+    }
+
+    /** 设备变化同步：移除事件查不到设备信息，须无条件同步；新增设备先过滤掉非手柄类 */
+    private fun syncInputDevices(action: String, deviceId: Int) {
+        // SDL 原生未加载时无法同步，仅靠游戏启动时 setupJNI 的枚举兜底
+        if (!sdlEnabled) return
+        val device = InputDevice.getDevice(deviceId)
+        if (device != null && !device.supportsSource(InputDevice.SOURCE_GAMEPAD) && !device.supportsSource(InputDevice.SOURCE_JOYSTICK)) return
+
+        Logger.info(TAG, "Input device $action: ${device?.descriptor ?: deviceId}")
+        if (action == "removed") {
+            SDLControllerManager.removeInputDeviceSafely(action, deviceId)
+        } else {
+            SDLControllerManager.pollInputDevicesSafely(action)
+        }
+    }
+
+    @JvmStatic
+    @Synchronized
+    fun markSdlInitialized(): Boolean {
+        if (sdlInitialized) return false
+        sdlInitialized = true
+        return true
+    }
+
+    @JvmStatic
+    @Synchronized
+    fun clearSdlInitialized() {
+        sdlInitialized = false
+    }
+
+    @JvmStatic
+    @Volatile
+    var sdlEnabled: Boolean = false
+        set(value) {
+            field = value
+            _enabled.value = value
+        }
+
+    /**
+     * SDL 请求唤起输入法时，启动器侧是否响应
+     */
+    @JvmStatic
+    fun getSdlImeAutoShowEnabled(): Boolean = autoShowIme
+
+    @Volatile var autoShowIme = true
+
+    @JvmStatic
+    @MainThread
+    fun prepareSurface(activity: Activity, surface: Surface, layout: ViewGroup?, source: Any? = null) {
+        activityRef = WeakReference(activity)
+        layoutRef = WeakReference(layout)
+        currentSurface = surface
+        currentSource = source
+        surfaceGeneration++
+
+        registerInputDeviceListener(activity)
+
+        if (SDLActivity.getSDLSurface() == null) {
+            SDL.initialize()
+            SDL.setContext(activity)
+            SDLActivity.externalInitialize(SDLSurface(activity), layout, surface)
+        } else {
+            SDLSurface.setNativeSurface(surface)
+        }
+    }
+
+    @JvmStatic
+    @MainThread
+    fun registerSurface(activity: Activity, surface: Surface, layout: ViewGroup?) {
+        activityRef = WeakReference(activity)
+        layoutRef = WeakReference(layout)
+        currentSurface = surface
+    }
+
+    @JvmStatic
+    fun requestComposeFocus() {
+        _composeFocus.update { it + 1 }
+    }
+
+    @JvmStatic
+    @MainThread
+    fun beginSurfaceDestroy(source: Any?, surface: Surface?): Boolean {
+        return source != null && currentSource === source && surface != null && currentSurface === surface
+    }
+
+    @JvmStatic
+    @MainThread
+    fun unregisterSurface(surface: Surface?) {
+        if (surface != null && currentSurface === surface) {
+            currentSurface = null
+            currentSource = null
+        }
+    }
+
+    @JvmStatic
+    @MainThread
+    @Synchronized
+    fun reset() {
+        currentSurface = null
+        currentSource = null
+        surfaceGeneration = 0L
+        activityRef = null
+        layoutRef = null
+        jniReady = false
+        sdlInitialized = false
+        sdlEnabled = false
+        CallbackBridge.clearSdlBridgeState()
+        SDLSurface.clearNativeSurface()
+        SDL.initialize()
+    }
+
+    @JvmStatic
+    external fun initializeControllerSubsystems()
+
+    /**
+     * 游戏是否运行在 SDL 渲染路径（SDL 窗口已创建，MC 26.3+）
+     * 仅手柄子系统使用 SDL 时（如 MC 26.2 挂 Controlify）返回 false，
+     * 此时游戏输入仍走 GLFW 桥，启动器不应把键盘切换委托给 SDL 输入通道
+     */
+    @JvmStatic
+    external fun isSdlRenderActive(): Boolean
+
+    /**
+     * 激活/关闭 native 侧 SDL 文本输入通道
+     * 游戏侧通道被模组（自绘输入界面）关闭时，启动器显式唤起输入法需代为激活，
+     * 否则输入法提交的文本会在 native 层被丢弃
+     */
+    @JvmStatic
+    external fun setNativeTextInputActive(active: Boolean): Boolean
+
+    /**
+     * native 侧 SDL 文本输入通道当前是否激活（SDL_TextInputActive）
+     * Java 侧激活镜像经 showTextInput JNI 回调同步，该回调受 SDL_ENABLE_SCREEN_KEYBOARD hint
+     * 支配（MC 运行中会把它设回 0）而可能缺失，判定须以 native 真实状态为准
+     */
+    @JvmStatic
+    external fun isNativeTextInputActive(): Boolean
+}

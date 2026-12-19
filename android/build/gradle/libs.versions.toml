@@ -1,0 +1,2 @@
+[libraries]
+jspecify = { module = "org.jspecify:jspecify", version = "1.0.1" }
