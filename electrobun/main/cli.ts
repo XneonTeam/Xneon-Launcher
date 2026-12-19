@@ -9,6 +9,7 @@ import { unixPrivateDirectory } from "../platform/unix-file-lock"
 import { removeStaleUnixSocket } from "../platform/unix-socket"
 import { registerShutdownTask, SHUTDOWN_PRIORITY } from "../platform/shutdown"
 import { isLauncherSection, requestOpenTab, requestPlayLast, type LauncherSection } from "./launcher-intent"
+import { detectAppPlatform } from "../platform/android"
 
 const maxFrame = 4096
 const responseTimeout = 15 * 60 * 1000
@@ -167,6 +168,9 @@ function readFrame(socket: Socket, onFrame: (data: unknown) => void) {
 }
 
 export async function startCliListener(profile: string) {
+  if (detectAppPlatform() === "android") {
+    throw new Error("The launcher CLI is unavailable on Android: there is a single launcher process")
+  }
   const { pipe, tokenPath } = launcherCliEndpoint(profile)
   const unix = process.platform !== "win32"
   if (unix) removeStaleUnixSocket(pipe, hasLauncherProfileLock(profile))
@@ -229,6 +233,7 @@ export async function startCliListener(profile: string) {
 }
 
 export async function forwardCli(profile: string, build: string | null, intent: CliIntent | null = null) {
+  if (detectAppPlatform() === "android") return
   const { pipe, tokenPath } = launcherCliEndpoint(profile)
   const deadline = Date.now() + 5000
   let delivered = false

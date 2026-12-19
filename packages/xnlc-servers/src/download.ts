@@ -14,6 +14,7 @@ import http from "http"
 import { spawn } from "child_process"
 import { StringDecoder } from "string_decoder"
 import { rewriteMinecraftUrl } from "@xnlc/urls/minecraft"
+import { assertServerHostingSupported } from "./platform.js"
 
 export interface DownloadProgress {
   phase: "resolving" | "downloading" | "extracting" | "done" | "error"
@@ -53,6 +54,8 @@ export function runStreaming(
   options: { cwd: string; timeout: number },
   onLog?: OnLog,
 ): Promise<void> {
+  // Установщики ядер — это `java -jar`, а на Android java запустить нельзя.
+  assertServerHostingSupported()
   return new Promise((resolve, reject) => {
     const child = spawn(file, args, { cwd: options.cwd, windowsHide: true })
     const decoder = new StringDecoder("utf8")

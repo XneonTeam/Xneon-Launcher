@@ -4,7 +4,7 @@ const second = 1000
 const minute = 60 * second
 const localReads = new Set<string>(["settings:get", "db:load-builds-light", "db:load-build-content", "db:load-accounts"])
 const filesystem = /^(storage:|build:(scan-|copy|export-|save-local|delete-|move-|restore-)|mc-server:fs-)/
-const interactive = /^(auth:.*-login|authlib:login|common:pick-|theme:pick-|java:pick-|build:open-and-import)/
+const interactive = /^(auth:.*-login|authlib:login|common:pick-|theme:pick-|java:pick-|build:open-and-import|layouts:(import|export))/
 const transfers = /^(update:download|build:(import-|save-mod-to-intent|save-content-to-intent|fetch-missing-mods)|cloud:(upload-|download-|import-)|mc-server:(start|install-pack|datapacks-install)|minecraft:launch|share:execute|worlds:import-)/
 
 export function rpcTimeout(channel: keyof IpcInvokeMap): number {

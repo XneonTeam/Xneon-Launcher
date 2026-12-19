@@ -41,3 +41,7 @@ export type { JarAnalysisResult } from "./jar-analyzer.js"
 // Server status (SLP ping)
 export { pingServer, parseHost } from "./status.js"
 export type { ServerStatusResult } from "./status.js"
+
+// Platform capabilities (Android: хостинг недоступен, статус работает)
+export { assertServerHostingSupported, detectServerPlatform, serverHostingSupported } from "./platform.js"
+export type { ServerPlatformId } from "./platform.js"

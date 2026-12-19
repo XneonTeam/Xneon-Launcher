@@ -3,11 +3,23 @@ import { execFile } from "node:child_process"
 import { promisify } from "node:util"
 import path from "node:path"
 import { existsSync } from "node:fs"
-import * as nfd from "nativefiledialog-for-bun"
 import { queryGpuAdapters } from "./gpu"
 import { nativeFileDialogLibraryPath } from "./resources"
 import { readWindowsProcessCommandLine } from "./windows-command-line"
 import { unixSafeStorage } from "./unix-safe-storage"
+import { androidSafeStorage } from "./android-safe-storage"
+import { detectAppPlatform } from "./android"
+
+type NfdModule = typeof import("nativefiledialog-for-bun")
+/**
+ * `nativefiledialog-for-bun` открывает `.so`/`.dll` при импорте. На Android
+ * такого файла нет, а нам нужен только `saveFile`, поэтому пакет грузится
+ * лениво и никогда — на Android.
+ */
+function nativeFileDialog(): NfdModule {
+  if (detectAppPlatform() === "android") throw new Error("Native file dialogs are unavailable on Android")
+  return require("nativefiledialog-for-bun") as NfdModule
+}
 
 const powershell = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
 const exec = promisify(execFile)
@@ -56,9 +68,15 @@ function protect(value: Buffer, operation: "Protect" | "Unprotect") {
 }
 
 export const safeStorage = {
-  isEncryptionAvailable: () => process.platform === "win32" || unixSafeStorage.isEncryptionAvailable(),
-  encryptString: (value: string) => process.platform === "win32" ? protect(Buffer.from(value), "Protect") : unixSafeStorage.encryptString(value),
-  decryptString: (value: Buffer) => process.platform === "win32" ? protect(value, "Unprotect").toString("utf8") : unixSafeStorage.decryptString(value),
+  isEncryptionAvailable: () => detectAppPlatform() === "android" || process.platform === "win32" || unixSafeStorage.isEncryptionAvailable(),
+  encryptString: (value: string) =>
+    detectAppPlatform() === "android"
+      ? androidSafeStorage.encryptString(value)
+      : process.platform === "win32" ? protect(Buffer.from(value), "Protect") : unixSafeStorage.encryptString(value),
+  decryptString: (value: Buffer) =>
+    detectAppPlatform() === "android"
+      ? androidSafeStorage.decryptString(value)
+      : process.platform === "win32" ? protect(value, "Unprotect").toString("utf8") : unixSafeStorage.decryptString(value),
   async encryptStringAsync(value: string) { return this.encryptString(value) },
   async decryptStringAsync(value: Buffer) { return { result: this.decryptString(value) } },
 }
@@ -273,6 +291,7 @@ function splitWindowsCommandLine(line: Pointer | bigint | null): string[] {
 type Filter = { name: string; extensions: string[] }
 export async function saveFile(defaultPath?: string, filters?: Filter[]) {
   try {
+    const nfd = nativeFileDialog()
     const library = nativeFileDialogLibraryPath()
     if (!existsSync(library)) throw new Error("Native file dialog library is missing: " + library)
     nfd.setLibraryPath(path.dirname(library))

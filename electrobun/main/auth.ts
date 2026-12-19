@@ -2,6 +2,7 @@ import { rpcRegistry, DesktopWindow } from "../platform/desktop"
 import path from "path"
 import crypto from "node:crypto"
 import { ensureRuntimeTempDir } from "./runtime"
+import { isAndroidPlatform } from "../platform/android"
 import { getMicrosoftClientId, getMicrosoftDeviceClientId, getElyClientId, getElyDeviceClientId } from "./config"
 import { fetchWithRetry } from "@xnlc/core/retry"
 import type { AuthPayload, MicrosoftAuthStage } from "@xnlc/types"
@@ -98,10 +99,13 @@ function createAuthCallbackHandler(
   let isSettled = false
   const redirect = new URL(redirectUri)
   let listener: ReturnType<typeof Bun.serve> | undefined
+  const external = (authWindow as unknown as { external?: boolean }).external === true
+  let timeout: ReturnType<typeof setTimeout> | undefined
 
   const cleanup = () => {
     if (isSettled) return
     isSettled = true
+    if (timeout) clearTimeout(timeout)
     listener?.stop()
     authWindow.removeAllListeners("close")
     authWindow.removeAllListeners("closed")
@@ -193,15 +197,68 @@ function createAuthCallbackHandler(
   authWindow.viewSession.on("will-navigate", (_event, url) => handleCallback(url))
   authWindow.viewSession.on("did-navigate-in-page", (_event, url) => handleCallback(url))
 
-
+  // Браузер, в отличие от окна логина, нельзя «закрыть» событием: без таймаута
+  // запрос висел бы вечно, если пользователь передумал.
+  if (external) {
+    timeout = setTimeout(() => {
+      cleanup()
+      reject(new Error("Время ожидания авторизации истекло"))
+    }, 10 * 60 * 1000)
+  }
 }
 
 export { XN_AUTH_SERVER, XN_REDIRECT_URI, XN_SCOPE }
 
 async function makeOAuthWindow() {
   await ensureRuntimeTempDir()
+  // На Android может существовать только одна Activity и один WebView, поэтому
+  // окно логина заменяется системным браузером: callback приходит на тот же
+  // loopback-сервер, который поднимает createAuthCallbackHandler.
+  if (isAndroidPlatform) return new ExternalAuthWindow() as unknown as DesktopWindow
   const authWindow = new DesktopWindow({ width: 520, height: 640, show: true })
   return authWindow
+}
+
+/**
+ * Суррогат DesktopWindow для OAuth через системный браузер.
+ *
+ * Callback-сервер и разбор URL остаются в createAuthCallbackHandler; здесь
+ * только `loadURL` (открыть браузер) и пустые обработчики событий окна,
+ * которых на Android нет.
+ */
+class ExternalAuthWindow {
+  readonly external = true
+  readonly viewSession = {
+    on() {},
+    removeAllListeners() {},
+  }
+  private readonly listeners = new Map<string, Set<(...args: unknown[]) => void>>()
+
+  on(event: string, listener: (...args: unknown[]) => void) {
+    const set = this.listeners.get(event) ?? new Set()
+    set.add(listener)
+    this.listeners.set(event, set)
+    return this
+  }
+
+  removeAllListeners(event?: string) {
+    if (event) this.listeners.delete(event)
+    else this.listeners.clear()
+    return this
+  }
+
+  isDestroyed() { return true }
+  close() {}
+  show() {}
+  focus() {}
+  async loadURL(url: string): Promise<void> {
+    // Импорт SDK — только в Android-ветке: тесты и десктоп не должны тянуть
+    // native-загрузчик electrobun/main через этот модуль.
+    const { Utils } = await import("electrobun/main")
+    if (Utils.openExternal(url)) return
+    // Callback не придёт: закрываем ожидание так же, как закрытие окна логина.
+    for (const listener of this.listeners.get("closed") ?? []) listener()
+  }
 }
 
 rpcRegistry.handle("auth:elyby-login", async (): Promise<AuthPayload> => {

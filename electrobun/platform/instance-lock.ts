@@ -2,6 +2,7 @@ import { dlopen, ptr } from "bun:ffi"
 import { createHash } from "node:crypto"
 import path from "node:path"
 import { acquireUnixFileLock } from "./unix-file-lock"
+import { detectAppPlatform } from "./android"
 
 let release: (() => void) | undefined
 let ownedProfile: string | undefined
@@ -15,6 +16,14 @@ export function lockLauncherProfile(profile: string): boolean {
   if (release) {
     if (hasLauncherProfileLock(profile)) return true
     throw new Error("This process already owns another launcher profile")
+  }
+  // Android запускает одну Activity в одном процессе (launchMode singleInstance):
+  // второго экземпляра лаунчера быть не может, а файловый лок пережил бы
+  // убийство процесса и заблокировал бы следующий запуск.
+  if (detectAppPlatform() === "android") {
+    ownedProfile = profileKey(profile)
+    release = () => {}
+    return true
   }
   if (process.platform !== "win32") {
     const unlock = acquireUnixFileLock(path.resolve(profile) + ".lock")

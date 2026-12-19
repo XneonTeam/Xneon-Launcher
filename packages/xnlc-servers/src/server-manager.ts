@@ -5,6 +5,7 @@ import os from "os"
 import type { McServerInfo, McServerState, McServerMetrics } from "@xnlc/types" with { "resolution-mode": "import" }
 import { createInterface } from "node:readline"
 import { EULA_PROMPT_PATTERN, isStartupDoneLine, isStoppingLine } from "./startup-detection.js"
+import { assertServerHostingSupported } from "./platform.js"
 
 export type ProcessMetricsSample = { cpuMilliseconds: number; workingSetBytes: number }
 export type ProcessMetricsReader = (pid: number) => ProcessMetricsSample | null | Promise<ProcessMetricsSample | null>
@@ -233,6 +234,8 @@ export class ServerManager {
     onStateChange: (state: McServerState) => void,
     resolvedJarPath?: string,
   ): Promise<void> {
+    assertServerHostingSupported()
+
     if (this.running.has(id)) {
       throw new Error("Server is already running")
     }

@@ -7,6 +7,7 @@ import { cli, forwardCli, parseCliRequest, startCliListener } from "./cli"
 import { getDefaultLauncherDataRoot, isPortable, launcherLocationConfig } from "./profile-path"
 import { requestOpenTab, requestPlayLast } from "./launcher-intent"
 import { assertLinuxCefRuntime } from "../platform/linux-cef"
+import { detectAppPlatform } from "../platform/android"
 
 /**
  * Флаги WebView2, которые Electron-сборка выставляла через
@@ -57,7 +58,9 @@ async function start() {
     process.env.WEBVIEW2_USER_DATA_FOLDER = path.join(profile, "WebView2")
   }
   const primary = lockLauncherProfile(launcherLocationConfig)
-  if (primary) await startCliListener(launcherLocationConfig)
+  // Android: один процесс на Activity, CLI-канала и второго экземпляра нет.
+  const android = detectAppPlatform() === "android"
+  if (primary && !android) await startCliListener(launcherLocationConfig)
 
   const args = process.argv.slice(2)
   const knownFlags = ["--launch", "--open-tab", "--play-last"]
