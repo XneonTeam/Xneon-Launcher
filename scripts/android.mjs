@@ -13,7 +13,7 @@
 // `<temp>/opencode/electrobun-android` и печатает путь для ELECTROBUN_ANDROID_REPO.
 // ============================================================
 
-import { existsSync } from "node:fs"
+import { existsSync, readFileSync, rmSync } from "node:fs"
 import { spawnSync } from "node:child_process"
 import os from "node:os"
 import path from "node:path"
@@ -40,7 +40,7 @@ if (args[0] === "clone") {
     console.log(target)
     process.exit(0)
   }
-  const clone = spawnSync("git", ["clone", "--depth=1", "https://github.com/MAINER4IK/electrobun-android", target], { stdio: "inherit" })
+  const clone = spawnSync("git", ["clone", "--depth=1", "--branch", "merge/android-bun-1.5", "https://github.com/MAINER4IK/electrobun-extended.git", target], { stdio: "inherit" })
   process.exit(clone.status ?? 1)
 }
 
@@ -67,7 +67,35 @@ const preload = ["--preload", path.join(import.meta.dir, "android-webview-overla
 const windows = process.platform === "win32"
 const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT ||
   (windows && process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, "Android", "Sdk") : undefined)
+// Канал берётся из того же `XNEON_ARTIFACT_CHANNEL`, что и у desktop-лаунчера:
+// `dev` -> debug APK (канал `dev`, обновления недоступны), `stable`/`canary` ->
+// release APK через `assembleRelease`. Без явного env release-канал
+// определяется версией (`-preN`/`-betaN` -> canary, обычная -> stable).
+const command = rest[0]
+const version = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version
+const versionChannel = version.includes('-') ? 'canary' : 'stable'
+const envChannel = process.env.XNEON_ARTIFACT_CHANNEL
+if (envChannel !== undefined && !['dev', 'stable', 'canary'].includes(envChannel)) {
+  throw new Error(`Invalid XNEON_ARTIFACT_CHANNEL: ${envChannel}`)
+}
+const modeIndex = rest.findIndex(arg => arg === '--mode' || arg.startsWith('--mode='))
+const requestedMode = modeIndex < 0 ? undefined
+  : rest[modeIndex] === '--mode' ? rest[modeIndex + 1] : rest[modeIndex].slice('--mode='.length)
+const channel = command === 'dev' ? 'dev'
+  : command === 'build' ? (envChannel ?? (requestedMode === 'release' ? versionChannel : 'dev'))
+  : envChannel
+let forkArgs = rest
+if (command === 'build' || command === 'dev') {
+  if (channel && channel !== 'dev' && channel !== versionChannel) {
+    throw new Error(`XNEON_ARTIFACT_CHANNEL=${channel} does not match version ${version}: use ${versionChannel} or dev`)
+  }
+  const mode = channel === 'dev' ? 'debug' : 'release'
+  if (requestedMode && requestedMode !== mode) throw new Error(`Channel ${channel} requires --mode=${mode}`)
+  const withoutMode = rest.filter((_, index) => index !== modeIndex && !(rest[modeIndex] === '--mode' && index === modeIndex + 1))
+  forkArgs = [...withoutMode, `--mode=${mode}`]
+}
 const env = { ...process.env }
+if (channel) env.XNEON_ARTIFACT_CHANNEL = channel
 if (sdk) env.ANDROID_HOME = sdk
 if (env.JAVA_HOME_17_X64) env.JAVA_HOME = env.JAVA_HOME_17_X64
 else if (windows) {
@@ -85,12 +113,36 @@ if (!env.GRADLE_HOME && !Bun.which('gradle') && ['build','dev','doctor'].include
   }
   env.GRADLE_HOME = path.dirname(path.dirname(findGradle()))
 }
+// Форк копирует renderer в уже существующий проект без очистки, а Gradle
+// оставляет в APK осиротевшие записи прошлых сборок. Для чистого APK удаляем
+// сгенерированный проект и web-пейлоад (runtime и debug.keystore сохраняются).
+function removeTree(target) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      rmSync(target, { recursive: true, force: true })
+      return
+    } catch (error) {
+      // Одноразовый Gradle-демон может отпускать lock-файлы ещё несколько секунд.
+      if (!['EBUSY', 'EPERM'].includes(error?.code) || attempt >= 40) throw error
+      Bun.sleepSync(250)
+    }
+  }
+}
+if (rest[0] === 'build') {
+  const mobile = path.join(root, 'build-electrobun', 'mobile')
+  for (const stale of [
+    path.join(mobile, 'web'),
+    path.join(mobile, 'android'),
+  ]) {
+    removeTree(stale)
+  }
+}
 const started = Date.now()
-const result = spawnSync(process.execPath, [...preload, cli, 'android', ...rest, `--root=${root}`], {
+const result = spawnSync(process.execPath, [...preload, cli, 'android', ...forkArgs, `--root=${root}`], {
   cwd: repo, stdio: 'inherit', env: { ...env, ELECTROBUN_ANDROID_REPO: repo, XNLC_ANDROID_TARGET: '1' },
 })
 if (withSources && result.status === 0) {
-  const output = path.join(root, 'release-electrobun', env.XNEON_ARTIFACT_CHANNEL || 'stable', 'android')
+  const output = path.join(root, 'release-electrobun', `android-${env.XNEON_ARTIFACT_CHANNEL ?? 'stable'}`, 'android')
   const archive = spawnSync(windows ? 'python' : 'python3', ['scripts/android-sources.py', repo, output, String(started)], {cwd: root, stdio: 'inherit'})
   if (archive.error) throw archive.error
   process.exit(archive.status ?? 1)

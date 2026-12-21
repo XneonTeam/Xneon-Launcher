@@ -3,8 +3,7 @@ import assert from 'node:assert/strict'
 
 const dir = '.github/workflows'
 const files = (await fs.readdir(dir)).filter(file => /\.ya?ml$/.test(file)).sort()
-assert.deepEqual(files, ['changelog.yml', 'ci.yml', 'pre-release.yml', 'release.yml'],
-  'Only validation, changelog preview, stable release and prerelease workflows exist')
+assert.deepEqual(files, ['android-release.yml', 'changelog.yml', 'ci.yml', 'pre-release.yml', 'release.yml'])
 const load = async file => Bun.YAML.parse(await fs.readFile(dir + '/' + file, 'utf8'))
 const source = Object.fromEntries(await Promise.all(files.map(async file => [file, await fs.readFile(dir + '/' + file, 'utf8')])))
 // OAuth client_id/secret нужны сборочным job'ам: prepare:desktop пишет их в
@@ -19,19 +18,25 @@ for (const file of files) {
   assert.ok(workflow && typeof workflow === 'object' && workflow.jobs, 'Invalid workflow: ' + file)
   for (const [name, job] of Object.entries(workflow.jobs)) {
     assert.ok(job.uses || job['runs-on'], `Missing runner/reusable job: ${file}/${name}`)
-    assert.ok(!job.uses, 'Reusable workflows are not allowed: ' + file + '/' + name)
+    if (job.uses) {
+      assert.ok(['release.yml', 'pre-release.yml'].includes(file) && name === 'build-android')
+      assert.equal(job.uses, './.github/workflows/android-release.yml')
+      assert.ok(!job.secrets, 'Android jobs use environment secrets, not inherited secrets')
+    }
+    const androidSigning = file === 'android-release.yml' && name === 'apk' && job.environment === 'android-signing'
     if (job.steps) assert.ok(Array.isArray(job.steps), `Invalid steps: ${file}/${name}`)
     for (const [, secret] of JSON.stringify(job).matchAll(/\bsecrets\.([A-Z0-9_]+)/g)) {
       // Ключ модели живёт только в защищённом release-job и в ручном предпросмотре
       // changelog.yml, который запускается вручную и не публикует артефакты.
       const previewOnly = file === 'changelog.yml' && secret === 'XNLC_AI_CHANGELOG_API_KEY'
-      assert.ok(name === 'release' || BUILD_CREDENTIALS.has(secret) || previewOnly,
+      const apkSecret = androidSigning && /^ANDROID_(?:KEYSTORE_BASE64|KEYSTORE_PASSWORD|KEY_ALIAS|KEY_PASSWORD)$/.test(secret)
+      assert.ok(name === 'release' || BUILD_CREDENTIALS.has(secret) || previewOnly || apkSecret,
         `Only build credentials leave the signing job: ${file}/${name} -> ${secret}`)
     }
     assert.ok(name === 'release' || !JSON.stringify(job).includes('XNLC_UPDATE_PRIVATE_KEY'),
       'Update signing key stays in the protected release job: ' + file + '/' + name)
     if (job.permissions?.contents === 'write') assert.equal(name, 'release', `Write permissions only in the signing job: ${file}/${name}`)
-    if (job.environment) assert.equal(name, 'release', `Protected environment only in the signing job: ${file}/${name}`)
+    if (job.environment) assert.ok(name === 'release' || androidSigning, `Unexpected protected environment: ${file}/${name}`)
     const visit = (current, parents = []) => {
       assert.ok(workflow.jobs[current], `Unknown dependency: ${file}/${current}`)
       assert.ok(!parents.includes(current), `Cyclic job dependencies: ${file}/${[...parents, current]}`)
@@ -52,7 +57,7 @@ assert.equal(ci.jobs.tests['timeout-minutes'], 15)
 
 const pipeline = async (file, channel, tagPattern, label) => {
   const workflow = await load(file)
-  assert.deepEqual(Object.keys(workflow.jobs), ['tests', 'build', 'build-linux', 'build-macos', 'release'], `${label} has checks, one build per published platform and the publish job`)
+  assert.deepEqual(Object.keys(workflow.jobs), ['tests', 'build', 'build-linux', 'build-macos', 'build-android', 'release'], `${label} has checks, one build per published platform and the publish job`)
   for (const [job, runner, platform, arch] of [
     ['build-linux', 'ubuntu-24.04', 'linux', 'x64'],
     ['build-macos', 'macos-26', 'macos', 'arm64'],
@@ -69,7 +74,11 @@ const pipeline = async (file, channel, tagPattern, label) => {
   assert.deepEqual(workflow.on.push?.tags, channel === 'stable' ? [tagPattern, '!v*-pre*', '!v*-beta*'] : [tagPattern, 'v*-beta*'], `${label} reacts to its own channel only`)
   assert.ok(Object.hasOwn(workflow.on, 'workflow_dispatch'), `${label} supports a manual preflight build`)
   assert.equal(workflow.jobs.build.needs, 'tests')
-  assert.deepEqual(workflow.jobs.release.needs, ['tests', 'build', 'build-linux', 'build-macos'])
+  const androidBuild = workflow.jobs['build-android']
+  assert.equal(androidBuild.needs, 'tests')
+  assert.equal(androidBuild.with.channel, channel)
+  assert.equal(androidBuild.if, "startsWith(github.ref, 'refs/tags/v')")
+  assert.deepEqual(workflow.jobs.release.needs, ['tests', 'build', 'build-linux', 'build-macos', 'build-android'])
   assert.equal(workflow.jobs.release.environment, 'release-signing')
   assert.equal(workflow.jobs.release.permissions.contents, 'write')
   assert.deepEqual(workflow.jobs.build.strategy.matrix.include.map(target => target.target), ['win-x64'])
@@ -80,6 +89,20 @@ const pipeline = async (file, channel, tagPattern, label) => {
 }
 const release = await pipeline('release.yml', 'stable', 'v*', 'Stable release')
 const prerelease = await pipeline('pre-release.yml', 'canary', 'v*-pre*', 'Prerelease')
+
+const android = await load('android-release.yml')
+assert.deepEqual(Object.keys(android.on), ['workflow_call'])
+assert.deepEqual(Object.keys(android.jobs), ['apk'])
+assert.equal(android.permissions.contents, 'read')
+assert.equal(android.jobs.apk.environment, 'android-signing')
+const apkSteps = android.jobs.apk.steps
+const apkSecretSteps = apkSteps.filter(step => JSON.stringify(step).includes('secrets.'))
+assert.equal(apkSecretSteps.length, 1)
+assert.match(apkSecretSteps[0].run, /apksigner sign/)
+const apkVerify = apkSteps.findIndex(step => step.run?.includes('apksigner verify'))
+const apkUpload = apkSteps.findIndex(step => step.with?.name === 'android-release')
+assert.ok(apkSteps.indexOf(apkSecretSteps[0]) < apkVerify && apkVerify < apkUpload)
+assert.match(apkSteps[apkVerify].run, /ANDROID_CERT_SHA256/)
 
 const preview = await load('changelog.yml')
 assert.ok(Object.hasOwn(preview.on, 'workflow_dispatch'), 'Changelog preview runs manually')
@@ -101,8 +124,8 @@ assert.ok(named(release.jobs.build, 'Ensure NSIS'), 'Stable Windows build instal
 assert.ok(named(release.jobs.build, 'Build and validate independent Portable profile'), 'Stable builds independent portable')
 assert.ok(named(prerelease.jobs.build, 'Ensure NSIS'), 'Canary also ships the NSIS installer used for channel switching')
 assert.ok(named(prerelease.jobs.build, 'Build and validate independent Portable profile'), 'Prerelease builds independent portable')
-assert.equal(named(release.jobs.build, 'Build stable Windows artifacts (NSIS)').run, 'bun run build')
-assert.equal(named(prerelease.jobs.build, 'Build canary native artifacts').run, 'bun run build:canary')
+assert.equal(named(release.jobs.build, 'Build stable Windows artifacts (NSIS)').run, 'bun run build:windows:aot')
+assert.equal(named(prerelease.jobs.build, 'Build canary native artifacts').run, 'bun run build:windows:aot:canary')
 assert.ok(release.jobs.tests.steps.some(step => step.run === 'bun scripts/ci-release.ts channel'), 'Stable pipeline asserts its own channel first')
 assert.ok(prerelease.jobs.tests.steps.some(step => step.run === 'bun scripts/ci-pre-release.ts channel'), 'Prerelease pipeline asserts its own channel first')
 for (const [workflow, channel] of [[release, 'stable'], [prerelease, 'canary']]) {
@@ -114,6 +137,8 @@ for (const [workflow, channel] of [[release, 'stable'], [prerelease, 'canary']])
   assert.ok(sign.run.includes(`native-linux-x64-${channel} signed-linux linux x64 release-candidates/native-linux-x64-packages`), 'Linux signing consumes distributions')
   assert.ok(sign.run.includes(`native-win-x64-${channel} signed-win win x64`), 'Windows signing declares its target')
   assert.ok(sign.run.includes(`native-macos-arm64-${channel} signed-macos macos arm64`), 'macOS signing declares its target')
+  assert.ok(sign.run.includes('release-candidates/android-release signed-android android arm64'), 'Android signing declares its target')
+  assert.ok(sign.run.includes('signed-win/* signed-linux/* signed-macos/* signed-android/*'), 'Android signed manifests join the verified publication')
 }
 assert.ok(!source['release.yml'].includes('canary-'), 'Stable pipeline never mentions canary artifacts')
 assert.ok(!source['pre-release.yml'].includes('stable-'), 'Prerelease pipeline never mentions stable artifacts')
@@ -150,6 +175,10 @@ for (const workflow of [release, prerelease]) {
   const assemble = commands.findIndex(command => command.includes(script + ' assemble'))
   const publish = releaseSteps.findIndex(step => step.uses === 'softprops/action-gh-release@v2')
   assert.ok(check >= 0 && check < sign && sign < verify && verify < assemble && assemble < publish)
+  const androidDownload = releaseSteps.findIndex(step => step.uses === 'actions/download-artifact@v8' && step.with?.name === 'android-release')
+  assert.ok(androidDownload >= 0 && androidDownload < check, 'Android artifact is downloaded before validation')
+  assert.equal(releaseSteps[androidDownload].with.path, 'release-candidates/android-release', 'Android artifact is validated with the release candidates')
+  assert.ok(!releaseSteps.some(step => step.uses === 'actions/download-artifact@v8' && step.with?.name === 'android-release' && step.with?.path === 'verified'), 'Android artifact is not downloaded after publication assembly')
 }
 assert.equal(named(release.jobs.release, 'Publish only verified native artifacts').with.prerelease, false)
 assert.equal(named(release.jobs.release, 'Publish only verified native artifacts').with.make_latest, true)

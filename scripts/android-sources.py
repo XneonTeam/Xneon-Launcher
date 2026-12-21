@@ -6,8 +6,11 @@ from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 
 repo, output = map(Path, sys.argv[1:3])
-started = int(sys.argv[3]) / 1000
-apk, = [p for p in output.glob('*.apk') if p.stat().st_mtime >= started]
+if len(sys.argv) == 3:
+    apk = output
+else:
+    started = int(sys.argv[3]) / 1000
+    apk, = [p for p in output.glob('*.apk') if p.stat().st_mtime >= started]
 with ZipFile(apk) as bundle:
     for name in ('NOTICE.md', 'LICENSE'):
         if bundle.read('assets/notices/game-runtime/' + name) != (Path('android') / name).read_bytes():
@@ -32,6 +35,7 @@ with ZipFile(temp, 'w', ZIP_DEFLATED, compresslevel=3) as archive:
         'android', 'assets', 'build/icon.png', 'build/icon.ico', 'components', 'electrobun', 'lib',
         'packages', 'public', 'scripts', 'src', 'tests', 'LICENSE', 'README.md', 'index.html',
         'bun.lock', 'bunfig.toml', 'package.json', 'tsconfig*.json', '*.config.*', '.gitignore',
+        '.github/workflows/android-release.yml', '.github/actions/setup/action.yml',
     ])
     add_tree(archive, repo, 'electrobun-android', ['package', 'LICENSE*', 'README*', 'package.json', 'bun.lock*', 'tsconfig*.json'])
     digest = hashlib.sha256(apk.read_bytes()).hexdigest()

@@ -19,6 +19,7 @@ env:
   XNLC_SKIP_LOCAL_DOTENV: '1'
   XNLC_PARSER_LIVE_TESTS: '0'
   CHANNEL: canary
+  ELECTROBUN_DEVKIT_TAG: 'v2.0.9-beta.39'
 
 defaults:
   run:
@@ -28,6 +29,8 @@ jobs:
   tests:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      ELECTROBUN_DEVKIT_PLATFORM: linux-x64
     steps:
       - &checkout
         uses: actions/checkout@v5
@@ -37,6 +40,35 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           desktop: 'true'
+      - &electrobun-devkit
+        name: Download Electrobun devkit
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${ELECTROBUN_DEVKIT_TAG:?}"
+          : "${ELECTROBUN_DEVKIT_PLATFORM:?}"
+          platform="$ELECTROBUN_DEVKIT_PLATFORM"
+          archive="electrobun-devkit-${platform}.tar.gz"
+          base="https://github.com/MAINER4IK/electrobun-extended/releases/download/${ELECTROBUN_DEVKIT_TAG}"
+          download="$RUNNER_TEMP/electrobun-devkit-download"
+          rm -rf "$download"
+          mkdir -p "$download"
+          curl --fail --silent --show-error --location --retry 3 "$base/$archive" --output "$download/$archive"
+          curl --fail --silent --show-error --location --retry 3 "$base/SHASUMS256.txt" --output "$download/SHASUMS256.txt"
+          expected="$(awk -v file="$archive" '$2 == file { print }' "$download/SHASUMS256.txt")"
+          test -n "$expected"
+          printf '%s\n' "$expected" > "$download/expected.sha256"
+          if command -v sha256sum >/dev/null 2>&1; then
+            (cd "$download" && sha256sum -c expected.sha256)
+          else
+            (cd "$download" && shasum -a 256 -c expected.sha256)
+          fi
+          root="$RUNNER_TEMP/electrobun-devkit"
+          rm -rf "$root"
+          mkdir -p "$root"
+          tar -xzf "$download/$archive" -C "$root"
+          test -f "$root/native-devkit.json"
+          echo "HUTCH_ELECTROBUN_DEVKIT_ROOT=$root" >> "$GITHUB_ENV"
       - name: Check release channel
         run: bun scripts/ci-pre-release.ts channel
       - name: Check version tag and main ancestry before the protected release
@@ -83,6 +115,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     env:
+      ELECTROBUN_DEVKIT_PLATFORM: win-x64
       # Сборка падает, если обязательные OAuth credentials пусты (gen-credentials.mjs)
       XNLC_REQUIRE_CLOUD_CREDENTIALS: '1'
     steps:
@@ -90,6 +123,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           desktop: 'true'
+      - *electrobun-devkit
       - name: Check release tag and package version before building
         if: startsWith(github.ref, 'refs/tags/v')
         run: bun scripts/ci-pre-release.ts identity
@@ -131,7 +165,7 @@ jobs:
           XN_CLIENT_SECRET: ${{ secrets.XN_CLIENT_SECRET }}
           MICROSOFT_CLIENT_ID: ${{ secrets.MICROSOFT_CLIENT_ID }}
           MICROSOFT_DEVICE_CLIENT_ID: ${{ secrets.MICROSOFT_DEVICE_CLIENT_ID }}
-        run: bun run build:canary
+        run: bun run build:windows:aot:canary
       - name: Verify Windows platform adapters and PE metadata
         run: |
           set -euo pipefail
@@ -172,6 +206,7 @@ jobs:
       TARGET_PLATFORM: linux
       TARGET_ARCH: x64
       EXPECTED_MACHINE: x86_64
+      ELECTROBUN_DEVKIT_PLATFORM: linux-x64
       XNLC_REQUIRE_CLOUD_CREDENTIALS: '1'
     steps:
       - *checkout
@@ -179,6 +214,7 @@ jobs:
         with:
           desktop: 'true'
           linux-native-build: 'true'
+      - *electrobun-devkit
       - name: Check release tag and package version before building
         if: startsWith(github.ref, 'refs/tags/v')
         run: bun scripts/ci-pre-release.ts identity
@@ -248,12 +284,14 @@ jobs:
       TARGET_PLATFORM: macos
       TARGET_ARCH: arm64
       EXPECTED_MACHINE: arm64
+      ELECTROBUN_DEVKIT_PLATFORM: macos-arm64
       XNLC_REQUIRE_CLOUD_CREDENTIALS: '1'
     steps:
       - *checkout
       - uses: ./.github/actions/setup
         with:
           desktop: 'true'
+      - *electrobun-devkit
       - name: Check release tag and package version before building
         if: startsWith(github.ref, 'refs/tags/v')
         run: bun scripts/ci-pre-release.ts identity
@@ -325,8 +363,15 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+  build-android:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: tests
+    uses: ./.github/workflows/android-release.yml
+    with:
+      channel: canary
+
   release:
-    needs: [tests, build, build-linux, build-macos]
+    needs: [tests, build, build-linux, build-macos, build-android]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -349,6 +394,10 @@ jobs:
         with:
           pattern: native-*
           path: release-candidates
+      - uses: actions/download-artifact@v8
+        with:
+          name: android-release
+          path: release-candidates/android-release
       - name: Validate downloaded native artifacts and SHA256 before signing
         run: bun scripts/ci-pre-release.ts check release-candidates
       - name: Sign each published target's exact canary manifest
@@ -360,10 +409,11 @@ jobs:
           bun scripts/sign-update-feed.ts canary release-candidates/native-win-x64-canary signed-win win x64
           bun scripts/sign-update-feed.ts canary release-candidates/native-linux-x64-canary signed-linux linux x64 release-candidates/native-linux-x64-packages
           bun scripts/sign-update-feed.ts canary release-candidates/native-macos-arm64-canary signed-macos macos arm64
+          bun scripts/sign-update-feed.ts canary release-candidates/android-release signed-android android arm64
           mkdir release-candidates/update-verified
           # Подписанные каталоги не пересекаются по именам: каждый target даёт свои
           # манифесты, архив и (для Linux) системные пакеты.
-          cp signed-win/* signed-linux/* signed-macos/* release-candidates/update-verified/
+          cp signed-win/* signed-linux/* signed-macos/* signed-android/* release-candidates/update-verified/
       - name: Verify trusted Ed25519 signatures and exact publication bytes
         run: |
           set -euo pipefail

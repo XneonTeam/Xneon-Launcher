@@ -12,18 +12,18 @@ runs:
   steps:
     - uses: oven-sh/setup-bun@v2
       with:
-        bun-version: 1.4.4
+        bun-version: 1.5.0
     - uses: actions/cache@v6
       with:
         path: ~/.bun/install/cache
-        key: bun-${{ runner.os }}-${{ runner.arch }}-1.4.4-${{ hashFiles('bun.lock') }}
-        restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-1.4.4-
+        key: bun-${{ runner.os }}-${{ runner.arch }}-1.5.0-${{ hashFiles('bun.lock') }}
+        restore-keys: bun-${{ runner.os }}-${{ runner.arch }}-1.5.0-
     - name: Check pinned dependencies
       shell: bash
       run: |
         set -euo pipefail
-        test "$(bun --version)" = 1.4.4
-        test "$(bun -p 'require("./package.json").devDependencies.electrobun')" = 2.0.7
+        test "$(bun --version)" = 1.5.0
+        test "$(bun -p 'require("./package.json").devDependencies.electrobun')" = 2.0.9-beta.36
     - name: Install Hutch (Windows)
       if: inputs.desktop == 'true' && runner.os == 'Windows'
       shell: pwsh

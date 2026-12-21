@@ -42,7 +42,10 @@ Bun.plugin({
         if (launcherFilePicker.result(requestCode, resultCode, data)) return`)
       extend('        super.onDestroy()', `        launcherFilePicker.cancel()
         super.onDestroy()`)
-      extend('<application', `<uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+      extend('<application', `<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <application`)
       // HotSpot 8 ARM64 не умеет кодировать адреса с тегом Android.
@@ -76,7 +79,16 @@ Bun.plugin({
             host?.onPageCommitVisible(url)`)
       extend('        </activity>\n        <provider', `        </activity>
         <activity android:name="org.xneon.launcher.GameActivity" android:exported="false" android:process=":game"
-            android:screenOrientation="landscape" android:configChanges="orientation|screenSize|keyboardHidden|uiMode|density" />
+            android:screenOrientation="landscape" android:configChanges="orientation|screenSize|keyboardHidden|uiMode|density"
+            android:enableOnBackInvokedCallback="true" />
+        <service android:name="org.xneon.launcher.ServerService" android:exported="false" android:process=":server"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Minecraft server" />
+        </service>
+        <service android:name="org.xneon.launcher.RelayService" android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="XN-Connect tunnel" />
+        </service>
         <provider android:name="org.xneon.launcher.LauncherDocuments" android:authorities="\\\${applicationId}.documents"
             android:exported="true" android:grantUriPermissions="true" android:permission="android.permission.MANAGE_DOCUMENTS">
             <intent-filter><action android:name="android.content.action.DOCUMENTS_PROVIDER" /></intent-filter>

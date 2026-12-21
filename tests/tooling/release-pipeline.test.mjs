@@ -62,6 +62,9 @@ test('identity, каналы и имена публикаций согласов
       `${channel}-win-x64-update.json`, `${channel}-win-x64-update.json.sig`,
       `${channel}-win-x64-update-v2.json`, `${channel}-win-x64-update-v2.json.sig`,
       `${channel}-linux-x64-update.json.sig`, `${channel}-macos-arm64-update-v2.json.sig`,
+      `xneon-launcher-${version}-android-arm64.apk`, `xneon-launcher-${version}-android-arm64-sources.zip`,
+      `${channel}-android-arm64-update.json`, `${channel}-android-arm64-update.json.sig`,
+      `${channel}-android-arm64-update-v2.json`, `${channel}-android-arm64-update-v2.json.sig`,
     ]) assert.ok(names.includes(name), name)
     assert.ok(!names.some(name => /latest|blockmap|release-metadata/.test(name)))
     assert.ok(!names.some(name => name.startsWith(channel === 'stable' ? 'canary-' : 'stable-')), 'каналы не смешиваются')
@@ -72,7 +75,7 @@ test('identity, каналы и имена публикаций согласов
 })
 
 test('release и pre-release: раздельные каналы, native targets, подпись и публикация', async () => {
-  assert.deepEqual((await fs.readdir(path.join(root, '.github/workflows'))).sort(), ['changelog.yml', 'ci.yml', 'pre-release.yml', 'release.yml'])
+  assert.deepEqual((await fs.readdir(path.join(root, '.github/workflows'))).sort(), ['android-release.yml', 'changelog.yml', 'ci.yml', 'pre-release.yml', 'release.yml'])
   const ci = await workflow('ci.yml')
   const release = await workflow('release.yml')
   const prerelease = await workflow('pre-release.yml')
@@ -91,7 +94,11 @@ test('release и pre-release: раздельные каналы, native targets,
 
   const { releaseTargets } = await import('../../scripts/release-targets.ts')
   for (const [doc, script] of [[release, 'ci-release.ts'], [prerelease, 'ci-pre-release.ts']]) {
-    assert.deepEqual(Object.keys(doc.jobs), ['tests', 'build', 'build-linux', 'build-macos', 'release'])
+    assert.deepEqual(Object.keys(doc.jobs), ['tests', 'build', 'build-linux', 'build-macos', 'build-android', 'release'])
+    assert.equal(doc.jobs['build-android'].uses, './.github/workflows/android-release.yml')
+    assert.equal(doc.jobs['build-android'].needs, 'tests')
+    assert.equal(doc.jobs['build-android'].with.channel, doc.env.CHANNEL)
+    assert.ok(doc.jobs.release.steps.some(step => step.with?.name === 'android-release' && step.with?.path === 'release-candidates/android-release'))
     assert.ok(doc.jobs.tests.steps.some(step => step.run === `bun scripts/${script} channel`), 'Каждый пайплайн сначала проверяет свой канал')
     assert.ok(doc.jobs.tests.steps.some(step => step.run === `bun scripts/${script} guard-tag`), 'Check tag ancestry before entering the protected job')
     const steps = doc.jobs.release.steps
@@ -115,15 +122,18 @@ test('release и pre-release: раздельные каналы, native targets,
     ])
     assert.equal(doc.jobs.release.environment, 'release-signing')
     assert.equal(doc.jobs.release.permissions.contents, 'write')
-    assert.deepEqual(doc.jobs.release.needs, ['tests', 'build', 'build-linux', 'build-macos'])
+    assert.deepEqual(doc.jobs.release.needs, ['tests', 'build', 'build-linux', 'build-macos', 'build-android'])
 
     const signStep = steps.find(step => step.name?.includes('Sign each published target'))
     assert.ok(signStep, 'Каждый target подписывается в одном защищённом шаге')
-    for (const target of releaseTargets) assert.ok(signStep.run.includes(`native-${target.platform}-${target.arch}-`), target.platform)
+    for (const target of releaseTargets) {
+      const source = target.platform === 'android' ? 'release-candidates/android-release' : `native-${target.platform}-${target.arch}-`
+      assert.ok(signStep.run.includes(source), target.platform)
+    }
     assert.ok(steps.some(step => step.run?.includes('verify-signed-update-feed.ts')))
 
     const step = (job, name) => doc.jobs[job].steps.find(item => item.name === name)
-    assert.equal(step('build', doc === release ? 'Build stable Windows artifacts (NSIS)' : 'Build canary native artifacts').run, doc === release ? 'bun run build' : 'bun run build:canary')
+    assert.equal(step('build', doc === release ? 'Build stable Windows artifacts (NSIS)' : 'Build canary native artifacts').run, doc === release ? 'bun run build:windows:aot' : 'bun run build:windows:aot:canary')
     assert.ok(step('build', 'Ensure NSIS'), 'NSIS собирается в обоих каналах: им переключается канал')
     assert.ok(step('build', 'Build and validate independent Portable profile'), 'Portable — отдельный профиль в обоих каналах')
     assert.ok(doc.jobs.build.steps.some(item => item.run?.includes('package-windows-portable.ts checked-portable')))
@@ -249,8 +259,11 @@ test('release notes содержат загрузки всех платформ 
     assert.match(body, new RegExp(`releases/download/v${version}/`))
     assert.match(body, /### macOS/)
     assert.match(body, /### Linux/)
+    assert.match(body, /### Android/)
     assert.match(body, /logo=apple/)
     assert.match(body, /logo=linux/)
+    assert.match(body, /logo=android/)
+    assert.equal(body.includes(`xneon-launcher-${version}-android-arm64.apk`), true, 'APK публикуется в обоих каналах')
     assert.equal(body.includes(`xneon-launcher-${version}-win-x64.exe`), true, 'NSIS есть в обоих каналах')
     assert.equal(body.includes(`xneon-launcher-${version}-mac-arm64.dmg`), true, 'DMG публикуется в обоих каналах')
     assert.ok(body.includes('portable.zip'))
@@ -261,6 +274,7 @@ test('release notes содержат загрузки всех платформ 
   assert.ok(body.indexOf('### Windows') < body.indexOf('## 🐛 Исправления'))
   assert.ok(body.indexOf('### macOS') < body.indexOf('## 🐛 Исправления'))
   assert.ok(body.indexOf('### Linux') < body.indexOf('## 🐛 Исправления'))
+  assert.ok(body.indexOf('### Android') < body.indexOf('## 🐛 Исправления'))
   assert.equal((body.match(/### Windows/g) ?? []).length, 1)
   assert.ok(body.indexOf('-win-x64.exe)') < body.indexOf('-portable.zip)'))
   assert.ok(body.indexOf('<details>') > body.indexOf('## 🐛 Исправления'))
@@ -268,6 +282,9 @@ test('release notes содержат загрузки всех платформ 
   assert.doesNotMatch(body, /\(GREEN\)|\(RED\)/)
   const main = body.split('<details>')[0]
   assert.doesNotMatch(main, /Setup\.zip|Setup\.tar\.gz|update-v2\.json/)
+  assert.doesNotMatch(main, /-android-arm64-sources\.zip/)
+  assert.ok(body.split('<details>')[1].includes('-android-arm64-sources.zip'))
+  assert.ok(body.indexOf('stable-android-arm64-update-v2.json') > body.indexOf('<details>'))
   assert.ok(releaseNotes('1.0.9-pre1', []).split('<details>')[0].includes('xneon-launcher-1.0.9-pre1-win-x64-setup.zip'))
 
   const beta = releaseNotes('1.0.8-beta1', []).split('<details>')[0]

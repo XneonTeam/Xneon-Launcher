@@ -20,6 +20,7 @@ env:
   BUN_OPTIONS: --no-env-file
   XNLC_SKIP_LOCAL_DOTENV: '1'
   XNLC_PARSER_LIVE_TESTS: '0'
+  ELECTROBUN_DEVKIT_TAG: 'v2.0.9-beta.39'
 
 defaults:
   run:
@@ -29,6 +30,8 @@ jobs:
   tests:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      ELECTROBUN_DEVKIT_PLATFORM: linux-x64
     steps:
       - uses: actions/checkout@v5
         with:
@@ -37,6 +40,34 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           desktop: 'true'
+      - name: Download Electrobun devkit
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${ELECTROBUN_DEVKIT_TAG:?}"
+          : "${ELECTROBUN_DEVKIT_PLATFORM:?}"
+          platform="$ELECTROBUN_DEVKIT_PLATFORM"
+          archive="electrobun-devkit-${platform}.tar.gz"
+          base="https://github.com/MAINER4IK/electrobun-extended/releases/download/${ELECTROBUN_DEVKIT_TAG}"
+          download="$RUNNER_TEMP/electrobun-devkit-download"
+          rm -rf "$download"
+          mkdir -p "$download"
+          curl --fail --silent --show-error --location --retry 3 "$base/$archive" --output "$download/$archive"
+          curl --fail --silent --show-error --location --retry 3 "$base/SHASUMS256.txt" --output "$download/SHASUMS256.txt"
+          expected="$(awk -v file="$archive" '$2 == file { print }' "$download/SHASUMS256.txt")"
+          test -n "$expected"
+          printf '%s\n' "$expected" > "$download/expected.sha256"
+          if command -v sha256sum >/dev/null 2>&1; then
+            (cd "$download" && sha256sum -c expected.sha256)
+          else
+            (cd "$download" && shasum -a 256 -c expected.sha256)
+          fi
+          root="$RUNNER_TEMP/electrobun-devkit"
+          rm -rf "$root"
+          mkdir -p "$root"
+          tar -xzf "$download/$archive" -C "$root"
+          test -f "$root/native-devkit.json"
+          echo "HUTCH_ELECTROBUN_DEVKIT_ROOT=$root" >> "$GITHUB_ENV"
       - run: bun scripts/gen-agent-ipc-catalog.mjs --check
       - run: bun run prepare:desktop
       - run: bun scripts/check-config.mjs
