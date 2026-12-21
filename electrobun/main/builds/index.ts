@@ -17,7 +17,8 @@ import { toErrorMessage, opFailure } from "../errors"
 import { app, dialog, rpcRegistry } from "../../platform/desktop"
 import { createDesktopShortcut } from "../../platform/desktop-shortcuts"
 import path from "path"
-import { randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
+import { createReadStream } from "node:fs"
 import fs from "fs/promises"
 import { archiveService } from "../archives/service"
 import type {
@@ -1371,7 +1372,18 @@ function registerBuildImportHandlers() {
         const index = JSON.parse(mrpackIndex)
         const buildName = nameOverride ?? index.name ?? path.basename(selectedFile, path.extname(selectedFile))
         const mods = await loadModsModule()
-        let projectId = typeof index.slug === "string" ? index.slug : ""
+        // versionId в mrpack — версия, заданная автором, а не ID Modrinth.
+        // Идентифицируем сам архив по хешу через официальный API.
+        let projectId = ""
+        try {
+          const hash = createHash("sha1")
+          for await (const chunk of createReadStream(selectedFile, { signal })) hash.update(chunk)
+          projectId = (await mods.modrinthGetFileByHash(hash.digest("hex")))?.projectId ?? ""
+        } catch (error) {
+          throwIfImportCancelled(signal)
+          console.warn("[Import] Не удалось определить проект Modrinth по архиву:", error)
+        }
+        if (!projectId && typeof index.slug === "string") projectId = index.slug
         if (!projectId && typeof index.versionId === "string") {
           projectId = await mods.modrinthGetProjectIdByVersion(index.versionId) ?? ""
         }
@@ -1383,7 +1395,13 @@ function registerBuildImportHandlers() {
           return { ...conflict, name: buildName, description: index.summary, source: "modrinth" }
         }
         pendingLocalImport = null
-        sendImportProgress(0, 100, "import.phase.preparing", undefined, { operation: "modpack", source: "modrinth", title: buildName })
+        let mrIcon = ""
+        try {
+          const projectInfo = projectId ? await mods.modrinthGetProjectInfo(projectId) : null
+          mrIcon = projectInfo?.iconUrl ?? ""
+        } catch {}
+        throwIfImportCancelled(signal)
+        sendImportProgress(0, 100, "import.phase.preparing", undefined, { operation: "modpack", source: "modrinth", title: buildName, iconUrl: mrIcon })
         const intentPath = await ensureBuildIntentDir(buildName)
         installation = await prepareModpackInstall(intentPath, signal)
         const stagingPath = installation.directory
@@ -1438,12 +1456,6 @@ function registerBuildImportHandlers() {
           const fraction = total > 0 ? done / total : 1
           sendImportProgress(Math.min(99, Math.round(92 + fraction * 7)), 100, "import.phase.scanning")
         }, signal))))!
-
-        let mrIcon = ""
-        try {
-          const projectInfo = projectId ? await mods.modrinthGetProjectInfo(projectId) : null
-          mrIcon = projectInfo?.iconUrl ?? ""
-        } catch {}
 
         sendImportProgress(100, 100, "import.phase.complete")
         return {

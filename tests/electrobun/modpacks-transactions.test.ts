@@ -319,6 +319,8 @@ import * as sharedUrls from "../../packages/xnlc-urls/src/index.ts"
         './builds/content-icon-assets': { publicContentIcons: async content => content, storedContentIcons: async content => content },
         './builds/modpack-persistence': { assertBuildMetadataIdle: () => { if (busy) throw new Error('MODPACK_BUSY') } },
         './external-links': {}, './errors': {}, './runtime': {}, './import': {}, './java-discovery': {}, '@xnlc/core/retry': {},
+        './launcher-folder': { listLauncherFolder: () => { throw new Error('Unexpected launcher-folder call') } },
+        './paths': { getLauncherDataRoot: () => { throw new Error('Unexpected paths call') } },
         '../platform/desktop': { rpcRegistry: { handle: (name, handler) => handlers.set(name, handler) } },
         '../platform/android': { isAndroidPlatform: false, androidLimitations: {} },
         './builds/helpers': { isLoaderSelectionFieldChange: () => true, cleanupReplacedLoaderArtifacts: async () => {}, cleanupReplacedLoaderArtifactsForBuilds: async () => {} },
@@ -332,7 +334,7 @@ import * as sharedUrls from "../../packages/xnlc-urls/src/index.ts"
       vm.runInNewContext(transformSync(source, { loader: 'ts', format: 'cjs' }).code, { module, exports: module.exports,
         require: name => {
           if (Object.hasOwn(dependencies, name)) return dependencies[name]
-          assert.ok(['os', 'path', 'fs/promises', 'url'].includes(name), name)
+          assert.ok(['os', 'path', 'fs/promises', 'url', 'crypto'].includes(name), name)
           return require(name)
         },
       })

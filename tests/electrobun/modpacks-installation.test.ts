@@ -373,6 +373,7 @@ import { excluded } from "../../packages/xnlc-share/src/manifest.ts"
   } }))
   mock.module("./electrobun/main/builds/import-file-progress.ts", () => ({ describeModrinthImportFiles: async () => [], describeCurseforgeImportFiles: async () => [], describeFtbImportFiles: async () => [], withImportFileProgress: tasks => tasks }))
   mock.module("@xnlc/mods", () => ({
+    modrinthGetFileByHash: async () => null,
     modrinthGetRawVersions: async () => [{ id: "version", files: [{ filename: "pack.mrpack", url: "https://fixture.invalid/pack" }], game_versions: ["1.21.1"] }],
     curseforgeGetDownloadUrl: async (project, id) => id === 1000 ? "https://fixture.invalid/pack" : "https://fixture.invalid/mod",
     curseforgeGetFiles: async () => ({ [generation]: { fileName: file(), downloadUrl: "https://fixture.invalid/mod", sha1: mode === "checksum" && generation === 2 ? "0".repeat(40) : sha1(bytes) } }),
