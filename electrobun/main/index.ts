@@ -14,8 +14,13 @@ import { markIpcRegistrationComplete } from "../platform/ipc"
 import { logRuntime } from "./runtime"
 import { unixUpdateStartupBarrier } from "../platform/unix-update-startup-barrier"
 import { detectAppPlatform } from "../platform/android"
+import { setAndroidRelayServiceErrorHandler } from "./android-relay-service"
+import { registerAndroidJavaHandlers } from "./android-java"
 
 configureLauncherScan()
+setAndroidRelayServiceErrorHandler(error => {
+  logRuntime(`[XN-Connect] Foreground service error: ${error instanceof Error ? error.message : String(error)}`)
+})
 
 configureAccountSecrets(safeStorage)
 registerStagedFileCleanup()
@@ -24,6 +29,7 @@ registerThemeFiles()
 // renderer не сможет отрисоваться и прочитать базовое состояние.
 registerWindowLifecycle()
 registerSystemHandlers()
+registerAndroidJavaHandlers()
 
 /**
  * Остальные обработчики регистрируются отложенно: их модули (сборки, скины,
@@ -88,6 +94,9 @@ import("@xnlc/mods").catch(() => {})
 // Discord RPC работает через локальный сокет Discord-клиента; на Android его нет.
 if (detectAppPlatform() !== "android") {
   void unixUpdateStartupBarrier.wait().then(() => import("./discord-rpc.js")).catch(() => {})
+}
+else {
+  void import("./discord-android").then(module => module.startAndroidDiscord()).catch(() => {})
 }
 
 /**

@@ -17,6 +17,7 @@ import { launcherEntryUrl } from "./dev-renderer"
 import { startNativeSmokeProbe } from "./native-smoke-probe"
 import { isAndroidPlatform, resolveAndroidPaths, androidLauncherDataRoot } from "./android"
 import { documentId, saveDocument } from './android-documents'
+import { stageAndroidDialogPaths } from "./android-dialog-paths"
 
 declare const XNEON_DEV_HMR: boolean
 
@@ -221,7 +222,7 @@ export class DesktopWindow extends EventEmitter {
       }
     }
     this.viewSession = new ViewSession(this.native.webview.id, event => rpc?.send.launcherEvent(event))
-    const stopNativeProbe = options.launcher && process.platform === "darwin"
+    const stopNativeProbe = options.launcher && (process.platform === "darwin" || (process.platform === "win32" && !!process.env?.XNEON_BUN_DATA_DIR))
       ? startNativeSmokeProbe(script => this.native.webview.executeJavascript(script)) : () => {}
     windows.set(this.viewSession.id, this)
     const forwardNavigation = (event: unknown, channel: string) => {
@@ -343,7 +344,7 @@ export const dialog = {
     })
     if (isAndroidPlatform && filePaths.length) {
       const {stageAndroidDocuments} = await import('../main/android-game')
-      filePaths = await stageAndroidDocuments(filePaths,directory)
+      filePaths = await stageAndroidDialogPaths(filePaths, directory, stageAndroidDocuments)
     }
     return { canceled: filePaths.length === 0, filePaths }
   },

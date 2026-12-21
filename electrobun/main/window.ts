@@ -155,6 +155,25 @@ async function startLauncher() {
     logRuntime(`[DB] Не удалось очистить статистику удалённых сборок: ${error instanceof Error ? error.message : String(error)}`)
   }
 
+  // Ярлык сборки на Android: pinned shortcut запускает приложение с именем
+  // сборки во extra. Холодный старт забираем сразу, тёплый — событием плагина.
+  if (detectAppPlatform() === "android") {
+    const { onAndroidShortcut, pendingAndroidShortcut } = await import("./android-game")
+    const consumeShortcut = async () => {
+      try {
+        const build = (await pendingAndroidShortcut())?.trim()
+        if (!build) return
+        logRuntime(`[Shortcut] Launching build: ${build}`)
+        cli.enqueue(build, error => { if (error) logRuntime(`[Shortcut] ${error}`) })
+        sendToRenderer("startup:launch-pending", null)
+      } catch (error) {
+        logRuntime(`[Shortcut] ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
+    onAndroidShortcut(() => { void consumeShortcut() })
+    await consumeShortcut()
+  }
+
   if (!trial) { await registerPlatformUpdater(); finishStartup(null) }
 
   app.on("reopen", () => {

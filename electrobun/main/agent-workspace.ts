@@ -10,6 +10,7 @@ import { dbHelpers } from "../db"
 import { getBuildIntentPath } from "./builds/helpers"
 import { aiFailure, assertAiResponse } from "./ai-errors"
 import { readAgentStream, redactAgentText } from "./agent-protocol"
+import { isAndroidPlatform } from "../platform/android"
 
 import { providerHeaders, providerRequest, providerResult, validateProviderKey, type ProviderConfig } from "./ai-providers"
 import { agentSystemPrompt, agentCompactionPrompt } from "@xnlc/agent/prompt"
@@ -98,12 +99,26 @@ async function buildFile(request: AgentBuildFileRequest) {
 }
 
 export function registerAgentWorkspace(getConfig: () => Promise<ApiConfig | null>): void {
-  rpcRegistry.handle("agent:clipboard-files", () => readClipboardFiles())
+  rpcRegistry.handle("agent:clipboard-files", async () => isAndroidPlatform
+    ? (await import("./android-game")).androidClipboardFiles() : readClipboardFiles())
   rpcRegistry.handle("agent:hardware", async (): Promise<import("@xnlc/types").AgentHardware> => {
     const cpus = os.cpus()
     const [gpu, disk] = await Promise.all([getGpuAdapters(), fs.statfs(app.getPath("userData")).catch(() => null)])
-    const primary = screen.getPrimaryDisplay().id
-    return { os: { platform: os.platform(), arch: os.arch(), release: os.release(), version: os.version() }, cpu: { model: cpus[0]?.model || "Unknown", logicalCores: cpus.length, speedMHz: cpus[0]?.speed || 0 }, memory: { totalBytes: os.totalmem(), freeBytes: os.freemem() }, gpu, displays: screen.getAllDisplays().map(display => ({ width: display.size.width, height: display.size.height, scaleFactor: display.scaleFactor, refreshRate: display.displayFrequency, primary: display.id === primary })), storage: disk ? { availableBytes: disk.bavail * disk.bsize, totalBytes: disk.blocks * disk.bsize } : null, launcherVersion: app.getVersion() }
+    let displays: import("@xnlc/types").AgentHardware["displays"] = []
+    let adapters = gpu
+    if (isAndroidPlatform) {
+      try {
+        const { androidDevice } = await import("./android-game")
+        const device = JSON.parse(await androidDevice(false)) as import("../../lib/android-game-settings").GraphicsCapabilities
+        if (device.gpu) adapters = [{ name: device.gpu }]
+        const mode = device.modes?.find(item => Math.abs(item.refreshRate - (device.refreshRate ?? 0)) < 0.2) ?? device.modes?.[0]
+        if (mode) displays = [{ width: mode.width, height: mode.height, scaleFactor: 1, refreshRate: device.refreshRate ?? mode.refreshRate, primary: true }]
+      } catch { /* Возможности устройства могут быть недоступны до инициализации Android-хоста. */ }
+    } else {
+      const primary = screen.getPrimaryDisplay().id
+      displays = screen.getAllDisplays().map(display => ({ width: display.size.width, height: display.size.height, scaleFactor: display.scaleFactor, refreshRate: display.displayFrequency, primary: display.id === primary }))
+    }
+    return { os: { platform: isAndroidPlatform ? "android" : os.platform(), arch: os.arch(), release: os.release(), version: os.version() }, cpu: { model: cpus[0]?.model || "Unknown", logicalCores: cpus.length, speedMHz: cpus[0]?.speed || 0 }, memory: { totalBytes: os.totalmem(), freeBytes: os.freemem() }, gpu: adapters, displays, storage: disk ? { availableBytes: disk.bavail * disk.bsize, totalBytes: disk.blocks * disk.bsize } : null, launcherVersion: app.getVersion() }
   })
 
   rpcRegistry.handle("agent:list-chats", (): AgentChatSummary[] => {

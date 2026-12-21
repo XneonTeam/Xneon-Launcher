@@ -223,6 +223,7 @@ import { ShutdownCoordinator } from "../../electrobun/platform/shutdown.ts"
     }
     mock.module("discord-rpc", () => ({ Client }))
     mock.module("./electrobun/platform/desktop.ts", () => ({ app }))
+    mock.module("./electrobun/main/discord-android.ts", () => ({ setAndroidDiscordActivity() {} }))
     mock.module("./electrobun/main/i18n.ts", () => ({ getMainTranslator: async () => key => key }))
     const rpc = await import("./electrobun/main/discord-rpc.ts")
     const connecting = rpc.initDiscordRpc()

@@ -1,6 +1,7 @@
 import { rpcRegistry, DesktopWindow } from "../platform/desktop"
 import path from "path"
 import crypto from "node:crypto"
+import { EventEmitter } from "node:events"
 import { ensureRuntimeTempDir } from "./runtime"
 import { isAndroidPlatform } from "../platform/android"
 import { getMicrosoftClientId, getMicrosoftDeviceClientId, getElyClientId, getElyDeviceClientId } from "./config"
@@ -90,7 +91,7 @@ async function getElyClientSecretResolved(): Promise<string> {
 }
 
 function createAuthCallbackHandler(
-  authWindow: DesktopWindow,
+  authWindow: DesktopWindow | AndroidAuthWindow,
   redirectUri: string,
   resolve: (code: string) => void,
   reject: (error: Error) => void,
@@ -99,16 +100,15 @@ function createAuthCallbackHandler(
   let isSettled = false
   const redirect = new URL(redirectUri)
   let listener: ReturnType<typeof Bun.serve> | undefined
-  const external = (authWindow as unknown as { external?: boolean }).external === true
-  let timeout: ReturnType<typeof setTimeout> | undefined
+  const nativeAndroid = authWindow instanceof AndroidAuthWindow
 
   const cleanup = () => {
     if (isSettled) return
     isSettled = true
-    if (timeout) clearTimeout(timeout)
     listener?.stop()
     authWindow.removeAllListeners("close")
     authWindow.removeAllListeners("closed")
+    authWindow.removeAllListeners("error")
     authWindow.viewSession.removeAllListeners("will-navigate")
     authWindow.viewSession.removeAllListeners("did-navigate")
     authWindow.viewSession.removeAllListeners("did-navigate-in-page")
@@ -123,6 +123,15 @@ function createAuthCallbackHandler(
     reject(new Error("Авторизация отменена"))
   }
 
+  const handleWindowError = (error: unknown) => {
+    if (isSettled) return
+    cleanup()
+    if (!authWindow.isDestroyed()) {
+      authWindow.close()
+    }
+    reject(error instanceof Error ? error : new Error(String(error)))
+  }
+
   const handleCallback = (url: string) => {
     const callback = URL.parse(url)
     if (!callback) return
@@ -130,6 +139,10 @@ function createAuthCallbackHandler(
     if (isSettled) return
     try {
       const params = new URL(url).searchParams
+      if (expectedState && params.get("state") !== expectedState) {
+        handleWindowError(new Error("State mismatch"))
+        return
+      }
       const error = params.get("error")
       if (error) {
         const errorDesc = params.get("error_description") ?? params.get("error_message") ?? error
@@ -142,15 +155,6 @@ function createAuthCallbackHandler(
         return
       }
       const code = params.get("code")
-      const returnedState = params.get("state")
-      if (expectedState && returnedState !== expectedState) {
-        cleanup()
-        if (!authWindow.isDestroyed()) {
-          authWindow.close()
-        }
-        reject(new Error("State mismatch"))
-        return
-      }
       if (!code) {
         cleanup()
         if (!authWindow.isDestroyed()) {
@@ -173,7 +177,7 @@ function createAuthCallbackHandler(
     }
   }
 
-  if (redirect.protocol === "http:" && ["localhost", "127.0.0.1"].includes(redirect.hostname)) {
+  if (!nativeAndroid && redirect.protocol === "http:" && ["localhost", "127.0.0.1"].includes(redirect.hostname)) {
     try {
       listener = Bun.serve({
         hostname: "127.0.0.1",
@@ -193,71 +197,56 @@ function createAuthCallbackHandler(
     }
   }
   authWindow.on("closed", handleWindowClose)
-  authWindow.viewSession.on("did-navigate", (_event, url) => handleCallback(url))
-  authWindow.viewSession.on("will-navigate", (_event, url) => handleCallback(url))
-  authWindow.viewSession.on("did-navigate-in-page", (_event, url) => handleCallback(url))
+  authWindow.on("error", handleWindowError)
+  const onNavigate = (_event: unknown, url: string) => handleCallback(url)
+  authWindow.viewSession.on("did-navigate", onNavigate)
+  authWindow.viewSession.on("will-navigate", onNavigate)
+  authWindow.viewSession.on("did-navigate-in-page", onNavigate)
 
-  // Браузер, в отличие от окна логина, нельзя «закрыть» событием: без таймаута
-  // запрос висел бы вечно, если пользователь передумал.
-  if (external) {
-    timeout = setTimeout(() => {
-      cleanup()
-      reject(new Error("Время ожидания авторизации истекло"))
-    }, 10 * 60 * 1000)
-  }
 }
 
 export { XN_AUTH_SERVER, XN_REDIRECT_URI, XN_SCOPE }
 
-async function makeOAuthWindow() {
+async function makeOAuthWindow(redirectUri: string) {
   await ensureRuntimeTempDir()
-  // На Android может существовать только одна Activity и один WebView, поэтому
-  // окно логина заменяется системным браузером: callback приходит на тот же
-  // loopback-сервер, который поднимает createAuthCallbackHandler.
-  if (isAndroidPlatform) return new ExternalAuthWindow() as unknown as DesktopWindow
+  // На Android отдельного нативного окна Electrobun нет, поэтому OAuth
+  // открывается в нативном WebView поверх окна лаунчера (как читалка новостей).
+  if (isAndroidPlatform) return new AndroidAuthWindow(redirectUri)
   const authWindow = new DesktopWindow({ width: 520, height: 640, show: true })
   return authWindow
 }
 
 /**
- * Суррогат DesktopWindow для OAuth через системный браузер.
- *
- * Callback-сервер и разбор URL остаются в createAuthCallbackHandler; здесь
- * только `loadURL` (открыть браузер) и пустые обработчики событий окна,
- * которых на Android нет.
+ * Замена DesktopWindow для Android: нативный WebView открывается через
+ * game-runtime плагин и возвращает URL callback (redirect_uri с code/error).
+ * События навигации эмулируются для createAuthCallbackHandler.
  */
-class ExternalAuthWindow {
-  readonly external = true
-  readonly viewSession = {
-    on() {},
-    removeAllListeners() {},
-  }
-  private readonly listeners = new Map<string, Set<(...args: unknown[]) => void>>()
+class AndroidAuthWindow extends EventEmitter {
+  readonly viewSession = new EventEmitter()
+  private destroyed = false
 
-  on(event: string, listener: (...args: unknown[]) => void) {
-    const set = this.listeners.get(event) ?? new Set()
-    set.add(listener)
-    this.listeners.set(event, set)
-    return this
+  constructor(private readonly redirectUri: string) {
+    super()
   }
 
-  removeAllListeners(event?: string) {
-    if (event) this.listeners.delete(event)
-    else this.listeners.clear()
-    return this
-  }
-
-  isDestroyed() { return true }
-  close() {}
+  isDestroyed() { return this.destroyed }
+  close() { this.destroyed = true }
   show() {}
   focus() {}
+
   async loadURL(url: string): Promise<void> {
-    // Импорт SDK — только в Android-ветке: тесты и десктоп не должны тянуть
-    // native-загрузчик electrobun/main через этот модуль.
-    const { Utils } = await import("electrobun/main")
-    if (Utils.openExternal(url)) return
-    // Callback не придёт: закрываем ожидание так же, как закрытие окна логина.
-    for (const listener of this.listeners.get("closed") ?? []) listener()
+    try {
+      const { openAndroidAuthBrowser } = await import("./android-game")
+      const callback = await openAndroidAuthBrowser(url, this.redirectUri)
+      if (this.destroyed) return
+      if (!callback) {
+        this.emit("closed")
+        return
+      }
+      this.viewSession.emit("did-navigate", {}, callback)
+    } catch (error) {
+      if (!this.destroyed) this.emit("error", error)
+    }
   }
 }
 
@@ -271,7 +260,7 @@ rpcRegistry.handle("auth:elyby-login", async (): Promise<AuthPayload> => {
   authUrl.searchParams.set("scope", ELY_SCOPE)
   authUrl.searchParams.set("state", state)
 
-  const authWindow = await makeOAuthWindow()
+  const authWindow = await makeOAuthWindow(ELY_REDIRECT_URI)
   authWindow.show()
   authWindow.focus()
 
@@ -310,10 +299,7 @@ rpcRegistry.handle("auth:xnskins-login", async (): Promise<AuthPayload> => {
   const authorizeUrlStr = authorizeUrl.toString()
   const loginUrlStr = `${XN_AUTH_SERVER}/login?next=${encodeURIComponentAll(authorizeUrlStr)}`
 
-  console.log("[XN Skins] authorizeUrl:", authorizeUrlStr)
-  console.log("[XN Skins] loginUrl:", loginUrlStr)
-
-  const authWindow = await makeOAuthWindow()
+  const authWindow = await makeOAuthWindow(XN_REDIRECT_URI)
   authWindow.show()
   authWindow.focus()
 
@@ -341,15 +327,17 @@ rpcRegistry.handle("auth:microsoft-login", async (event, requestId?: string): Pr
     const microsoft = await loadMicrosoftModule()
     const clientId = await getMicrosoftClientId()
     const redirectUri = microsoft.getMicrosoftRedirectUri({ clientId })
-    const authUrl = microsoft.createMicrosoftAuthUrl({ clientId })
+    const authUrl = new URL(microsoft.createMicrosoftAuthUrl({ clientId }))
+    const state = isAndroidPlatform ? crypto.randomBytes(16).toString("hex") : undefined
+    if (state) authUrl.searchParams.set("state", state)
 
-    const authWindow = await makeOAuthWindow()
+    const authWindow = await makeOAuthWindow(redirectUri)
     authWindow.show()
     authWindow.focus()
 
     const code = await new Promise<string>((resolve, reject) => {
-      createAuthCallbackHandler(authWindow, redirectUri, resolve, reject, undefined)
-      authWindow.loadURL(authUrl)
+      createAuthCallbackHandler(authWindow, redirectUri, resolve, reject, state)
+      authWindow.loadURL(authUrl.href)
     })
 
     const account = await microsoft.exchangeMicrosoftCode(code, { clientId, onProgress: progress })

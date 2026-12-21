@@ -10,15 +10,22 @@ import { getGameDir, loadXnlcModule, type runLaunchWorker } from './minecraft-co
 import { logRuntimeDebug, sendToRenderer } from './runtime'
 import { androidCloseInfo, openGameOutput } from './android-game-output'
 import { readStartupTheme } from './startup-theme'
-import { androidAgentArgs, androidJvm, applyAndroidOptions, retroAssetArgs } from './android-launch-settings'
+import { androidAgentArgs, androidJvm, applyAndroidFmlConfig, applyAndroidOptions, retroAssetArgs } from './android-launch-settings'
 import { SERVICE_URLS } from '@xnlc/urls'
 import { getQuickPlayArguments } from '@xnlc/core/game-features'
+import { startAndroidGameSession } from './android-game-session'
+import { setActiveGameSession } from './session-tracker'
+import { notifyStatsUpdated, recordGameSession } from './stats'
+import { buildLaunchVars, runLaunchCommand, sanitizeAndroidEnv, type LaunchVarContext } from './launch-commands'
 
 type State = { active: boolean; stage: string; code?: number; error?: string }
 type AndroidHost = { Android: { invoke<T>(plugin: string, command: string, args: object, options: { capability: string; timeoutMs?: number }): Promise<T> } }
+// Android.invoke отклоняет таймауты больше пяти минут до вызова плагина.
+const ANDROID_PLUGIN_MAX_TIMEOUT_MS = 300_000
+
 function invoke<T>(command: string, args = {}) {
   if (!isAndroidPlatform) throw new Error('Android host required')
-  return (Electrobun as unknown as AndroidHost).Android.invoke<T>('game-runtime', command, args, { capability: 'minecraft', timeoutMs:command === 'unpack-java' ? 300000 : 30000 })
+  return (Electrobun as unknown as AndroidHost).Android.invoke<T>('game-runtime', command, args, { capability: 'minecraft', timeoutMs:command === 'unpack-java' ? ANDROID_PLUGIN_MAX_TIMEOUT_MS : 30_000 })
 }
 
 let session: AbortController | undefined
@@ -26,13 +33,50 @@ export function openAndroidReader(article: object) {
   return invoke<boolean>('news-reader', article)
 }
 
+/** Нативное окно OAuth: возвращает URL callback или пустую строку при отмене. */
+export function openAndroidAuthBrowser(url: string, redirectUri: string) {
+  const target = new URL(url)
+  if (target.protocol !== 'https:' || target.username || target.password) throw new Error('OAuth URL must use HTTPS')
+  const redirect = new URL(redirectUri)
+  if (redirect.protocol !== 'https:' &&
+    !(redirect.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(redirect.hostname))) {
+    throw new Error('Invalid OAuth redirect URI')
+  }
+  return (Electrobun as unknown as AndroidHost).Android.invoke<string>(
+    'game-runtime', 'auth-browser',
+    { url: target.href, redirectUri: redirect.href },
+    { capability: 'minecraft', timeoutMs: ANDROID_PLUGIN_MAX_TIMEOUT_MS },
+  )
+}
+
 export function openAndroidFolder(id = 'root') {
   return invoke<boolean>('open-folder', { id })
 }
 
+/** Создаёт pinned-ярлык сборки на домашнем экране Android. */
+export function createAndroidShortcut(name: string, icon?: { base64: string }) {
+  return invoke<boolean>('create-shortcut', { name, iconBase64: icon?.base64 ?? '' })
+}
+
+/** Забирает имя сборки, запущенной ярлыком (холодный или тёплый старт). */
+export function pendingAndroidShortcut() {
+  return invoke<string | null>('pending-shortcut')
+}
+
+/** Подписка на событие ярлыка, пришедшее в уже запущенное приложение. */
+export function onAndroidShortcut(listener: (name: string) => void) {
+  const api = (Electrobun as unknown as { Android?: { on<T>(plugin: string, event: string, callback: (data: T) => void): () => void } }).Android
+  return api?.on<string>('game-runtime', 'shortcut', listener) ?? (() => {})
+}
+
 export function stageAndroidDocuments(uris: string[], directory: boolean) {
   return (Electrobun as unknown as AndroidHost).Android.invoke<string[]>('game-runtime','stage-documents',
-    {uris,directory}, {capability:'minecraft',timeoutMs:900000})
+    {uris,directory}, {capability:'minecraft',timeoutMs:ANDROID_PLUGIN_MAX_TIMEOUT_MS})
+}
+
+/** Чтение буфера вызывается только при действии вставки в агенте. */
+export function androidClipboardFiles() {
+  return invoke<Array<{name:string; dataUrl:string}>>('clipboard-files')
 }
 
 export async function androidDevice(controllersOnly: boolean) {
@@ -65,8 +109,15 @@ export async function stopAndroidGame() {
 let controlRevision = 0
 export function controlsChanged() { controlRevision++ }
 
-async function observe(controller: AbortController, output: Awaited<ReturnType<typeof openGameOutput>>, revision:number, readControls:() => Promise<object>) {
+async function observe(controller: AbortController, output: Awaited<ReturnType<typeof openGameOutput>>, revision:number, readControls:() => Promise<object>, finishSession: () => Promise<void>, runPostLaunch: () => Promise<void>) {
   let state: State = { active: true, stage: 'starting' }
+  let finished = false
+  const finish = async () => {
+    if (finished) return
+    finished = true
+    await finishSession().catch(error => logRuntimeDebug(`[Stats] ${String(error)}`))
+    await runPostLaunch().catch(error => logRuntimeDebug(`[PostLaunch] ${String(error)}`))
+  }
   try {
     try {
       while (session === controller) {
@@ -87,8 +138,10 @@ async function observe(controller: AbortController, output: Awaited<ReturnType<t
     } finally {
       await output.close(state.error)
     }
+    await finish()
     sendToRenderer('minecraft:close', androidCloseInfo(state))
   } catch (error) {
+    await finish()
     sendToRenderer('minecraft:data', String(error))
     sendToRenderer('minecraft:close', { code: 1, crashed: true })
   } finally {
@@ -96,12 +149,31 @@ async function observe(controller: AbortController, output: Awaited<ReturnType<t
   }
 }
 
-export async function launchAndroidGame(account: Parameters<typeof runLaunchWorker>[0], request: Parameters<typeof runLaunchWorker>[1]) {
+/** Мод TouchController подключается к прокси только из файлов mods/*.jar без суффикса отключения. */
+async function touchControllerInstalled(gameDir: string) {
+  const mods = join(gameDir, 'mods')
+  const entries = await readdir(mods, { withFileTypes: true }).catch(error => { if (error.code === 'ENOENT') return []; throw error })
+  for (const entry of entries) {
+    if (!entry.isFile() || !/\.jar$/i.test(entry.name)) continue
+    const info = await inspectArchive(join(mods, entry.name), { dependencies: true, nested: false }).catch(() => null)
+    if (info?.dependencies?.modId === 'touchcontroller') return true
+  }
+  return false
+}
+
+type AndroidLaunchRequest = Parameters<typeof runLaunchWorker>[1] & {
+  preLaunchCommand?: string
+  postLaunchCommand?: string
+  wrapperCommand?: string
+  customEnv?: Record<string, string>
+}
+
+export async function launchAndroidGame(account: Parameters<typeof runLaunchWorker>[0], request: AndroidLaunchRequest) {
   if (session) throw new Error('Game already active')
   const controller = session = new AbortController()
   try {
     if (await invoke<boolean>('running')) throw new Error('Game already running')
-    const { Xnlc, createLaunchAuth, OutputRelay, ensureRetroAuthInjector } = await loadXnlcModule()
+    const { Xnlc, createLaunchAuth, OutputRelay, ensureRetroAuthInjector, cleanEnvForGame } = await loadXnlcModule()
     const gameDir = request.gameDir || (request.buildName ? getBuildIntentPath(request.buildName) : await getGameDir())
     const resourceDir = prepareInstanceStorageSync(gameDir)
     const { androidProfileKey, androidInstanceProfile, validateGraphics, androidRendererIds } = await import('../../lib/android-game-settings')
@@ -126,7 +198,8 @@ export async function launchAndroidGame(account: Parameters<typeof runLaunchWork
     const api = fields.has('graphicsApi') ? profile.graphicsApi : undefined
     const mipmap = fields.has('mipmap') ? profile.mipmap : undefined
     const options = request as {javaArgs?:string;quickPlaySingleplayer?:string;quickPlayMultiplayer?:string}
-    const jvm = androidJvm(profile, options.javaArgs)
+    const customEnv = sanitizeAndroidEnv(request.customEnv)
+    const jvm = androidJvm(profile, options.javaArgs ?? await dbHelpers.getSetting('javaArgs'))
     const gameArgs = getQuickPlayArguments(request.mcVersion, {path:`${gameDir}/logs/quick_play`,
       singleplayer:options.quickPlaySingleplayer, multiplayer:options.quickPlayMultiplayer})
     let retro, auth
@@ -151,16 +224,26 @@ export async function launchAndroidGame(account: Parameters<typeof runLaunchWork
     const files = process.env.ELECTROBUN_ANDROID_FILES_DIR
     if (!files) throw new Error('Missing Android files directory')
     const root = `${files}/xneonlauncher/minecraft/android`
+    const { listAndroidJava } = await import('./android-java')
+    const selectedJava = profile.java.startsWith('custom-')
+      ? (await listAndroidJava()).find(item => item.name === profile.java) : undefined
+    if (profile.java.startsWith('custom-') && !selectedJava) throw new Error(`Android Java runtime not found: ${profile.java}`)
     const { selectedControls } = await import('../../lib/android-controls')
-    const readControls = async () => selectedControls(async key => dbHelpers.getSetting(key), buildId, androidInstanceProfile(...await readProfile()), readStartupTheme())
+    const touchControllerMod = await touchControllerInstalled(gameDir)
+    const readControls = async () => {
+      const current = androidInstanceProfile(...await readProfile())
+      return selectedControls(async key => dbHelpers.getSetting(key), buildId, current, readStartupTheme(), current.touchController && touchControllerMod)
+    }
     const { resolutionMode, resolutionWidth, resolutionHeight, scale, orientation, fullscreen, refreshRate, requestMaxRefreshRate, sustained } = profile
     const display = { resolutionMode, resolutionWidth, resolutionHeight, scale, orientation, fullscreen, refreshRate, requestMaxRefreshRate, sustained }
     const { renderer, mobileGlues, sfpewRelaxedContext, vsyncInZink, zinkPreferSystemDriver, vulkanDriver, shaders } = profile
     const graphics = { mobileGlues, sfpewRelaxedContext, vsyncInZink, zinkPreferSystemDriver, vulkanDriver, shaders,
-      version:request.mcVersion, directVulkan:false, probeVulkan:false, fpeMod:false }
+      version:request.mcVersion, directVulkan:false, textureSurface:false, probeVulkan:false, fpeMod:false }
     const turnip = !zinkPreferSystemDriver && vulkanDriver === 'default turnip'
     const core = new Xnlc({ gameDir, resourceDir, os: { os: 'linux', arch: 'arm64' }, android: {
       root, renderer, turnip,
+      java: profile.java === 'auto' || selectedJava ? undefined : Number(profile.java),
+      javaRuntime: selectedJava ? {name:selectedJava.name, home:join(root, 'runtimes', selectedJava.name), major:selectedJava.major} : undefined,
       async checkGraphics(clientJar) {
         const device = await deviceCapabilities(false)
         const metadata = await readArchiveEntryText(clientJar, 'version.json')
@@ -168,6 +251,7 @@ export async function launchAndroidGame(account: Parameters<typeof runLaunchWork
         const options = await readFile(join(gameDir,'options.txt'),'utf8').catch(error => { if (error.code === 'ENOENT') return ''; throw error })
         const backend = /^preferredGraphicsBackend:"?([a-z]+)"?\s*$/m.exec(androidOptions(options,request.mcVersion,api))?.[1]
         graphics.directVulkan = hasVulkan && backend === 'vulkan'
+        graphics.textureSurface = hasVulkan && backend !== 'opengl'
         graphics.probeVulkan = (hasVulkan && backend !== 'opengl') || renderer === 'opengles3_desktopgl_zink_kopper' || renderer === 'gallium_freedreno'
         if (renderer === 'opengles3_mobileglues' && request.loaderType && request.loaderType !== 'vanilla') {
           const mods = join(gameDir,'mods')
@@ -224,6 +308,23 @@ export async function launchAndroidGame(account: Parameters<typeof runLaunchWork
     // Версия встроенной JVM известна только после разрешения зависимостей XNLC.
     plan.jvmArgs.unshift(...androidAgentArgs(plan.java, retro, auth))
     if (retro) plan.gameArgs = retroAssetArgs(plan.gameArgs, gameDir, resourceDir)
+    const launchVars: LaunchVarContext = {
+      instName: request.buildName ?? request.mcVersion,
+      instId: request.buildId ?? buildId,
+      gameDir,
+      javaPath: join(plan.paths.javaHome, 'bin', 'java'),
+      mcVersion: request.mcVersion,
+      loaderType: request.loaderType,
+      loaderVersion: request.loaderVersion,
+      javaArgs: jvm.jvmArgs.join(' '),
+      accountName: account.username,
+      accountUuid: account.uuid,
+      accountAccessToken: (account as {accessToken?:string}).accessToken,
+    }
+    const instEnv = buildLaunchVars(launchVars)
+    const planEnv = sanitizeAndroidEnv({ ...customEnv, ...instEnv })
+    if (Object.keys(planEnv).length) plan.env = planEnv
+    const gameEnv = { ...cleanEnvForGame(process.env as Record<string,string>), ...customEnv, ...instEnv }
     const revision = controlRevision
     const controls = await readControls()
     controller.signal.throwIfAborted()
@@ -234,14 +335,33 @@ export async function launchAndroidGame(account: Parameters<typeof runLaunchWork
     try {
       controller.signal.throwIfAborted()
       if (api !== undefined || mipmap !== undefined) await applyAndroidOptions(gameDir, request.mcVersion, api, mipmap)
+      await applyAndroidFmlConfig(gameDir, request.mcVersion, api)
+      controller.signal.throwIfAborted()
+      const preLaunch = (request.preLaunchCommand ?? '').trim()
+      if (preLaunch) {
+        const result = await runLaunchCommand(preLaunch, launchVars, gameEnv, gameDir, controller.signal)
+        if (result.code !== 0) {
+          throw new Error(`Pre-launch command failed (code ${result.code})${result.error ? `: ${result.error}` : ''}`)
+        }
+      }
       controller.signal.throwIfAborted()
       await invoke('launch', { ...plan, output: output.paths, renderer, controls, display, graphics })
     } catch (error) {
       await output.close()
       throw error
     }
+    const finishSession = startAndroidGameSession({buildId, buildName:request.buildName, mcVersion:request.mcVersion}, {
+      setActive:setActiveGameSession, updatePlaytime:dbHelpers.updateBuildPlaytime,
+      record:recordGameSession, notify:notifyStatsUpdated,
+    })
+    const runPostLaunch = async () => {
+      const postLaunch = (request.postLaunchCommand ?? '').trim()
+      if (!postLaunch) return
+      const result = await runLaunchCommand(postLaunch, launchVars, gameEnv, gameDir)
+      if (result.code !== 0) logRuntimeDebug(`[PostLaunch] Command exited with code ${result.code}${result.error ? `: ${result.error}` : ''}`)
+    }
     sendToRenderer('minecraft:data', '[Launcher] Minecraft process started')
-    void observe(controller, output, revision, readControls)
+    void observe(controller, output, revision, readControls, finishSession, runPostLaunch)
     return { success: true }
   } catch (error) {
     session = undefined

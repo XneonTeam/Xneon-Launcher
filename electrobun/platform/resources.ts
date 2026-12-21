@@ -5,6 +5,9 @@ const applicationResources = path.resolve(path.dirname(process.execPath), "..", 
 
 export function bundledWorker(name: "minecraft-launch-worker" | "archive-worker" | "scan-worker" | "unix-update-helper") {
   const filename = name === "archive-worker" ? "archive.worker.js" : name + ".js"
+  if (name === "scan-worker" && process.env.ELECTROBUN_HOST_BRIDGE === "1" && process.env.ELECTROBUN_ANDROID_FILES_DIR) {
+    return path.join(process.env.ELECTROBUN_ANDROID_FILES_DIR, "electrobun", "workers", filename)
+  }
   return path.join(applicationResources, "bun", "workers", filename)
 }
 

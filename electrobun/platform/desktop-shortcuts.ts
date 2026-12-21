@@ -3,6 +3,7 @@ import fs from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { saveWindowsShortcut } from "./windows-jumplist"
+import { detectAppPlatform } from "./android"
 
 /** Иконка сборки, которую нужно повесить на ярлык. */
 export type DesktopShortcutIcon = { data: Uint8Array; mime: string }
@@ -146,10 +147,21 @@ export async function createDesktopShortcut(
   const name = buildName.trim()
   if (!name) throw new Error("Build name is required")
 
-  const target = options.target ?? launcherTarget()
-  const args = launchArguments(name)
   const baseName = sanitizeFileName(name)
   const description = `Xneon Launcher — ${name}`
+
+  if (detectAppPlatform() === "android") {
+    // На Android ярлык — это pinned shortcut лаунчера телефона (ShortcutManager),
+    // а не файл на рабочем столе. Главный процесс создаёт его нативной командой.
+    const { createAndroidShortcut } = await import("../main/android-game")
+    await createAndroidShortcut(name, options.icon
+      ? { base64: Buffer.from(options.icon.data).toString("base64") }
+      : undefined)
+    return { path: `android-shortcut:${baseName}` }
+  }
+
+  const target = options.target ?? launcherTarget()
+  const args = launchArguments(name)
 
   if (process.platform === "win32") {
     const file = path.join(options.directory ?? windowsDesktopDirectory(), `${baseName}.lnk`)

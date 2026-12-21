@@ -4,6 +4,8 @@ import { app } from "../platform/desktop"
 import { registerShutdownTask, SHUTDOWN_PRIORITY } from "../platform/shutdown"
 import { getMainTranslator } from "./i18n"
 import { presenceSmallImage, type DiscordActivity } from "./discord-presence"
+import { isAndroidPlatform } from "../platform/android"
+import { setAndroidDiscordActivity } from "./discord-android"
 
 const CLIENT_ID = "1279183673660538972"
 const RETRY_DELAY_MS = 15_000
@@ -193,6 +195,7 @@ export async function initDiscordRpc(): Promise<void> {
 }
 
 export function setDiscordActivity(activity: DiscordActivity): void {
+  if (isAndroidPlatform) { setAndroidDiscordActivity(activity); return }
   if (activity.startTimestamp) {
     gameStartTimestamp = activity.startTimestamp
   }
@@ -247,7 +250,7 @@ function applyActivity(activity: DiscordActivity): void {
 
 // Launcher just started — publish the "in menu" presence right away instead of
 // waiting for the first game launch to set any activity.
-setTimeout(() => {
+if (!isAndroidPlatform) setTimeout(() => {
   void getMainTranslator().then(t => setDiscordActivity({ state: t("runtime.presence.menu") })).catch(() => {})
 }, 1500)
 

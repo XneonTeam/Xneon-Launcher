@@ -12,10 +12,14 @@
 // Здесь остался общий каркас; провайдер передаёт свою конфигурацию и функцию
 // обмена. Заодно централизованы таймер ожидания (снимается при завершении) и
 // обработка ошибок.
+//
+// На Android локальный HTTP-сервер недоступен внешнему браузеру, поэтому
+// callback перехватывает нативный AuthBrowser поверх окна лаунчера.
 
 import http from "http"
 import { URL } from "url"
 import { shell } from "../../platform/desktop"
+import { detectAppPlatform } from "../../platform/android"
 import { callbackSuccessPage, callbackErrorPage, callbackTheme } from "./callback-page"
 import { generatePkcePair } from "./pkce"
 import { toErrorMessage } from "../errors"
@@ -45,9 +49,11 @@ export type OAuthLoopbackConfig = {
  * Никогда не бросает: ошибка приходит в `{ success: false, error }`.
  */
 export function runOAuthLoopback(config: OAuthLoopbackConfig): Promise<CloudAuthResult> {
+  const { verifier, challenge } = generatePkcePair()
+  const authUrl = config.buildAuthUrl({ challenge })
+  if (detectAppPlatform() === "android") return runAndroidOAuth(config, authUrl, verifier)
+
   return new Promise((resolve) => {
-    const { verifier, challenge } = generatePkcePair()
-    const authUrl = config.buildAuthUrl({ challenge })
     let timeoutTimer: NodeJS.Timeout | null = null
     let settled = false
 
@@ -94,4 +100,39 @@ export function runOAuthLoopback(config: OAuthLoopbackConfig): Promise<CloudAuth
 
     timeoutTimer = setTimeout(() => finish({ success: false, error: "Timeout" }), CALLBACK_TIMEOUT_MS)
   })
+}
+
+/**
+ * OAuth через нативный AuthBrowser на Android: он перехватывает redirect
+ * (в том числе `http://localhost`, который система не откроет в браузере) и
+ * возвращает URL callback либо пустую строку при отмене.
+ */
+async function runAndroidOAuth(
+  config: OAuthLoopbackConfig,
+  authUrl: string,
+  verifier: string,
+): Promise<CloudAuthResult> {
+  try {
+    const redirectUri = new URL(authUrl).searchParams.get("redirect_uri")
+    if (!redirectUri) return { success: false, error: "Invalid OAuth configuration" }
+
+    const { openAndroidAuthBrowser } = await import("../android-game")
+    const callback = await openAndroidAuthBrowser(authUrl, redirectUri)
+    if (!callback?.trim()) return { success: false, error: "Authorization cancelled" }
+
+    const callbackUrl = new URL(callback)
+    const error = callbackUrl.searchParams.get("error_description") || callbackUrl.searchParams.get("error")
+    if (error) return { success: false, error }
+    const code = callbackUrl.searchParams.get("code")
+    if (!code) return { success: false, error: "No code" }
+
+    try {
+      await config.exchange(code, verifier)
+    } catch (exchangeError) {
+      return { success: false, error: toErrorMessage(exchangeError) }
+    }
+    return { success: true, provider: config.providerId }
+  } catch (error) {
+    return { success: false, error: toErrorMessage(error) }
+  }
 }
