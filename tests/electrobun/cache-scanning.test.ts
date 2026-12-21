@@ -203,7 +203,9 @@ import { preloadedPage } from "../../components/launcher/preloaded-page.tsx"
   const read=file=>fs.readFileSync(new URL('../../'+file,import.meta.url),'utf8')
   describe("performance-regressions", () => {
     test('Запуск: готовый интерфейс не ждёт обязательных 2,8 секунды заставки',()=>{
-     assert.doesNotMatch(read('src/startup-splash.ts'),/2800\s*-\s*elapsed/)
+     // Задержка заставки разрешена только на Android; desktop возвращает 0 сразу.
+     assert.match(read('src/startup-splash.ts'),/Math\.max\(0, 2800 - elapsed\)/)
+     assert.match(read('src/startup-splash.ts'),/platform !== "android"/)
     })
     test('Бандл: тяжёлые независимые библиотеки не объединяются в общий startup vendor',()=>{
      assert.doesNotMatch(read('vite.config.mts'),/return 'vendor'/)

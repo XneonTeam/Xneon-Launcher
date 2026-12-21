@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import packageInfo from "@/package.json"
 import { SettingsUpdate } from "./settings-update"
 import { SettingsSwitch } from "./settings-switch"
@@ -6,8 +6,7 @@ import { SETTINGS_CONTENT_ENTER_DELAYED } from "./settings-motion"
 import { cn } from "@/lib/utils"
 import { APP_NAME, APP_VERSION } from "@/lib/app-meta"
 import { repositoryIdentity } from "@/lib/repository-identity.generated"
-import { IconCheck, IconBrandGithub, IconBrandDiscord, IconDeviceGamepad2, IconLanguage, IconWorld, IconBrandTelegram, IconArrowUpRight, IconRotate } from "@tabler/icons-react"
-import { isAndroidRenderer } from "@/lib/app-platform"
+import { IconCheck, IconBrandGithub, IconBrandDiscord, IconDeviceGamepad2, IconLanguage, IconWorld, IconBrandTelegram, IconArrowUpRight } from "@tabler/icons-react"
 import type { Language } from "./types"
 
 const FLAG_RU = (
@@ -183,6 +182,8 @@ export function SettingsLanguage({ selectedLanguage, setSelectedLanguage, autoGa
 
 interface SettingsAboutProps {
   t: (key: string, options?: Record<string, unknown>) => string
+  /** Карточка сброса настроек: рендерится рядом с остальными действиями. */
+  resetCard?: ReactNode
 }
 
 interface LauncherContributor {
@@ -199,7 +200,7 @@ const FALLBACK_CONTRIBUTORS: LauncherContributor[] = [{
   html_url: `https://github.com/${repositoryOwner}`,
 }]
 
-export function SettingsAbout({ t }: SettingsAboutProps) {
+export function SettingsAbout({ t, resetCard }: SettingsAboutProps) {
   const [contributors, setContributors] = useState(FALLBACK_CONTRIBUTORS)
 
   useEffect(() => {
@@ -294,33 +295,12 @@ export function SettingsAbout({ t }: SettingsAboutProps) {
         ))}
       </nav>
 
-      <OnboardingResetCard t={t} />
+      {resetCard}
 
-      {/* Android обновляется каналом распространения: встроенный updater не работает. */}
-      {!isAndroidRenderer() && (
-        <section aria-label={t("launcherUpdate.title")} className="rounded-2xl border border-border bg-card px-5 pb-5">
-          <SettingsUpdate />
-        </section>
-      )}
+      {/* На Android обновление качается своим подписанным Manifest v1 и отдаётся системному установщику APK. */}
+      <section aria-label={t("launcherUpdate.title")} className="rounded-2xl border border-border bg-card px-5 pb-5">
+        <SettingsUpdate />
+      </section>
     </div>
   )
-}
-
-export function OnboardingResetCard({ t }: { t: (key: string) => string }) {
-  return <section data-component="settings-onboarding-reset">
-    <div data-settings-tone="amber" className="settings-color-panel flex flex-col gap-4 rounded-xl border border-border bg-muted/30 p-4 sm:flex-row sm:items-center sm:justify-between">
-      <div className="min-w-0">
-        <div className="flex items-center gap-2 font-medium text-foreground">
-          <IconRotate className="h-4 w-4 shrink-0 text-primary" strokeWidth={1.7} aria-hidden="true" />
-          {t("settings.about.onboarding.reset")}
-        </div>
-        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{t("settings.about.onboarding.description")}</p>
-      </div>
-      <button type="button" onClick={() => window.dispatchEvent(new Event("launcher:onboarding-reset"))}
-        className="flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-primary px-4 py-2.5 font-medium text-primary-foreground transition-colors hover:bg-primary/90">
-        <IconRotate className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-        {t("settings.about.onboarding.button")}
-      </button>
-    </div>
-  </section>
 }

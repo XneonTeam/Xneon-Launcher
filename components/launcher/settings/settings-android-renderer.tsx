@@ -8,10 +8,10 @@ import {
   IconBrush,
   IconChevronDown,
   IconChevronRight,
-  IconFlame,
   IconRestore,
   IconSettings,
   IconSparkles,
+  IconVolcano,
 } from "@tabler/icons-react"
 import { ModalTitleIcon } from "@/components/ui/modal-title-icon"
 import { androidProfileKey, rendererMatchesGpu, mobileGluesConfig, type MobileValues } from "@/lib/android-game-settings"
@@ -104,7 +104,7 @@ export function SettingsAndroidRenderer() {
         <IconChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
       </button>
     </Panel>}
-    <Panel title={t("settings_renderer_global_vulkan_driver_title")} icon={<IconFlame />} tone="cyan" description={t("settings.androidRenderer.driverHelp")}>
+    <Panel title={t("settings_renderer_global_vulkan_driver_title")} icon={<IconVolcano />} tone="cyan" description={t("settings.androidRenderer.driverHelp")}>
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-background/50 p-3">
         <div className="min-w-0">
           <div className="text-sm font-medium text-foreground">Kopper Zink</div>

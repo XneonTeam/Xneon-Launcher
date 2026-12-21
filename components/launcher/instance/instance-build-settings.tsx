@@ -36,6 +36,10 @@ export function InstanceBuildSettings({ build, updateBuild }: InstanceBuildSetti
             </label>}
           </section>
           <InstanceBuildAccount build={build} updateBuild={updateBuild} />
+          <InstanceBuildServer build={build} updateBuild={updateBuild} />
+          <InstanceBuildLaunch build={build} updateBuild={updateBuild} />
+          <InstanceBuildJar build={build} updateBuild={updateBuild} />
+          <InstanceBuildAgents build={build} updateBuild={updateBuild} />
         </> : <>
         {/* Основные настройки — как в прежнем порядке: Java и память, окно,
             аккаунт, сервер, команды запуска. */}

@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils"
+import { isAndroidRenderer } from "@/lib/app-platform"
 import { IconTerminal2, IconWorldDownload, IconCode } from "@tabler/icons-react"
 import type { Build } from "./types"
 import { useTranslation } from "react-i18next"
@@ -66,7 +67,7 @@ export function InstanceBuildLaunch({ build, updateBuild }: InstanceBuildLaunchP
         </div>
       </div>
 
-      <div data-ui="instance-instance-build-launch-div-9" className="launcher-settings-panel">
+      {!isAndroidRenderer() && <div data-ui="instance-instance-build-launch-div-9" className="launcher-settings-panel">
         <div data-ui="instance-instance-build-launch-div-10" className="launcher-settings-heading flex items-center gap-2 font-semibold text-foreground">
           <IconCode className="h-5 w-5 text-primary" strokeWidth={1.75} />
           {t("build.launch.wrapper")}
@@ -84,7 +85,7 @@ export function InstanceBuildLaunch({ build, updateBuild }: InstanceBuildLaunchP
             className="h-11 w-full rounded-2xl border border-border bg-muted/40 px-4 text-sm text-foreground placeholder:text-muted-foreground/50 focus:outline-none focus:border-primary font-mono"
           />
         </div>
-      </div>
+      </div>}
 
       <div data-ui="instance-instance-build-launch-div-12" className="launcher-settings-panel">
         <div data-ui="instance-instance-build-launch-div-13" className="launcher-settings-heading flex items-center gap-2 font-semibold text-foreground">

@@ -1,4 +1,4 @@
-import { IconX as LauncherCloseIcon } from "@tabler/icons-react"
+import { IconCopy, IconX as LauncherCloseIcon } from "@tabler/icons-react"
 import { useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { useTranslation } from "react-i18next"
@@ -122,7 +122,7 @@ export function ThemeInspector() {
             <button type="button" className="shrink-0 rounded-md bg-primary px-3 py-1.5 text-primary-foreground"
               onClick={() => {
                 void navigator.clipboard.writeText(selector).then(() => setCopied(true), () => setCopied(false))
-              }}>{t(copied ? "themeInspector.copied" : "themeInspector.copy")}</button>
+              }}><span className="inline-flex items-center justify-center gap-2"><IconCopy className="h-4 w-4 shrink-0" aria-hidden="true" />{t(copied ? "themeInspector.copied" : "themeInspector.copy")}</span></button>
           </div>
         )}
       </div>

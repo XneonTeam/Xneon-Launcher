@@ -331,47 +331,68 @@ export function useBuildLaunch({ account: activeAccount }: { account?: Account }
     clearLogs()
     addLog(`[Запуск] Сборка ${build.name} · ${formatLoaderLabel(build.modLoader, build.loaderVersion)} · ${account.username}`)
 
-    const result = await window.electrobunAPI.launchMinecraft({
-      version: build.version,
-      modLoader: build.modLoader as import("@xnlc/types").MinecraftLaunchParams["modLoader"],
-      ...(build.loaderVersion ? { loaderVersion: build.loaderVersion } : {}),
-      ...(build.customVersionPath ? { customVersionPath: build.customVersionPath } : {}),
-      account: { id: account.id, type: account.type, username: account.username, uuid: account.uuid },
-      memory: { min: memoryMin, max: memoryMax },
-      width,
-      height,
-      ...(forceFullscreen === undefined ? {} : { forceFullscreen }),
-      authlibInjectorEnabled: usesSkinInjector && settings.authlibEnabled !== "false",
-      retroauthInjectorEnabled: usesSkinInjector,
-      buildName: build.name,
-      buildId: build.id,
-      gameDir: intentPath,
-      ...(normalizedJavaPath ? { javaPath: normalizedJavaPath } : {}),
-      ...(javaArgs ? { javaArgs } : {}),
-      ...(build.lwjglVersion?.trim() ? { lwjglVersion: build.lwjglVersion.trim() } : {}),
-      ...(build.customJar?.file ? { customJar: build.customJar.file } : {}),
-      ...(Array.isArray(build.jarMods) && build.jarMods.some(mod => mod?.enabled !== false && mod?.file)
-        ? { jarMods: build.jarMods.filter(mod => mod?.enabled !== false && mod?.file).map(mod => mod.file) }
-        : {}),
-      ...quickPlayParams,
-      ...(build.preLaunchCommand ? { preLaunchCommand: build.preLaunchCommand } : {}),
-      ...(build.postLaunchCommand ? { postLaunchCommand: build.postLaunchCommand } : {}),
-      ...(build.wrapperCommand ? { wrapperCommand: build.wrapperCommand } : {}),
-      ...(Object.keys(envRecord).length > 0 ? { customEnv: envRecord } : {}),
-    })
+    let result: { success: boolean; error?: string }
+    try {
+      result = await window.electrobunAPI.launchMinecraft({
+        version: build.version,
+        modLoader: build.modLoader as import("@xnlc/types").MinecraftLaunchParams["modLoader"],
+        ...(build.loaderVersion ? { loaderVersion: build.loaderVersion } : {}),
+        ...(build.customVersionPath ? { customVersionPath: build.customVersionPath } : {}),
+        account: { id: account.id, type: account.type, username: account.username, uuid: account.uuid },
+        memory: { min: memoryMin, max: memoryMax },
+        width,
+        height,
+        ...(forceFullscreen === undefined ? {} : { forceFullscreen }),
+        authlibInjectorEnabled: usesSkinInjector && settings.authlibEnabled !== "false",
+        retroauthInjectorEnabled: usesSkinInjector,
+        buildName: build.name,
+        buildId: build.id,
+        gameDir: intentPath,
+        ...(normalizedJavaPath ? { javaPath: normalizedJavaPath } : {}),
+        ...(javaArgs ? { javaArgs } : {}),
+        ...(build.lwjglVersion?.trim() ? { lwjglVersion: build.lwjglVersion.trim() } : {}),
+        ...(build.customJar?.file ? { customJar: build.customJar.file } : {}),
+        ...(Array.isArray(build.jarMods) && build.jarMods.some(mod => mod?.enabled !== false && mod?.file)
+          ? { jarMods: build.jarMods.filter(mod => mod?.enabled !== false && mod?.file).map(mod => mod.file) }
+          : {}),
+        ...quickPlayParams,
+        ...(build.preLaunchCommand ? { preLaunchCommand: build.preLaunchCommand } : {}),
+        ...(build.postLaunchCommand ? { postLaunchCommand: build.postLaunchCommand } : {}),
+        ...(build.wrapperCommand ? { wrapperCommand: build.wrapperCommand } : {}),
+        ...(Object.keys(envRecord).length > 0 ? { customEnv: envRecord } : {}),
+      })
+    } catch (error) {
+      result = { success: false, error: error instanceof Error ? error.message : String(error) }
+    }
 
-    patchLaunchUi(result.success
-      ? { isLaunching: false, phase: "idle", progress: 100, status: t("launcherStatus.starting") }
-      : { isLaunching: false, status: result.error ?? "Ошибка запуска" })
-    if (!result.success) addLog(`[Лаунчер] ${result.error ?? "Ошибка запуска"}`, "error")
-    await options?.acknowledge?.(result.success ? undefined : result.error ?? "Minecraft launch failed.")
     if (result.success) {
+      patchLaunchUi({ isLaunching: false, phase: "idle", progress: 100, status: t("launcherStatus.starting") })
+      await options?.acknowledge?.(undefined)
       setIsRunning(true)
       saveLastLaunchedPrefs(build.name, "instance")
       saveLastLaunchedSetting({ kind: "build", build: build.name })
       const afterLaunch = await window.electrobunAPI?.getSetting("afterLaunch")
       if (afterLaunch === "minimize") window.electrobunAPI?.minimize()
       else if (afterLaunch === "close") window.electrobunAPI?.close()
+    } else {
+      const message = result.error ?? "Ошибка запуска"
+      // Ошибка до старта процесса игры (например, неподдерживаемый рендерер):
+      // снимаем фазу запуска и прогресс, иначе полоса и live-уведомление
+      // остаются навсегда, а переход в логи был только у краша процесса.
+      patchLaunchUi({
+        isLaunching: false,
+        phase: "idle",
+        progress: null,
+        status: message,
+        downloadedBytes: 0,
+        totalBytes: null,
+        currentFile: null,
+        totalFiles: null,
+        currentFileName: null,
+      })
+      addLog(`[Лаунчер] ${message}`, "error")
+      window.dispatchEvent(new CustomEvent("launcher:open-logs", { detail: { crash: true } }))
+      await options?.acknowledge?.(result.error ?? "Minecraft launch failed.")
     }
   }, [activeAccount, accounts, addLog, clearLogs, patchLaunchUi, setIsRunning, t])
 

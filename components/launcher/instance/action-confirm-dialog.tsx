@@ -14,6 +14,7 @@ import {
   IconTools,
   IconUnlink,
   IconTrash,
+  IconCheck,
 } from "@tabler/icons-react"
 import { cn } from "@/lib/utils"
 import { useTranslation } from "react-i18next"
@@ -126,7 +127,7 @@ export function ActionConfirmDialog({
                     : "bg-primary hover:bg-primary/90 text-primary-foreground shadow-[0_0_15px_var(--glow-primary)]"
                 )}
               >
-                {resolvedConfirmText}
+                <span className="inline-flex items-center justify-center gap-2"><IconCheck className="h-4 w-4 shrink-0" aria-hidden="true" />{resolvedConfirmText}</span>
               </button>
             </>
           ) : (
@@ -135,7 +136,7 @@ export function ActionConfirmDialog({
               onClick={onClose}
               className={cn("w-full px-4 py-2.5 rounded-xl text-sm font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-[0_0_15px_var(--glow-primary)] transition-all active:scale-[0.98]", actionFocusClass)}
             >
-              {resolvedConfirmText}
+              <span className="inline-flex items-center justify-center gap-2"><IconCheck className="h-4 w-4 shrink-0" aria-hidden="true" />{resolvedConfirmText}</span>
             </button>
           )}
         </div>

@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next"
 import { cn } from "@/lib/utils"
 import { ModalLayer } from "@/components/ui/modal-layer"
 import { ModalTitleIcon } from "@/components/ui/modal-title-icon"
-import { IconCoffee, IconFolderPlus, IconPencil, IconPlus, IconTrash, IconX } from "@tabler/icons-react"
+import { IconCheck, IconCoffee, IconFolderPlus, IconPencil, IconPlus, IconTrash, IconX } from "@tabler/icons-react"
 import type { Build, BuildJavaAgent } from "./types"
 
 interface InstanceBuildAgentsProps {
@@ -252,7 +252,7 @@ export function InstanceBuildAgents({ build, updateBuild }: InstanceBuildAgentsP
                 disabled={!draft.path.trim()}
                 className="rounded-xl bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {t("build.agents.save")}
+                <span className="inline-flex items-center justify-center gap-2"><IconCheck className="h-4 w-4 shrink-0" aria-hidden="true" />{t("build.agents.save")}</span>
               </button>
             </div>
           </div>

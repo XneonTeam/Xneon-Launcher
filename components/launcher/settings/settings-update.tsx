@@ -4,6 +4,7 @@ import { ActionConfirmDialog } from "@/components/launcher/instance/action-confi
 import { cn } from "@/lib/utils"
 import { useTranslation } from "react-i18next"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
+import { isAndroidRenderer } from "@/lib/app-platform"
 
 type UpdateStatus = "idle" | "checking" | "downloading" | "available" | "downloaded" | "preparing" | "error" | "not-available"
 type UpdateChannel = "stable" | "beta"
@@ -44,6 +45,7 @@ const UPDATE_ERROR_KEYS: Record<string, string> = {
 
 export function SettingsUpdate() {
   const { t } = useTranslation()
+  const android = isAndroidRenderer()
   const [status, setStatus] = useState<UpdateStatus>("idle")
   const [remoteVersion, setRemoteVersion] = useState<string | null>(null)
   const [progress, setProgress] = useState<number | null>(null)
@@ -56,9 +58,11 @@ export function SettingsUpdate() {
   const [deferring, setDeferring] = useState(false)
   const busy = savingChannel || deferring || status === "checking" || status === "downloading" || status === "preparing"
   const describeError = useCallback((raw: string) => {
-    const key = UPDATE_ERROR_KEYS[raw]
+    const key = raw === "unsupported-package" && android
+      ? "launcherUpdate.errors.unsupportedPackageAndroid"
+      : UPDATE_ERROR_KEYS[raw]
     return key ? t(key) : raw
-  }, [t])
+  }, [android, t])
   const showError = useCallback((error: unknown) => {
     setStatus("error")
     setErrorMsg(describeError(error instanceof Error ? error.message : String(error)))
@@ -182,7 +186,7 @@ export function SettingsUpdate() {
     switch (status) {
       case "checking": return t("launcherUpdate.checking")
       case "available": return t("launcherUpdate.available", { version: remoteVersion })
-      case "downloaded": return t(deferred ? "launcherUpdate.deferred" : "launcherUpdate.downloaded", { version: remoteVersion })
+      case "downloaded": return t(deferred && !android ? "launcherUpdate.deferred" : "launcherUpdate.downloaded", { version: remoteVersion })
       case "not-available": return t("launcherUpdate.notAvailable")
       case "error": return t("launcherUpdate.error", { message: errorMsg })
       default: return null
@@ -245,12 +249,12 @@ export function SettingsUpdate() {
       <Dialog open={restartPrompt} onOpenChange={setRestartPrompt}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{t("launcherUpdate.restartTitle")}</DialogTitle>
-            <DialogDescription>{t("launcherUpdate.restartInfo", { version: remoteVersion })}</DialogDescription>
+            <DialogTitle>{t(android ? "launcherUpdate.installTitle" : "launcherUpdate.restartTitle")}</DialogTitle>
+            <DialogDescription>{t(android ? "launcherUpdate.installInfo" : "launcherUpdate.restartInfo", { version: remoteVersion })}</DialogDescription>
           </DialogHeader>
           <div className="flex flex-wrap justify-end gap-3">
             <button type="button" disabled={busy} onClick={() => { void handleLater() }} className="rounded-xl border border-border px-4 py-2.5 hover:bg-muted disabled:opacity-50">{t("launcherUpdate.later")}</button>
-            <button type="button" disabled={busy} onClick={handleInstall} className="rounded-xl bg-primary px-4 py-2.5 text-primary-foreground hover:bg-primary/90 disabled:opacity-50">{t("launcherUpdate.restartNow")}</button>
+            <button type="button" disabled={busy} onClick={handleInstall} className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-primary-foreground hover:bg-primary/90 disabled:opacity-50"><IconPlayerPlay className="h-4 w-4 shrink-0" aria-hidden="true" />{t(android ? "launcherUpdate.installNow" : "launcherUpdate.restartNow")}</button>
           </div>
         </DialogContent>
       </Dialog>
@@ -296,7 +300,7 @@ export function SettingsUpdate() {
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-primary text-primary-foreground font-medium hover:bg-primary/90 transition-colors"
           >
             <IconPlayerPlay className="w-4 h-4" strokeWidth={2} />
-            {t("launcherUpdate.restartNow")}
+            {t(android ? "launcherUpdate.installNow" : "launcherUpdate.restartNow")}
           </button>
           </div>
         )}

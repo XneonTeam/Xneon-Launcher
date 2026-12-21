@@ -45,12 +45,16 @@ export const settingsTabs: { id: import("./types").SettingsTab; labelKey: string
   { id: "game", labelKey: "settings.tab.game", icon: "IconDeviceGamepad2" },
   { id: "android-renderer", labelKey: "settings.tab.renderer", icon: "IconAdjustments" },
   { id: "android-controls", labelKey: "settings.tab.controls", icon: "IconAdjustments" },
-  { id: "android-gamepad", labelKey: "settings.tab.gamepad", icon: "IconDeviceGamepad" },
   { id: "android-layouts", labelKey: "settings.tab.layouts", icon: "IconLayoutGrid" },
   { id: "java", labelKey: "settings.tab.java", icon: "IconCoffee" },
   { id: "themes", labelKey: "settings.tab.themes", icon: "IconPalette" },
   { id: "language", labelKey: "settings.tab.language", icon: "IconLanguage" },
-  { id: "ai", labelKey: "settings.tab.ai", icon: "IconRobot" },
+  { id: "ai", labelKey: "settings.tab.ai", icon: "IconRobotAi" },
   { id: "storage", labelKey: "settings.tab.storage", icon: "IconDatabase" },
   { id: "about", labelKey: "settings.tab.about", icon: "IconInfoCircle" },
 ]
+
+/** На Android доступны общие и мобильные разделы, на ПК — только общие. */
+export function visibleSettingsTabs(android: boolean) {
+  return settingsTabs.filter(tab => android || !tab.id.startsWith("android-"))
+}

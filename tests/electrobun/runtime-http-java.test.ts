@@ -147,6 +147,7 @@ import { runTunnel } from "../../electrobun/main/xn-connect/relay.ts"
     test("avatar: реальные функции сохраняют выбор провайдера, POST и PNG-фолбэк после HTTP ошибки", async t => {
       const http = await import("../../electrobun/main/avatar-http.ts")
       const { PNG } = createRequire(import.meta.url)("pngjs")
+      const steveSkinBase64 = await fs.readFile("assets/steve-skin.b64", "utf8")
       const skin = PNG.sync.write(new PNG({ width: 64, height: 64 }))
       const calls = []
       const textures = { SKIN: { url: "https://textures.fixture/skin.png" }, CAPE: { url: "https://textures.fixture/cape.png" } }
@@ -168,6 +169,8 @@ import { runTunnel } from "../../electrobun/main/xn-connect/relay.ts"
       const options = (url, init = {}) => ({ ...init, headers: { ...init.headers, "X-Fixture-Upstream": url } })
       const avatar = loadReactModule(new URL("../../electrobun/main/avatar.ts", import.meta.url), {
         "../platform/resources": { launcherViewAssets: "" },
+        "../platform/android": { isAndroidPlatform: false },
+        "../../assets/steve-skin.b64": steveSkinBase64,
         "../platform/desktop": { protocol: {}, rpcRegistry: {} },
         "./runtime": { logRuntime() {} },
         "./avatar-http": { avatarJson: (url, init) => http.avatarJson(local, options(url, init)), avatarBuffer: url => http.avatarBuffer(local, options(url)) },
@@ -184,10 +187,24 @@ import { runTunnel } from "../../electrobun/main/xn-connect/relay.ts"
       assert.ok(PNG.sync.read(await avatar.getHeadBuffer("ElyPlayer", 32, { type: "elyby" })))
       const failing = loadReactModule(new URL("../../electrobun/main/avatar.ts", import.meta.url), {
         "../platform/resources": { launcherViewAssets: "" }, "../platform/desktop": {}, "./runtime": { logRuntime() {} },
+        "../platform/android": { isAndroidPlatform: false },
+        "../../assets/steve-skin.b64": steveSkinBase64,
         "./avatar-http": { avatarJson: async () => { throw new http.AvatarHttpError(503, "https://fixture", "Unavailable") }, avatarBuffer: async () => { throw new Error("Offline") } },
       }, { __dirname: path.resolve("electrobun/main"), Buffer, process, URL })
       assert.equal(await failing.getTextures("Unavailable", { type: "elyby" }), null)
       assert.equal(PNG.sync.read(await failing.getHeadBuffer("Unavailable", 32, { type: "elyby" })).width, 32)
+      const android = loadReactModule(new URL("../../electrobun/main/avatar.ts", import.meta.url), {
+        "../platform/resources": { launcherViewAssets: "" },
+        "../platform/android": { isAndroidPlatform: true },
+        "../platform/desktop": {},
+        "../../assets/steve-skin.b64": steveSkinBase64,
+        "fs": { readFileSync: () => { throw new Error("APK assets are not filesystem files") } },
+        "./runtime": { logRuntime() {} },
+        "./avatar-http": {},
+      }, { __dirname: "/missing", Buffer, process, URL })
+      const actual = PNG.sync.read(android.getFallbackSteveHead(64))
+      const expected = PNG.sync.read(android.extractHeadFromSkin(Buffer.from(steveSkinBase64, "base64"), 64))
+      assert.deepEqual(actual.data, expected.data)
     })
 
     test("Java: настоящий @argfile сохраняет кириллические аргументы в native.encoding JVM", { timeout: 120_000 }, async t => {
@@ -424,7 +441,11 @@ import { runTunnel } from "../../electrobun/main/xn-connect/relay.ts"
       const source = await fs.readFile(path.resolve("electrobun/main/launch-orchestrator.ts"), "utf8")
       expect(source).toContain("!request.buildName && !request.buildId && sameRoot")
       expect(source.indexOf("optionsTransaction = await prepareOptionsCompatibility")).toBeLessThan(source.indexOf("await syncMinecraftLanguage"))
-      expect(source.indexOf("await syncMinecraftLanguage")).toBeLessThan(source.indexOf("const worker = fork"))
+      const languageSync = source.indexOf("await syncMinecraftLanguage")
+      expect(languageSync).toBeGreaterThanOrEqual(0)
+      expect(source.indexOf('const worker = process.platform === "win32"')).toBeGreaterThan(languageSync)
+      expect(source.indexOf("fork(workerPath,")).toBeGreaterThan(languageSync)
+      expect(source.indexOf('spawn(process.execPath, ["--electrobun-worker"]')).toBeGreaterThan(languageSync)
       const started = source.slice(source.indexOf('case "started":'), source.indexOf('case "stdout":'))
       expect(started).toContain("optionsTransaction?.commit()")
       expect(source).toContain("optionsTransaction.rollback()")

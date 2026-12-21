@@ -8,7 +8,7 @@ import {
   IconChevronDown, IconChevronRight,
   IconPencil, IconPuzzle, IconSparkles, IconMap,
   IconSettings, IconFolder, IconLayoutGrid, IconLayoutList, IconRefreshDot, IconPhoto,
-  IconLoader2, IconPlayerPlay, IconLink,
+  IconCheck, IconLoader2, IconPlayerPlay, IconLink,
   IconFileZip, IconFileTypeHtml, IconFileTypeCsv, IconFileText, IconJson, IconMarkdown,
 } from "@tabler/icons-react"
 import { cn } from "@/lib/utils"
@@ -823,7 +823,7 @@ export const InstanceList = memo(function InstanceList({
             <div data-ui="instance-instance-list-div-42" className="flex justify-end gap-2">
               <button data-ui="instance-instance-list-button-23" type="button" onClick={() => setRenameGroupFor(null)} className="px-3 py-1.5 rounded-lg border border-border bg-muted text-xs font-medium hover:bg-muted/80 text-muted-foreground hover:text-foreground transition-colors">{<span className="inline-flex items-center justify-center gap-2"><LauncherCancelIcon className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />{t("common.cancel")}</span>}</button>
               <button data-ui="instance-instance-list-button-24" type="button" onClick={handleRenameGroup}
-                className="px-3 py-1.5 rounded-lg text-xs font-medium bg-primary text-primary-foreground">{t("common.save")}</button>
+                className="px-3 py-1.5 rounded-lg text-xs font-medium bg-primary text-primary-foreground"><span className="inline-flex items-center justify-center gap-2"><IconCheck className="h-4 w-4 shrink-0" aria-hidden="true" />{t("common.save")}</span></button>
             </div>
           </div>
         </ModalLayer>

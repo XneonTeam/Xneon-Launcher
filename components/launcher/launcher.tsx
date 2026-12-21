@@ -182,12 +182,6 @@ export function Launcher({ onReady }: LauncherProps) {
   }, [])
 
   useEffect(() => {
-    const handleResetOnboarding = () => {
-      setShowOnboarding(true)
-      setActiveTab("home")
-      setSelectedMcServer(null)
-    }
-
     // Play на карточке сборки открывает главную: там уже выбран загрузчик
     // «Сборка» и сама сборка, остаётся нажать ИГРАТЬ.
     const handleOpenHome = () => {
@@ -232,7 +226,6 @@ export function Launcher({ onReady }: LauncherProps) {
       if (["home","builds","accounts","settings","cloud","skins","servers","stats","logs","agent"].includes(section)) { setSelectedMcServer(null); setActiveTab(section as TabId) }
     }
     window.addEventListener("launcher:open-section", handleOpenSection)
-    window.addEventListener("launcher:onboarding-reset", handleResetOnboarding)
     window.addEventListener("launcher:open-home", handleOpenHome)
     window.addEventListener("launcher:open-logs", handleOpenLogs)
     window.addEventListener("launcher:open-settings", handleOpenSettings)
@@ -240,7 +233,6 @@ export function Launcher({ onReady }: LauncherProps) {
     window.addEventListener("launcher:open-cloud-theme-upload", handleOpenCloudThemeUpload)
     return () => {
       window.removeEventListener("launcher:open-section", handleOpenSection)
-      window.removeEventListener("launcher:onboarding-reset", handleResetOnboarding)
       window.removeEventListener("launcher:open-home", handleOpenHome)
       window.removeEventListener("launcher:open-logs", handleOpenLogs)
       window.removeEventListener("launcher:open-settings", handleOpenSettings)

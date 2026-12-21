@@ -2,7 +2,7 @@ import { isContentDownloadCancelled } from "@/lib/content-download"
 import { CONTENT_ENTER_DELAYED } from "../content-motion"
 import { memo, useCallback, useState, useEffect, useMemo } from "react"
 import { useTranslation } from "react-i18next"
-import { IconArrowLeft, IconInfoCircle, IconSettings, IconPuzzle, IconPhoto, IconSparkles, IconMap, IconCamera, IconServer, IconLock, IconRobot } from "@tabler/icons-react"
+import { IconArrowLeft, IconInfoCircle, IconSettings, IconPuzzle, IconPhoto, IconSparkles, IconMap, IconCamera, IconServer, IconLock, IconRobotAi } from "@tabler/icons-react"
 import { cn } from "@/lib/utils"
 import { openAgent } from "../agent/store"
 import { LoaderIcon, loaderLabel } from "./loader-icon"
@@ -849,7 +849,7 @@ export const InstanceDetail = memo(function InstanceDetail(props: InstanceDetail
             const { icon, coverImage, customEnv, mods, resourcepacks, shaders, installedMods, ...context } = activeBuild
             void openAgent([{ id: `build:${activeBuild.id}`, kind: "build", name: activeBuild.name, iconUrl: icon || undefined, content: JSON.stringify(context, null, 2) }])
           }}>
-            <IconRobot className="w-5 h-5" aria-hidden="true" />
+            <IconRobotAi className="w-5 h-5" stroke={2} aria-hidden="true" />
           </button>
           </div>
 

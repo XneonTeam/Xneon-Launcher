@@ -1,5 +1,6 @@
 import { launcherAssetUrl } from "@/lib/launcher-assets"
 import { retainDecodedImage } from "@/lib/decoded-image-cache"
+import { isAndroidRenderer } from "@/lib/app-platform"
 import { useEffect, useState } from "react"
 
 const FALLBACK_URL = "avatar://head/Steve"
@@ -8,6 +9,7 @@ const imageCache = new Map<string, string>()
 const inflightCache = new Map<string, Promise<string>>()
 
 const STORE_KEY = "xnlc:avatar-cache:v2"
+const ANDROID_STEVE_MIGRATION_KEY = "xnlc:avatar-cache:android-steve-fixed:v1"
 const AVATAR_TTL = 24 * 60 * 60 * 1000
 const MAX_ENTRIES = 120
 const MAX_TOTAL_BYTES = 4 * 1024 * 1024
@@ -21,6 +23,12 @@ function readPersisted(): Record<string, AvatarCacheEntry> {
   try {
     const raw = localStorage.getItem(STORE_KEY)
     persistedCache = raw ? (JSON.parse(raw) as Record<string, AvatarCacheEntry>) : {}
+    // Удаляем ранее закэшированную аварийную заглушку, сохраняя остальные аватары.
+    if (isAndroidRenderer() && !localStorage.getItem(ANDROID_STEVE_MIGRATION_KEY)) {
+      delete persistedCache[FALLBACK_URL]
+      localStorage.setItem(STORE_KEY, JSON.stringify(persistedCache))
+      localStorage.setItem(ANDROID_STEVE_MIGRATION_KEY, "1")
+    }
   } catch {
     persistedCache = {}
   }

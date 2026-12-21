@@ -4,7 +4,7 @@ import vm from "node:vm"
 import { createRequire } from "node:module"
 import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { IconPencil, IconX } from "@tabler/icons-react"
+import { IconCheck, IconPencil, IconX } from "@tabler/icons-react"
 import { transformSync } from "esbuild"
 import { ModalTitleIcon } from "../../components/ui/modal-title-icon"
 import { reactNodes } from "../helpers/react-module.mjs"
@@ -24,7 +24,7 @@ function dialogFixture() {
     module, require: createRequire(import.meta.url),
     ModalLayer: ({ children }: { children: React.ReactNode }) => React.createElement("div", null, children),
     ModalCloseButton: () => null,
-    ModalTitleIcon, IconPencil, LauncherCancelIcon: IconX,
+    ModalTitleIcon, IconCheck, IconPencil, LauncherCancelIcon: IconX,
     renameGroupDraft: "123", setRenameGroupDraft() {},
     setRenameGroupFor: (value: unknown) => closed.push(value),
     handleRenameGroup: () => { saved++ },

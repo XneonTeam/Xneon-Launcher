@@ -1,4 +1,3 @@
-import { isAndroidRenderer } from "@/lib/app-platform"
 import { useTranslation } from "react-i18next"
 import { preloadPage } from "./page-loaders"
 import { cn } from "@/lib/utils"
@@ -13,7 +12,7 @@ import {
   IconShirt,
   IconServer,
   IconChartBar,
-  IconRobot,
+  IconRobotAi,
 } from "@tabler/icons-react";
 
 export type TabId = "home" | "builds" | "agent" | "logs" | "cloud" | "accounts" | "settings" | "themes" | "skins" | "servers" | "stats";
@@ -63,7 +62,7 @@ const sidebarItems: SidebarItem[] = [
   {
     id: "agent",
     labelKey: "sidebar.agent",
-    icon: <IconRobot className="w-6 h-6 flex-shrink-0" strokeWidth={1.75} />,
+    icon: <IconRobotAi className="w-6 h-6 flex-shrink-0" stroke={2} />,
   },
   {
     id: "cloud",
@@ -113,7 +112,6 @@ export function Sidebar({ activeTab, onTabChange }: SidebarProps) {
         />
         
         {item.icon}
-        {isAndroidRenderer() && item.id === "servers" && <span data-sidebar-status="development" className="sidebar-development-badge">DEV</span>}
       </button>
 
       <div data-ui="sidebar-div-2" className="sidebar-tooltip absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 rounded-lg bg-popover border border-border shadow-lg text-sm font-medium text-popover-foreground whitespace-nowrap opacity-0 scale-95 pointer-events-none transition-all duration-150 z-50 group-hover:opacity-100 group-hover:scale-100">

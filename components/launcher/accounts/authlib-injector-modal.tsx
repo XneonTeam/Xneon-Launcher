@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next"
 import {
   IconLoader2,
   IconArrowLeft,
+  IconArrowRight,
   IconPlus,
   IconCheck,
   IconAlertTriangle,
@@ -407,7 +408,7 @@ export function AuthlibInjectorModal({ onClose, onAccountAdded }: AuthlibInjecto
                     disabled={!inputUrl.trim()}
                     className="flex-1 px-4 py-3 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-medium text-sm transition-colors disabled:opacity-50"
                   >
-                    {t("accounts.next", "Далее")}
+                  <span className="inline-flex items-center justify-center gap-2">{t("accounts.next", "Далее")}<IconArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" /></span>
                   </button>
                 </div>
               </>

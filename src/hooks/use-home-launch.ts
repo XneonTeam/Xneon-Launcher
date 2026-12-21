@@ -49,27 +49,29 @@ export function useHomeLaunch({ account, selectedVersion, selectedModLoader, sel
     clearLogs()
     addLog(`[Запуск] Minecraft ${selectedVersion} · ${formatLoaderLabel(selectedModLoader, selectedLoaderVersion)} · ${account.username}`)
 
-    const result = await window.electrobunAPI.launchMinecraft({
-      version: selectedVersion,
-      modLoader: selectedModLoader as import("@xnlc/types").MinecraftLaunchParams["modLoader"],
-      ...(selectedLoaderVersion ? { loaderVersion: selectedLoaderVersion } : {}),
-      account: { id: account.id, type: account.type, username: account.username, uuid: account.uuid },
-      memory: { min: settings.savedMemoryMin || "512M", max: settings.savedMemoryMax || "4G" },
-      width,
-      height,
-      ...(forceFullscreen === undefined ? {} : { forceFullscreen }),
-      authlibInjectorEnabled: usesSkinInjector && settings.authlibEnabled !== "false",
-      retroauthInjectorEnabled: usesSkinInjector,
-      ...(normalizedJavaPath ? { javaPath: normalizedJavaPath } : {}),
-      ...((settings.savedJavaArgs || permGenArg) ? { javaArgs: [settings.savedJavaArgs ?? "", permGenArg].filter(Boolean).join(" ") } : {}),
-      ...quickPlayParams,
-    })
+    let result: { success: boolean; error?: string }
+    try {
+      result = await window.electrobunAPI.launchMinecraft({
+        version: selectedVersion,
+        modLoader: selectedModLoader as import("@xnlc/types").MinecraftLaunchParams["modLoader"],
+        ...(selectedLoaderVersion ? { loaderVersion: selectedLoaderVersion } : {}),
+        account: { id: account.id, type: account.type, username: account.username, uuid: account.uuid },
+        memory: { min: settings.savedMemoryMin || "512M", max: settings.savedMemoryMax || "4G" },
+        width,
+        height,
+        ...(forceFullscreen === undefined ? {} : { forceFullscreen }),
+        authlibInjectorEnabled: usesSkinInjector && settings.authlibEnabled !== "false",
+        retroauthInjectorEnabled: usesSkinInjector,
+        ...(normalizedJavaPath ? { javaPath: normalizedJavaPath } : {}),
+        ...((settings.savedJavaArgs || permGenArg) ? { javaArgs: [settings.savedJavaArgs ?? "", permGenArg].filter(Boolean).join(" ") } : {}),
+        ...quickPlayParams,
+      })
+    } catch (error) {
+      result = { success: false, error: error instanceof Error ? error.message : String(error) }
+    }
 
-    patchLaunchUi(result.success
-      ? { isLaunching: false, phase: "idle", progress: 100, status: t("launcherStatus.starting") }
-      : { isLaunching: false, status: result.error ?? "Ошибка запуска" })
-    if (!result.success) addLog(`[Лаунчер] ${result.error ?? "Ошибка запуска"}`, "error")
     if (result.success) {
+      patchLaunchUi({ isLaunching: false, phase: "idle", progress: 100, status: t("launcherStatus.starting") })
       setIsRunning(true)
       saveLastLaunchedPrefs(selectedVersion, selectedModLoader, selectedLoaderVersion)
       saveLastLaunchedSetting({
@@ -81,6 +83,24 @@ export function useHomeLaunch({ account, selectedVersion, selectedModLoader, sel
       const afterLaunch = await window.electrobunAPI?.getSetting("afterLaunch")
       if (afterLaunch === "minimize") window.electrobunAPI?.minimize()
       else if (afterLaunch === "close") window.electrobunAPI?.close()
+    } else {
+      const message = result.error ?? "Ошибка запуска"
+      // Ошибка до старта процесса игры (например, неподдерживаемый рендерер):
+      // снимаем фазу запуска и прогресс, иначе полоса и live-уведомление
+      // остаются навсегда, а переход в логи был только у краша процесса.
+      patchLaunchUi({
+        isLaunching: false,
+        phase: "idle",
+        progress: null,
+        status: message,
+        downloadedBytes: 0,
+        totalBytes: null,
+        currentFile: null,
+        totalFiles: null,
+        currentFileName: null,
+      })
+      addLog(`[Лаунчер] ${message}`, "error")
+      window.dispatchEvent(new CustomEvent("launcher:open-logs", { detail: { crash: true } }))
     }
   }, [account, addLog, clearLogs, patchLaunchUi, selectedLoaderVersion, selectedModLoader, selectedVersion, setIsRunning, t])
 

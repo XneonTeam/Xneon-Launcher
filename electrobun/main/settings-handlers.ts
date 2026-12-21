@@ -7,10 +7,26 @@ import { selectLiveopsTheme } from "./liveops"
 import { EVENT_THEME_SETTING, SELECTED_THEME_SETTING, LIVEOPS_AUTO_APPLY_SETTING, refFromThemeId } from "../../lib/liveops-theme-refs"
 import { refreshJumpList } from "./jumplist"
 import { exportLayoutDocument, importLayoutDocument } from "./layout-documents"
+import { setSettings } from "../db/settings"
+import { resetSettingsValues } from "../../lib/settings-reset"
 
-const privateAiSettings = new Set(["aiApiKey", "aiEndpoint", "aiModel", "aiProtocol", "aiModels", "accounts.legacyImported"])
+const privateAiSettings = new Set(["aiApiKey", "aiEndpoint", "aiModel", "aiProtocol", "aiModels", "accounts.legacyImported", "discord.android.token"])
 
 export function registerSettingsHandlers(): void {
+  rpcRegistry.handle("android:discord-status", async () => (await import("./discord-android")).androidDiscordStatus())
+  rpcRegistry.handle("android:discord-configure", async (_event, token) => (await import("./discord-android")).configureAndroidDiscord(token))
+  rpcRegistry.handle("settings:reset", async () => {
+    const profile = await dbHelpers.getSetting("android.game.default")
+    // Ручной выбор проходит через LiveOps, чтобы его внутреннее состояние
+    // и отложенные изменения события не вернули прежнюю тему.
+    await selectLiveopsTheme({ kind: "preset", id: "orange" })
+    const values = resetSettingsValues(profile)
+    setSettings(values)
+    for (const [key, value] of Object.entries(values)) sendToRenderer("settings:updated", { key, value })
+    if (detectAppPlatform() === "android") (await import("./android-game")).controlsChanged()
+    void refreshJumpList()
+    return true
+  })
   rpcRegistry.handle("layouts:import", async () => {
     return importLayoutDocument()
   })

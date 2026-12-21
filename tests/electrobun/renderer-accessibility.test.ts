@@ -9,7 +9,6 @@ import { createInstance } from "i18next"
 import { I18nextProvider, initReactI18next } from "react-i18next"
 import { SkinCard } from "../../components/launcher/skins/skin-card.tsx"
 import { EmptySkinsState } from "../../components/launcher/skins/empty-skins-state.tsx"
-import { loadReactModule, reactNodes } from "../helpers/react-module.mjs"
 import { describe, expect, test as bunTest } from "bun:test"
 import { localizeImportProgress } from "../../lib/import-progress-text.ts"
 import { translatorForLocale } from "../../electrobun/main/i18n.ts"
@@ -64,26 +63,6 @@ import { clearModrinthEnrichCache, enrichBuildModNames } from "../../lib/modrint
       }
       assert.match(html, /<h3\b/)
       assert.match(html, /aria-hidden="true"/)
-    })
-  })
-}
-
-{
-  const test = nodeTest
-  describe("settings-onboarding-card", () => {
-    test('настоящая карточка сброса посылает одно событие и имеет доступную кнопку', () => {
-      const events = []
-      const { OnboardingResetCard } = loadReactModule(new URL('../../components/launcher/settings/settings-language-about.tsx', import.meta.url), {
-        './settings-update': { SettingsUpdate: () => null }, './settings-switch': { SettingsSwitch: () => null },
-      }, { window: { dispatchEvent: event => events.push(event.type) } })
-      const tree = OnboardingResetCard({ t: key => key })
-      const buttons = reactNodes(tree).filter(node => node.type === 'button')
-      assert.equal(buttons.length, 1)
-      assert.equal(buttons[0].props.type, 'button')
-      assert.ok(buttons[0].props.children.includes('settings.about.onboarding.button'))
-      assert.deepEqual(events, [])
-      buttons[0].props.onClick()
-      assert.deepEqual(events, ['launcher:onboarding-reset'])
     })
   })
 }

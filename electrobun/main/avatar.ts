@@ -1,4 +1,6 @@
 import { launcherViewAssets } from "../platform/resources"
+import { isAndroidPlatform } from "../platform/android"
+import bundledSteveSkin from "../../assets/steve-skin.b64" with { type: "text" }
 import { SERVICE_URLS } from "@xnlc/urls"
 import { protocol, rpcRegistry } from "../platform/desktop"
 import { avatarJson, avatarBuffer } from "./avatar-http"
@@ -180,6 +182,15 @@ function getSteveSkinBuffer(): Buffer {
       }
       logRuntime(`[Avatar] Повреждён base64 запасного скина: ${base64Path}`)
     } catch {}
+  }
+  // На Android ресурсы WebView находятся внутри APK, а не в файловой системе Bun.
+  // Сохраняем тот же исходный скин внутри main-бандла как запасной вариант.
+  if (isAndroidPlatform) {
+    const decoded = Buffer.from(bundledSteveSkin.trim(), "base64")
+    if (isCompletePng(decoded)) {
+      cachedSteveSkinBuffer = decoded
+      return cachedSteveSkinBuffer
+    }
   }
   logRuntime("[Avatar] Запасной скин Steve не найден — собран аварийный")
   cachedSteveSkinBuffer = buildEmergencySkin()

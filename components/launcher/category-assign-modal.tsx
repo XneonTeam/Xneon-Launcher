@@ -153,7 +153,7 @@ export function CategoryAssignModal({
       />
       <button data-ui="category-assign-modal-button-4" type="button" onClick={commitRename}
         className="shrink-0 rounded-lg bg-primary px-3 py-2 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary/90">
-        {t("common.save")}
+              <span className="inline-flex items-center justify-center gap-2"><IconCheck className="h-4 w-4 shrink-0" aria-hidden="true" />{t("common.save")}</span>
       </button>
       <button data-ui="category-assign-modal-button-5" type="button" onClick={() => setRenaming(null)} title={t("common.cancel")}
         className={actionClass}>

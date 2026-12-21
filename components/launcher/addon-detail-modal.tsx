@@ -12,7 +12,7 @@ import { openAgent } from "./agent/store"
 import { openProjectPage, projectPageUrl, type ProjectKind } from "@/lib/project-links"
 import {
   IconX,
-  IconRobot,
+  IconRobotAi,
   IconFileText,
   IconPhoto,
   IconHistory,
@@ -421,7 +421,7 @@ export function AddonDetailModal({
                     const projectId = selectedDetails.source === "curseforge" ? String(selectedDetails.modId || selectedDetails.id) : selectedDetails.projectId || selectedDetails.id
                     void openAgent([{ id: `${selectedDetails.source}:${projectId}`, kind: "project", name: title, source: selectedDetails.source as "modrinth" | "curseforge", projectId, iconUrl, content: JSON.stringify({ source: selectedDetails.source, projectId, name: title, summary: description, description: selectedDetails.description?.slice(0, 18000) }) }])
                     onClose()
-                  }}><IconRobot className="w-5 h-5" /></button>}
+                  }}><IconRobotAi className="w-5 h-5" stroke={2} /></button>}
                   <button data-modal-close data-ui="addon-detail-modal-button-2" onClick={onClose} className="p-2 rounded-lg border border-border bg-muted/60 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors">
                     <IconX className="w-5 h-5" />
                   </button>

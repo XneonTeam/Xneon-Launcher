@@ -50,15 +50,115 @@ function SelectTrigger({
   )
 }
 
+function findSelectItemAtPoint(
+  content: HTMLElement | null,
+  clientX: number,
+  clientY: number,
+): HTMLElement | null {
+  if (!content) return null
+  const target = document.elementFromPoint(clientX, clientY)
+  const item = target?.closest?.('[data-slot="select-item"]') as HTMLElement | null
+  if (!item || !content.contains(item)) return null
+  if (item.hasAttribute('data-disabled') || item.getAttribute('aria-disabled') === 'true') {
+    return null
+  }
+  return item
+}
+
 function SelectContent({
   className,
   children,
   position = 'popper',
+  onPointerDownCapture,
+  onPointerMoveCapture,
+  onPointerUpCapture,
+  onPointerCancelCapture,
+  onClickCapture,
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Content>) {
+  const contentRef = React.useRef<HTMLDivElement>(null)
+  const viewportRef = React.useRef<HTMLDivElement>(null)
+  const touchPointerIdRef = React.useRef<number | null>(null)
+  const internalClickRef = React.useRef(false)
+  const suppressTouchClickUntilRef = React.useRef(0)
+
+  // Android/WebView: touch-события приходят на элемент, получивший pointerdown
+  // (implicit pointer capture), а Radix подсвечивает и выбирает пункты только
+  // для мыши/клавиатуры. Поэтому следим за пальцем по координатам: подсветка —
+  // переводом фокуса на пункт под пальцем (Radix выставляет data-highlighted),
+  // выбор — синтетическим click по пункту при отпускании, с подавлением
+  // последующего нативного touch-click, чтобы выбор не сработал дважды.
+  const clearItemFocus = React.useCallback(() => {
+    const active = document.activeElement as HTMLElement | null
+    const content = contentRef.current
+    if (!content || !active || !content.contains(active)) return
+    if (active.getAttribute('data-slot') === 'select-item') {
+      viewportRef.current?.focus({ preventScroll: true })
+    }
+  }, [])
+
+  const handlePointerDownCapture: React.PointerEventHandler<HTMLDivElement> = (event) => {
+    onPointerDownCapture?.(event)
+    if (event.pointerType !== 'touch') return
+    suppressTouchClickUntilRef.current = 0
+    touchPointerIdRef.current = event.pointerId
+    const item = findSelectItemAtPoint(contentRef.current, event.clientX, event.clientY)
+    if (item) {
+      if (document.activeElement !== item) item.focus({ preventScroll: true })
+    } else {
+      clearItemFocus()
+    }
+  }
+
+  const handlePointerMoveCapture: React.PointerEventHandler<HTMLDivElement> = (event) => {
+    onPointerMoveCapture?.(event)
+    if (touchPointerIdRef.current !== event.pointerId) return
+    const item = findSelectItemAtPoint(contentRef.current, event.clientX, event.clientY)
+    if (item) {
+      if (document.activeElement !== item) item.focus({ preventScroll: true })
+    } else {
+      clearItemFocus()
+    }
+  }
+
+  const handlePointerUpCapture: React.PointerEventHandler<HTMLDivElement> = (event) => {
+    onPointerUpCapture?.(event)
+    if (touchPointerIdRef.current !== event.pointerId) return
+    touchPointerIdRef.current = null
+    suppressTouchClickUntilRef.current = performance.now() + 600
+    const item = findSelectItemAtPoint(contentRef.current, event.clientX, event.clientY)
+    if (!item) return
+    internalClickRef.current = true
+    try {
+      item.click()
+    } finally {
+      internalClickRef.current = false
+    }
+  }
+
+  const handlePointerCancelCapture: React.PointerEventHandler<HTMLDivElement> = (event) => {
+    onPointerCancelCapture?.(event)
+    if (touchPointerIdRef.current !== event.pointerId) return
+    touchPointerIdRef.current = null
+    suppressTouchClickUntilRef.current = performance.now() + 600
+    clearItemFocus()
+  }
+
+  const handleClickCapture: React.MouseEventHandler<HTMLDivElement> = (event) => {
+    onClickCapture?.(event)
+    if (internalClickRef.current) return
+    if (suppressTouchClickUntilRef.current <= performance.now()) return
+    const pointerType = (event.nativeEvent as PointerEvent).pointerType
+    if (pointerType === '' || pointerType === 'touch') {
+      event.preventDefault()
+      event.stopPropagation()
+    }
+  }
+
   return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Content
+        ref={contentRef}
         data-slot="select-content"
         className={cn(
           'bg-popover text-popover-foreground data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 relative z-50 max-h-(--radix-select-content-available-height) min-w-[8rem] origin-(--radix-select-content-transform-origin) rounded-md border shadow-md',
@@ -67,11 +167,18 @@ function SelectContent({
           className,
         )}
         position={position}
+        onPointerDownCapture={handlePointerDownCapture}
+        onPointerMoveCapture={handlePointerMoveCapture}
+        onPointerUpCapture={handlePointerUpCapture}
+        onPointerCancelCapture={handlePointerCancelCapture}
+        onClickCapture={handleClickCapture}
         {...props}
       >
         <SelectPrimitive.Viewport
+          ref={viewportRef}
+          tabIndex={-1}
           className={cn(
-            'p-1',
+            'p-1 outline-hidden',
             position === 'popper' &&
               'w-full min-w-[var(--radix-select-trigger-width)] scroll-my-1',
           )}
@@ -111,7 +218,7 @@ function SelectItem({
     <SelectPrimitive.Item
       data-slot="select-item"
       className={cn(
-        "group/item focus:bg-accent focus:text-accent-foreground hover:bg-accent hover:text-accent-foreground data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[state=checked]:bg-primary/10 [&_svg:not([class*='text-'])]:text-muted-foreground relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-hidden select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
+        "group/item text-popover-foreground focus:bg-muted focus:text-foreground hover:bg-muted hover:text-foreground data-[highlighted]:bg-muted data-[highlighted]:text-foreground data-[state=checked]:bg-primary/10 data-[state=checked]:text-foreground [&_svg:not([class*='text-'])]:text-muted-foreground relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-hidden select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
         className,
       )}
       onPointerUp={(e) => {

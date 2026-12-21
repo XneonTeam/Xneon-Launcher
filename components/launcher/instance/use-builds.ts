@@ -700,12 +700,17 @@ export function useBuilds(pageActive = true) {
     }
     window.addEventListener("launcher:modpack-updated", modpackHandler)
     const offShare = window.electrobunAPI?.onShareInstalled(shareHandler)
+    const offStats = window.electrobunAPI?.onStatsUpdated?.(() => {
+      buildsLightCache = null
+      void reloadBuilds()
+    })
     return () => {
       window.removeEventListener("cloud:imported", handler)
       window.removeEventListener("launcher:agent-updated", agentHandler)
       window.removeEventListener("launcher:share-updated", shareHandler)
       window.removeEventListener("launcher:modpack-updated", modpackHandler)
       offShare?.()
+      offStats?.()
     }
   }, [reloadBuilds])
 

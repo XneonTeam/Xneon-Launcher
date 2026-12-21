@@ -1,6 +1,6 @@
 import { IconX as LauncherCancelIcon } from "@tabler/icons-react"
 import { useState, useEffect, useCallback } from "react"
-import { IconServer, IconArrowLeft, IconCheck, IconFolderPlus, IconLoader2, IconShield, IconRouter, IconClipboard, IconExternalLink } from "@tabler/icons-react"
+import { IconServer, IconArrowLeft, IconArrowRight, IconCheck, IconFolderPlus, IconLoader2, IconShield, IconRouter, IconClipboard, IconExternalLink } from "@tabler/icons-react"
 import { XnConnectLogo } from "./server/xn-connect-logo"
 import { SettingsSwitch } from "./settings/settings-switch"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -566,7 +566,7 @@ export function ServerPackInstallDialog({ open, onOpenChange, pack, onInstalled 
                     "disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none disabled:active:scale-100"
                   )}
                 >
-                   {t("servers.packInstall.next")}
+                <span className="inline-flex items-center justify-center gap-2">{t("servers.packInstall.next")}<IconArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" /></span>
                 </button>
               ) : (
                 <button data-ui="server-pack-install-dialog-button-11"

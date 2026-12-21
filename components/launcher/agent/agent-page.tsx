@@ -4,7 +4,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
-import { IconRobot, IconArchive, IconArchiveOff, IconArrowLeft, IconPlus, IconTrash, IconPaperclip, IconArrowUp, IconPlayerStop, IconX, IconFolderPlus, IconAdjustmentsCog, IconSearch, IconBug, IconCheck, IconLoader2, IconSettings, IconShieldCheck, IconLayoutSidebar, IconCopy, IconAlertTriangle, IconChevronDown, IconChevronUp } from "@tabler/icons-react"
+import { IconRobotAi, IconArchive, IconArchiveOff, IconArrowLeft, IconPlus, IconTrash, IconPaperclip, IconArrowUp, IconPlayerStop, IconX, IconFolderPlus, IconAdjustmentsCog, IconSearch, IconBug, IconCheck, IconLoader2, IconSettings, IconShieldCheck, IconLayoutSidebar, IconCopy, IconAlertTriangle, IconChevronDown, IconChevronUp } from "@tabler/icons-react"
 import type { AgentAttachment, AgentTimelineItem, DbBuildLight } from "@xnlc/types"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { ActionConfirmDialog } from "../instance/action-confirm-dialog"
@@ -225,7 +225,7 @@ function TimelineItem({ item, timeline, onPreview, pending, context = [], projec
   const answerText = item.kind === "assistant" ? projectAnswerText(item.text, cardNames) : item.text
   const sections = projectAnswerSections(projects.length ? item.text : answerText, item.kind === "assistant" ? projects : [])
   return <article className={cn("agent-message", item.kind === "user" && "agent-message-user")}>
-    {item.kind === "assistant" && <div className="agent-avatar"><IconRobot size={17} /></div>}
+    {item.kind === "assistant" && <div className="agent-avatar"><IconRobotAi size={17} stroke={2} /></div>}
     <div className="min-w-0 max-w-full">
       {item.kind === "assistant" && !projects.length && !!context.length && <AttachedProjectCards attachments={context} />}
       {item.kind === "user" ? <div className="agent-user-bubble whitespace-pre-wrap">{item.text}</div> : <div className="agent-markdown">
@@ -548,7 +548,7 @@ export function AgentPage() {
     onDragLeaveCapture={() => { fileDragDepth.current = Math.max(0, fileDragDepth.current - 1); if (!fileDragDepth.current) setFileDragActive(false) }}
     onDropCapture={event => { fileDragDepth.current = 0; setFileDragActive(false); const files = filesFromTransfer(event.dataTransfer); if (!files.length) return; event.preventDefault(); event.stopPropagation(); guarded(() => readFiles(files)) }}>
     <header className={cn("agent-header launcher-page-header", CONTENT_ENTER_DELAYED)}>
-      <div className="flex items-center gap-3"><div className="agent-brand"><IconRobot size={22} stroke={1.7} /></div><div><h1 className="text-xl font-bold tracking-tight">{t("agent.title")}</h1><p className="text-xs text-muted-foreground">{t("agent.subtitle")}</p></div></div>
+      <div className="flex items-center gap-3"><div className="agent-brand"><IconRobotAi size={22} stroke={2} /></div><div><h1 className="text-xl font-bold tracking-tight">{t("agent.title")}</h1><p className="text-xs text-muted-foreground">{t("agent.subtitle")}</p></div></div>
       <div className="flex w-fit items-center gap-0.5 rounded-xl border border-border/50 bg-muted/30 p-1">
         <button type="button" className="flex items-center justify-center gap-1.5 rounded-lg px-4 py-1.5 text-[13px] font-medium text-muted-foreground transition-all duration-200 hover:bg-muted/80 hover:text-foreground" aria-label={t("agent.configure")} title={t("agent.configure")} onClick={settings}><IconSettings className="h-4 w-4" strokeWidth={1.75} /><span>{t("agent.configure")}</span></button>
         {chat && <DeleteButton size="sm" disabled={running} label={t("agent.deleteChat")} onClick={() => setDeleteId(chat.id)} />}
@@ -567,7 +567,7 @@ export function AgentPage() {
         {!state.loading && chat?.timeline.length ? <AgentPlan timeline={chat.timeline} /> : null}
         <div ref={messages} onScroll={() => { const el = messages.current; if (el) atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 100 }} className="agent-messages" aria-busy={running}>
           {state.loading ? <div className="flex h-full items-center justify-center"><IconLoader2 className="animate-spin text-primary" /></div> : <div className="agent-timeline">
-            {!chat?.timeline.length && <div className="agent-empty"><div className="agent-empty-symbol"><IconRobot size={28} stroke={1.75} /></div><p className="agent-empty-label">{t("agent.title")}</p><h2>{t("agent.welcome")}</h2><p className="agent-empty-description">{t("agent.welcomeDescription")}</p><div className="agent-suggestions">{([ ["create", IconFolderPlus], ["optimize", IconAdjustmentsCog], ["find", IconSearch], ["diagnose", IconBug] ] as const).map(([key, Icon]) => <button key={key} type="button" onClick={() => { setAgentDraft(t(`agent.suggestion.${key}.prompt`)); composer.current?.focus() }}><span className="text-primary"><Icon size={17} strokeWidth={1.75} /></span><span>{t(`agent.suggestion.${key}.label`)}</span></button>)}</div></div>}
+            {!chat?.timeline.length && <div className="agent-empty"><div className="agent-empty-symbol"><IconRobotAi size={28} stroke={2} /></div><p className="agent-empty-label">{t("agent.title")}</p><h2>{t("agent.welcome")}</h2><p className="agent-empty-description">{t("agent.welcomeDescription")}</p><div className="agent-suggestions">{([ ["create", IconFolderPlus], ["optimize", IconAdjustmentsCog], ["find", IconSearch], ["diagnose", IconBug] ] as const).map(([key, Icon]) => <button key={key} type="button" onClick={() => { setAgentDraft(t(`agent.suggestion.${key}.prompt`)); composer.current?.focus() }}><span className="text-primary"><Icon size={17} strokeWidth={1.75} /></span><span>{t(`agent.suggestion.${key}.label`)}</span></button>)}</div></div>}
             {chat && groupTimeline(chat.timeline).map(entry => Array.isArray(entry)
               ? <ProjectLookupGroup key={entry[0].id} items={entry} timeline={chat.timeline} />
               : <TimelineItem key={entry.id} timeline={chat.timeline} context={assistantProjectContext(chat.timeline, chat.timeline.indexOf(entry))} projects={assistantResultCards(chat.timeline, chat.timeline.indexOf(entry))} item={entry} onPreview={showPreview} pending={state.pendingId === entry.id} />)}

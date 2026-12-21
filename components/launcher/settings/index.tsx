@@ -5,7 +5,7 @@ import { changeLanguage } from "@/src/i18n"
 import { cn } from "@/lib/utils"
 import { IconCpu, IconDeviceDesktop, IconShield, IconCloud, IconFolder, IconPlayerPlay, IconSettings, IconVersions, IconLoader2, IconRefresh } from "@tabler/icons-react"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { settingsTabs } from "./data"
+import { visibleSettingsTabs } from "./data"
 import { useThemeRegistry } from "./theme-store"
 import { SettingsTabs } from "./settings-tabs"
 import { SettingsSwitch } from "./settings-switch"
@@ -13,16 +13,20 @@ import "./settings-layout.css"
 import "./settings-colors.css"
 import { SettingsWindow } from "./settings-window"
 import { SettingsJava } from "./settings-java"
+import { SettingsAndroidJava } from "./settings-android-java"
+import { SettingsAndroidDiscord } from "./settings-android-discord"
 import { SettingsAuthlib } from "./settings-authlib"
 import { SettingsVersions } from "./settings-versions"
 import { SettingsThemes } from "./settings-themes"
 import { SettingsLanguage } from "./settings-language-about"
 import { SettingsAbout } from "./settings-language-about"
+import { SettingsResetCard } from "./settings-reset-card"
+import { invalidateAndroidProfileCache } from "./android-settings-sections"
+import { RESET_LOCAL_STORAGE_KEYS } from "@/lib/settings-reset"
 import { SettingsAi } from "./settings-ai"
 import { SettingsStorage } from "./settings-storage"
 import { SettingsAndroidRenderer, SettingsAndroidGame } from "./settings-android-renderer"
 import { SettingsAndroidControls } from "./settings-android-controls"
-import { SettingsAndroidGamepad } from "./settings-android-gamepad"
 import { SettingsAndroidLayouts } from "./settings-android-layouts"
 import { isAndroidRenderer } from "@/lib/app-platform"
 import { MemorySettings } from "@/components/launcher/memory-settings"
@@ -92,10 +96,12 @@ export function SettingsPage({ initialTab = "game" }: { initialTab?: SettingsTab
     window.electrobunAPI?.setSetting("language", selectedLanguage)
   }, [selectedLanguage])
 
-  useEffect(() => {
-    let cancelled = false
-
-    const loadSettings = async () => {
+  /**
+   * Читает глобальные настройки в локальное состояние. Вызывается при
+   * открытии страницы и после сброса, чтобы вкладка сразу показала значения
+   * по умолчанию, не дожидаясь повторного монтирования.
+   */
+  const loadSettings = useCallback(async (isCancelled: () => boolean = () => false) => {
       settingsHydratedRef.current = false
       const api = window.electrobunAPI
       if (!api) {
@@ -122,16 +128,17 @@ export function SettingsPage({ initialTab = "game" }: { initialTab?: SettingsTab
         afterLaunchSetting,
         autoGameLanguageSetting,
         forceFullscreenSetting,
+        languageSetting,
       ] = await (async () => {
         const keys = ["authlibInjectorEnabled", "retroauthInjectorEnabled", "javaPath", "javaArgs",
           "memoryMin", "memoryMax", "memoryMode", "permGen", "showAlpha", "showBeta", "showSnapshot",
           "useBmclapi", "autoJoinServer",
-          "server", "serverPort", "afterLaunch", "autoGameLanguage", "forceFullscreen"]
+          "server", "serverPort", "afterLaunch", "autoGameLanguage", "forceFullscreen", "language"]
         const values = await api.getSettings(keys)
         return keys.map(key => values[key])
       })()
 
-      if (cancelled) return
+      if (isCancelled()) return
 
       const authlibEnabled = authlibSetting === "true"
       const retroauthEnabled = retroauthSetting === "true"
@@ -145,6 +152,9 @@ export function SettingsPage({ initialTab = "game" }: { initialTab?: SettingsTab
         } else {
           setSelectedJavaPath(javaPathSetting)
         }
+      } else {
+        // После сброса путь к Java пуст — убираем прежнюю подпись в интерфейсе.
+        setSelectedJavaPath("")
       }
       setJavaArgs(javaArgsSetting ?? "")
       if (memoryMinSetting) setMemoryMin(memoryMinSetting)
@@ -156,16 +166,17 @@ export function SettingsPage({ initialTab = "game" }: { initialTab?: SettingsTab
       setShowSnapshot(showSnapshotSetting === "true")
       setUseBmclapi(useBmclapiSetting === "true")
       setAutoJoinServer(autoJoinServerSetting === "true")
-      if (serverSetting) setServerAddress(serverSetting)
+      setServerAddress(serverSetting ?? "")
       if (serverPortSetting) setServerPort(serverPortSetting)
       // Размер окна читается общей функцией: она же переводит прежние ключи.
       const resolution = await readGameResolution(api)
-      if (cancelled) return
+      if (isCancelled()) return
       setResWidth(String(resolution.width))
       setResHeight(String(resolution.height))
       setFullscreen(forceFullscreenSetting === "true")
-      if (afterLaunchSetting === "minimize" || afterLaunchSetting === "close") setAfterLaunch(afterLaunchSetting)
+      setAfterLaunch(afterLaunchSetting === "minimize" || afterLaunchSetting === "close" ? afterLaunchSetting : "nothing")
       setAutoGameLanguage(autoGameLanguageSetting === "true")
+      if (languageSetting) setSelectedLanguage(languageSetting)
       lastPersistedSettingsRef.current = {
         javaArgs: javaArgsSetting ?? "",
         memoryMin: memoryMinSetting ?? "512M",
@@ -184,14 +195,16 @@ export function SettingsPage({ initialTab = "game" }: { initialTab?: SettingsTab
       try {
         const root = await api.getInstancesRoot()
         const move = await api.getDataMoveStatus()
-        if (!cancelled) { setInstancesRoot(root ?? ""); setPendingDataRoot(move.pendingRoot ?? ""); setDataMoveError(move.error ?? "") }
+        if (!isCancelled()) { setInstancesRoot(root ?? ""); setPendingDataRoot(move.pendingRoot ?? ""); setDataMoveError(move.error ?? "") }
       } catch {}
       settingsHydratedRef.current = true
-    }
-
-    void loadSettings()
-    return () => { cancelled = true }
   }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    void loadSettings(() => cancelled)
+    return () => { cancelled = true }
+  }, [loadSettings])
 
   /** Единственная точка фактической записи настройки: обновляет снапшот и шлёт событие. */
   const flushSetting = useCallback((key: string, value: string) => {
@@ -203,7 +216,7 @@ export function SettingsPage({ initialTab = "game" }: { initialTab?: SettingsTab
 
   const persistSetting = useCallback((key: string, value: string) => {
     if (!settingsHydratedRef.current) return
-    if (isAndroidRenderer() && ["gameResolutionWidth", "gameResolutionHeight", "forceFullscreen", "memoryMin", "memoryMax", "memoryMode", "permGen", "javaArgs"].includes(key)) return
+    if (isAndroidRenderer() && ["gameResolutionWidth", "gameResolutionHeight", "forceFullscreen", "memoryMin", "memoryMax", "memoryMode", "permGen"].includes(key)) return
     if (lastPersistedSettingsRef.current[key] === value) return
     const pending = pendingSettingsRef.current[key]
     if (pending) {
@@ -217,6 +230,24 @@ export function SettingsPage({ initialTab = "game" }: { initialTab?: SettingsTab
       }, 250),
     }
   }, [flushSetting])
+
+  /** Сбрасывает только глобальные настройки и сразу обновляет локальное состояние. */
+  const resetSettings = useCallback(async () => {
+    // Отложенные записи не должны вернуть прежние значения после сброса.
+    for (const pending of Object.values(pendingSettingsRef.current)) {
+      window.clearTimeout(pending.timeoutId)
+    }
+    pendingSettingsRef.current = {}
+    const ok = await window.electrobunAPI?.resetSettings()
+    if (ok === false) throw new Error("SETTINGS_RESET_FAILED")
+    invalidateAndroidProfileCache()
+    try {
+      for (const key of RESET_LOCAL_STORAGE_KEYS) localStorage.removeItem(key)
+    } catch { /* localStorage может быть недоступен. */ }
+    await loadSettings()
+    // Фильтры версий (снапшоты/бета/альфа) слушают это событие и сразу обновят список.
+    window.dispatchEvent(new CustomEvent("launcher-setting-changed", { detail: { key: "", value: "" } }))
+  }, [loadSettings])
 
   // Уходим с вкладки (или закрываем окно) — дописываем несохранённые настройки.
   // Раньше таймеры debounce просто очищались: переключатель успевал отработать
@@ -318,9 +349,7 @@ export function SettingsPage({ initialTab = "game" }: { initialTab?: SettingsTab
   }
 
   const android = isAndroidRenderer()
-  const visibleTabs = settingsTabs.filter(tab => android
-    ? tab.id !== "java" && tab.id !== "ai" && tab.id !== "storage"
-    : !tab.id.startsWith("android-"))
+  const visibleTabs = visibleSettingsTabs(android)
 
   return (
     <div data-ui="settings-index-div-1" data-component="settings-page" id="settings-page" data-tab={activeSettingsTab} className="flex h-full min-h-0 flex-col">
@@ -382,6 +411,7 @@ export function SettingsPage({ initialTab = "game" }: { initialTab?: SettingsTab
             </section>
             </>}
 
+            {android && <SettingsAndroidDiscord />}
             <section data-ui="settings-index-section-2" data-settings-tone="blue" className="settings-color-panel space-y-4">
               <h3 data-ui="settings-index-h3-2" className="text-lg font-medium text-foreground flex items-center gap-2">
                 <IconCloud className="w-5 h-5 text-primary" strokeWidth={1.5} />
@@ -519,15 +549,9 @@ export function SettingsPage({ initialTab = "game" }: { initialTab?: SettingsTab
           </div>
         )}
 
-        {activeSettingsTab === "android-controls" && (
+        {(activeSettingsTab === "android-controls" || activeSettingsTab === "android-gamepad") && (
           <div data-settings-section="android-controls" className={`min-h-0 flex-1 space-y-6 overflow-y-auto ${SETTINGS_CONTENT_ENTER_DELAYED}`}>
             <SettingsAndroidControls />
-          </div>
-        )}
-
-        {activeSettingsTab === "android-gamepad" && (
-          <div data-settings-section="android-gamepad" className={`min-h-0 flex-1 space-y-6 overflow-y-auto ${SETTINGS_CONTENT_ENTER_DELAYED}`}>
-            <SettingsAndroidGamepad />
           </div>
         )}
 
@@ -539,7 +563,7 @@ export function SettingsPage({ initialTab = "game" }: { initialTab?: SettingsTab
 
         {activeSettingsTab === "java" && (
           <div data-ui="settings-index-div-21" data-settings-section="java" className="min-h-0 flex-1 overflow-y-auto">
-            <SettingsJava
+            {android ? <SettingsAndroidJava javaArgs={javaArgs} setJavaArgs={setJavaArgs} /> : <SettingsJava
               selectedJavaPath={selectedJavaPath}
               setSelectedJavaPath={setSelectedJavaPath}
               javaArgs={javaArgs}
@@ -552,7 +576,7 @@ export function SettingsPage({ initialTab = "game" }: { initialTab?: SettingsTab
               loadingJavaInstallations={loadingJavaInstallations}
               onPickJavaFile={handlePickJavaFile}
               onRefreshJava={() => void loadJavaInstallations(true)}
-            />
+            />}
           </div>
         )}
 
@@ -588,7 +612,7 @@ export function SettingsPage({ initialTab = "game" }: { initialTab?: SettingsTab
 
         {activeSettingsTab === "about" && (
           <div data-ui="settings-index-div-26" data-settings-section="about" className={`min-h-0 flex-1 overflow-y-auto space-y-8 ${SETTINGS_CONTENT_ENTER_DELAYED}`}>
-            <SettingsAbout t={t} />
+            <SettingsAbout t={t} resetCard={<SettingsResetCard onReset={resetSettings} />} />
 
           </div>
         )}

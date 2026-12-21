@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from "react"
-import { IconAdjustments, IconDeviceGamepad, IconDeviceGamepad2, IconLayoutGrid, IconCoffee, IconPalette, IconLanguage, IconInfoCircle, IconRobot, IconDatabase } from "@tabler/icons-react"
+import { IconAdjustments, IconDeviceGamepad, IconDeviceGamepad2, IconLayoutGrid, IconCoffee, IconPalette, IconLanguage, IconInfoCircle, IconRobotAi, IconDatabase } from "@tabler/icons-react"
 import type { SettingsTab } from "./types"
 
 const ICONS: Record<string, React.ComponentType<{ className?: string; strokeWidth?: number }>> = {
@@ -11,7 +11,7 @@ const ICONS: Record<string, React.ComponentType<{ className?: string; strokeWidt
   IconPalette,
   IconLanguage,
   IconInfoCircle,
-  IconRobot,
+  IconRobotAi,
   IconDatabase,
 }
 

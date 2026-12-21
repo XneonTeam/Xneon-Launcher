@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next"
-import { IconContract, IconExternalLink } from "@tabler/icons-react"
+import { IconCheck, IconContract, IconExternalLink } from "@tabler/icons-react"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 
 interface ServerEulaModalProps {
@@ -51,7 +51,7 @@ export function ServerEulaModal({ open, onAccept, onDecline }: ServerEulaModalPr
             onClick={onAccept}
             className="flex-1 px-4 py-2.5 rounded-xl text-sm font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-[0_0_15px_var(--glow-primary)] transition-all active:scale-[0.98]"
           >
-            {t("servers.eula.accept")}
+            <span className="inline-flex items-center justify-center gap-2"><IconCheck className="h-4 w-4 shrink-0" aria-hidden="true" />{t("servers.eula.accept")}</span>
           </button>
         </div>
       </DialogContent>

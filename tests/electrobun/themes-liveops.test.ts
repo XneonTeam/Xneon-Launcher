@@ -184,6 +184,7 @@ import { loadReactModule, reactNodes } from "../helpers/react-module.mjs"
       const { registerSettingsHandlers } = loadReactModule(new URL("../../electrobun/main/settings-handlers.ts", import.meta.url), {
         "../platform/ipc": { rpcRegistry: { handle: (key, handler) => handlers.set(key, handler) } },
         "../db": { dbHelpers: { getSetting: async key => values.get(key), setSetting: async (key, value) => values.set(key, value) } },
+        "../db/settings": { setSettings() {} },
         "./startup-theme": { writeStartupTheme() {} },
         "./runtime": { sendToRenderer: (channel, payload) => notifications.push([channel, payload]) },
         "./liveops": { selectLiveopsTheme: async ref => selections.push(ref) },
