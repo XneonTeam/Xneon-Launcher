@@ -268,6 +268,7 @@ installDesktopApi({
 
   // ── Settings ───────────────────────────────────────────
   getSetting: (key: string) => desktopRpc.invoke('settings:get', key) as Promise<string | undefined>,
+  resetSettings: () => desktopRpc.invoke('settings:reset') as Promise<boolean>,
   getSettings: (keys: string[]) => desktopRpc.invoke('settings:get-many', keys) as Promise<Record<string, string | undefined>>,
   setSetting: (key: string, value: string) => desktopRpc.invoke('settings:set', key,
     key === '_startupThemeSnapshot' && isAndroidRenderer() ? androidThemeSnapshot(value) : value) as Promise<void>,
@@ -357,6 +358,11 @@ installDesktopApi({
 
   // ── Java ───────────────────────────────────────────────
   detectJavaInstallations: (force?: boolean) => desktopRpc.invoke('java:detect', force) as Promise<JavaDetectResult[]>,
+  androidJavaList: invoke('android:java-list'),
+  androidDiscordStatus: invoke('android:discord-status'),
+  androidDiscordConfigure: invoke('android:discord-configure'),
+  androidJavaImport: invoke('android:java-import'),
+  androidJavaDelete: invoke('android:java-delete'),
   pickJavaFile: invoke('java:pick-file'),
   pickAgentJar: invoke('java:pick-agent-jar'),
 
@@ -418,7 +424,7 @@ installDesktopApi({
   cloudIsConnected: (providerId: string) => desktopRpc.invoke('cloud:is-connected', providerId) as Promise<boolean>,
   cloudDisconnect: (providerId: string) => desktopRpc.invoke('cloud:disconnect', providerId) as Promise<{ success: boolean; error?: string }>,
   cloudListFiles: (providerId: string, folderPath?: string) => desktopRpc.invoke('cloud:list-files', providerId, folderPath) as Promise<{ success: boolean; files?: Array<{ id: string; name: string; size: number; modifiedAt?: string; path: string; isDir: boolean; category?: string; themePreview?: import("@xnlc/types").Theme }>; error?: string }>,
-  cloudDownloadFile: (providerId: string, remotePath: string, localPath: string) => desktopRpc.invoke('cloud:download-file', providerId, remotePath, localPath) as Promise<{ success: boolean; localPath?: string; error?: string }>,
+  cloudDownloadFile: (providerId: string, remotePath: string, localPath: string) => desktopRpc.invoke('cloud:download-file', providerId, remotePath, localPath) as Promise<{ success: boolean; localPath?: string; error?: string; canceled?: boolean }>,
   cloudDeleteFile: (providerId: string, remotePath: string) => desktopRpc.invoke('cloud:delete-file', providerId, remotePath) as Promise<{ success: boolean; error?: string }>,
   cloudGetQuota: (providerId: string) => desktopRpc.invoke('cloud:get-quota', providerId) as Promise<{ used: number; total: number } | null>,
   cloudUploadBuild: (providerId: string, buildName: string, uploadId?: string, categories?: CloudUploadCategory[]) => desktopRpc.invoke('cloud:upload-build', providerId, buildName, uploadId, categories) as Promise<{ success: boolean; id?: string; name?: string; error?: string }>,

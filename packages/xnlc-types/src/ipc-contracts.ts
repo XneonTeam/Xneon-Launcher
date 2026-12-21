@@ -476,6 +476,7 @@ export interface IpcInvokeMap {
   "laby:apply": { args: [params: { hash: string; accountId: string; name?: string; slim?: boolean }]; return: LabyImportResult }
 
   // ── Avatar & Player Textures (Встроенный прокси) ──
+  "settings:reset": { args: []; return: boolean }
   "avatar:get-textures": { args: [username: string, options?: { uuid?: string; type?: string; randomuuid?: string }]; return: { SKIN?: { url: string }; CAPE?: { url: string } } | null }
   "avatar:get-head": { args: [options: { username: string; size?: number; uuid?: string; type?: string; randomuuid?: string }]; return: { success: boolean; dataUrl?: string; error?: string } }
   "avatar:get-skin": { args: [username: string, options?: { uuid?: string; type?: string; randomuuid?: string }]; return: { success: boolean; dataUrl?: string; error?: string } }
@@ -484,6 +485,11 @@ export interface IpcInvokeMap {
 
   // ── Java ──
   "java:detect": { args: [force?: boolean]; return: JavaDetectResult[] }
+  "android:java-list": { args: []; return: { name: string; version: string; major: number; managed: boolean; size: number }[] }
+  "android:discord-status": { args: []; return: { configured: boolean; connected: boolean } }
+  "android:discord-configure": { args: [token: string]; return: void }
+  "android:java-import": { args: []; return: string | null }
+  "android:java-delete": { args: [name: string]; return: boolean }
   "java:pick-file": { args: []; return: string | null }
 
   // ── Cloud (third-party providers) ──
@@ -747,6 +753,7 @@ export interface ElectrobunAPIExplicit {
   onMinecraftClose: (callback: (info: MinecraftCloseInfo) => void) => CleanupFn
 
   getSetting: (key: string) => Promise<string | undefined>
+  resetSettings: () => Promise<boolean>
   getSettings: (keys: string[]) => Promise<Record<string, string | undefined>>
   setSetting: (key: string, value: string) => Promise<void>
   importLayout: () => Promise<string | null>
@@ -784,6 +791,11 @@ export interface ElectrobunAPIExplicit {
   openLauncherFolder: (parts?: string[]) => Promise<{ name: string; directory: boolean }[] | void>
   openPath: (dirPath: string) => Promise<void>
   detectJavaInstallations: (force?: boolean) => Promise<JavaDetectResult[]>
+  androidJavaList: () => Promise<IpcInvokeMap["android:java-list"]["return"]>
+  androidDiscordStatus: () => Promise<IpcInvokeMap["android:discord-status"]["return"]>
+  androidDiscordConfigure: (token: string) => Promise<void>
+  androidJavaImport: () => Promise<string | null>
+  androidJavaDelete: (name: string) => Promise<boolean>
   pickJavaFile: () => Promise<string | null>
   /** JAR Java-агента для -javaagent сборки. */
   pickAgentJar: () => Promise<string | null>
@@ -883,7 +895,7 @@ export interface ElectrobunAPIExtra {
   cloudIsConnected: (providerId: string) => Promise<boolean>
   cloudDisconnect: (providerId: string) => Promise<{ success: boolean; error?: string }>
   cloudListFiles: (providerId: string, folderPath?: string) => Promise<{ success: boolean; files?: Array<{ id: string; name: string; size: number; modifiedAt?: string; path: string; isDir: boolean; category?: string; themePreview?: Theme; accountPreview?: import("./domain-types.js").CloudAccountPreview }>; error?: string }>
-  cloudDownloadFile: (providerId: string, remotePath: string, localPath: string) => Promise<{ success: boolean; localPath?: string; error?: string }>
+  cloudDownloadFile: (providerId: string, remotePath: string, localPath: string) => Promise<{ success: boolean; localPath?: string; error?: string; canceled?: boolean }>
   cloudDeleteFile: (providerId: string, remotePath: string) => Promise<{ success: boolean; error?: string }>
   cloudGetQuota: (providerId: string) => Promise<{ used: number; total: number } | null>
   cloudUploadTheme: (providerId: string, themeId: string, uploadId?: string) => Promise<{ success: boolean; id?: string; name?: string; error?: string }>
