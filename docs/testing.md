@@ -1,6 +1,6 @@
 # Проверки Xneon Launcher
 
-Нужен проектный Bun **1.4.4**. При clean checkout сначала:
+Нужен проектный Bun **1.5.0**. Desktop-приложение при этом использует runtime Bun 1.4.4, закреплённый Electrobun, поэтому тесты на Bun 1.5 не заменяют проверку упакованного приложения. При clean checkout сначала:
 
 ```bash
 bun install --frozen-lockfile

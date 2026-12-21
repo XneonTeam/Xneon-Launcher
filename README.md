@@ -118,7 +118,7 @@
 
 ## Быстрый старт
 
-Добавьте **Bun 1.4.4** и **Hutch 0.30.0** в PATH. Для стандартной Windows-сборки Electrobun нужны Windows PowerShell и 64-битный компилятор C# из .NET Framework 4.x; для дополнительного Windows-установщика — **NSIS 3** (`makensis` или `XNEON_MAKENSIS`). Приложение использует WebView2.
+Добавьте **Bun 1.5.0** и **Hutch 0.30.0** в PATH. Electrobun 2.0.9-beta.36 отдельно комплектует приложение Bun 1.4.4; версия инструмента сборки не меняет встроенный runtime. Для стандартной Windows-сборки Electrobun нужны Windows PowerShell и 64-битный компилятор C# из .NET Framework 4.x; для дополнительного Windows-установщика — **NSIS 3** (`makensis` или `XNEON_MAKENSIS`). Приложение использует WebView2.
 
 ```bash
 # Установка зависимостей
@@ -197,7 +197,7 @@ bun run dev           # сборка интерфейса и воркеров, �
 bun run build         # typecheck + сборка renderer и main
 bun run package       # Stable → release-electrobun/stable/
 bun run typecheck     # renderer + main tsconfig
-bun run test:desktop  # desktop-тесты под Bun 1.4.4
+bun run test:desktop  # desktop-тесты под Bun 1.5.0
 bun run test:offline  # воспроизводимый offline gate, без внешних сервисов
 ```
 
@@ -238,6 +238,8 @@ SQLite (`data.db`, драйвер `bun:sqlite`) хранит аккаунты и
 [GPL-3.0](LICENSE)
 
 Для распространения Android-версии выполните `bun run android:dist` (нужен Python 3.9+). Опубликуйте APK и соответствующий `*-sources.zip` вместе. [Изменения и инструкции по сборке](android/NOTICE.md).
+
+GitHub Actions прикладывает подписанный APK для Android ARM64 и архив исходников к Release и Pre-release. Для подписи настройте защищённое окружение `android-signing` с секретами `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` и переменной `ANDROID_CERT_SHA256` (отпечаток сертификата подписи). Используйте один и тот же ключ для всех выпусков. Для обновления скачайте новый APK и установите поверх предыдущего релизного APK; сборку с отладочной подписью так обновить нельзя.
 
 ## Благодарности
 

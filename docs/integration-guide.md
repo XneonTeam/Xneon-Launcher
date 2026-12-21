@@ -6,7 +6,7 @@
 
 ## Подготовка и проверка
 
-Нужны Bun **1.4.4**, Hutch **0.30.0** / Electrobun **2.0.7**. Используйте
+Нужны Bun **1.5.0** для разработки и сборки, Hutch **0.30.0** / Electrobun **2.0.9-beta.36**. Официальный devkit включает Bun **1.4.4**. Локальный форк **2.0.9-beta.39** для Windows x64 включает Bun **1.5.0**. Используйте
 `bun install --frozen-lockfile`. В монорепозитории пакеты связываются workspace,
 их `exports` указывают в `lib`, поэтому перед тестами нужна сборка зависимостей.
 
@@ -31,14 +31,16 @@
   tar.zst и update manifests не преобразуются в Electron-подобный набор;
   [сборки и проверки NSIS](platform-builds.md).
 
-Три workflow: `.github/workflows/ci.yml` (только проверки на PR/main/dispatch),
-`release.yml` (stable, тег `v1.2.3`) и `pre-release.yml` (canary, тег `v1.2.3-pre1`).
-Каждый релизный пайплайн — `tests → {build, build-linux, build-macos} → release` и собирает только свой канал.
+Четыре workflow: `.github/workflows/ci.yml` (только проверки на PR/main/dispatch),
+`release.yml` (stable, тег `v1.2.3`), `pre-release.yml` (canary, тег `v1.2.3-pre1`) и
+`android-release.yml` (Android arm64 APK + sources). Каждый релизный пайплайн —
+`tests → {build, build-linux, build-macos} → release` и собирает только свой канал.
 Публикация обоих каналов включает Windows x64 (NSIS + SDK + portable), Linux x64
-(Setup.tar.gz + deb/rpm/pacman/AppImage/tar.xz) и macOS arm64 (DMG). Каждая платформа
-подписывает свой Manifest v1 отдельным каталогом, затем `release` сливает их в
-`update-verified` и проверяет объединённый allowlist. Список платформ —
-`scripts/release-targets.ts`; он обязан совпадать с job-ами обоих workflow.
+(Setup.tar.gz + deb/rpm/pacman/AppImage/tar.xz), macOS arm64 (DMG) и Android arm64
+(APK + `-sources.zip`). Каждая платформа подписывает свой Manifest v1 отдельным
+каталогом, затем `release` сливает их в `update-verified` и проверяет объединённый
+allowlist. Список платформ — `scripts/release-targets.ts`; он обязан совпадать с
+job-ами workflow.
 Проверки `tests` и signing по-прежнему выполняются на Ubuntu.
 На PR и push main запускается один Linux job с quality/offline gates, бюджет — 15 минут.
 Формат `-preN` согласован с updater; stable-релиз не содержит canary-файлов и наоборот.
@@ -70,18 +72,21 @@ API, см. ниже):
 установленной и применяется установкой подписанного установщика другого канала из приложения.
 
 Поток обновления внутри канала: один Ed25519-ключ проверяет подписанный **Manifest v1**
-(`schemaVersion: 1`; одинаковые поля и подпись у Windows, Linux и macOS). Windows-клиент
+(`schemaVersion: 1`; одинаковые поля и подпись у Windows, Linux, macOS и Android). Windows-клиент
 читает совместимый алиас `<base>/<channel>-win-x64-update-v2.json` и `.sig`
 (`resolveVerifiedUpdate`), Unix — канонический
-`<base>/<channel>-<platform>-<arch>-update.json` и `.sig`. Оба имени публикуются
-байт-идентичными. Дальше Windows проверяет подпись, скачивает NSIS-установщик и сверяет
-его размер и SHA-256 с манифестом, затем применяет `/S --force-run`; нативное ядро
-Electrobun на Windows не используется, потому что требует установку в
-`%LOCALAPPDATA%\org.xneon.launcher\<channel>`. Unix — transactional helper с проверкой
-SHA-256, staging, атомарной подменой и health-подтверждением. Автоматического отката нет: при сбое helper
-останавливает новый процесс и фиксирует `failed`, а `previous`/`profile-backup`
-остаются для ручного восстановления. Формат манифеста един, реализации установки —
-платформенные.
+`<base>/<channel>-<platform>-<arch>-update.json` и `.sig`, Android — собственный
+`<base>/<channel>-android-arm64-update.json` и `.sig` с APK и `versionCode`. Оба имени
+публикуются байт-идентичными. Дальше Windows проверяет подпись, скачивает
+NSIS-установщик и сверяет его размер и SHA-256 с манифестом, затем применяет
+`/S --force-run`; нативное ядро Electrobun на Windows не используется, потому что
+требует установку в `%LOCALAPPDATA%\org.xneon.launcher\<channel>`. Unix — transactional
+helper с проверкой SHA-256, staging, атомарной подменой и health-подтверждением.
+Android скачивает APK, проверяет подпись, `versionCode`, размер, SHA-256 и ZIP-сигнатуру
+и передаёт его системному установщику через плагин `updater` (`FileProvider`), не
+перезапуская процесс. Автоматического отката нет: при сбое helper останавливает новый
+процесс и фиксирует `failed`, а `previous`/`profile-backup` остаются для ручного
+восстановления. Формат манифеста един, реализации установки — платформенные.
 Signer `scripts/sign-update-feed.ts` и проверка `scripts/verify-signed-update-feed.ts`
 общие для всех платформ; публикация Unix пока закрыта до реального E2E.
 Никакого temp-staging и перепроекции канала архива (`projectVerifiedArchive`) больше нет.
@@ -233,3 +238,29 @@ Share: домен — `packages/xnlc-share` (манифесты, ветки, с�
 Сохранение инкрементальное; immutable commits не копируются со всеми манифестами
 при каждой смене роли. Сетевое тело не держит metadata queue, но ACL, квоты и GC
 остаются в её критической секции. Полный GET сохраняет прежний контракт полной истории.
+
+## Локальный Electrobun на Windows x64
+
+В каталоге package форка MAINER4IK/electrobun-extended запустите `bun build.ts --release` на Bun 1.5.0.
+Укажите абсолютный путь к его `package/dist` в `HUTCH_ELECTROBUN_DEVKIT_ROOT` или одной
+строкой в локальном файле `.hutch/xneon-devkit.local`. Переменная имеет приоритет.
+CI и Android не читают локальный файл. Для возврата к официальной версии уберите
+переменную и выполните сборку с `XNEON_USE_UPSTREAM=1` и `XNEON_BUN_MODE=runtime`.
+
+Команда `bun run package` по умолчанию оставляет отдельный Bun и Resources/main.js.
+Для эксперимента с локальным форком задайте `XNEON_BUN_MODE` в процессе сборки.
+
+| Режим | Команда для загрузчика |
+| --- | --- |
+| compile | bun build --compile |
+| compile-trim | bun build --compile --trim |
+| aot | bun compile |
+| aot-trim | bun compile --trim с дополнительным входом app/bun/index.js |
+| aot-file | bun compile --no-compile-runtime, нужен тот же Bun для --aot-program-file |
+
+AOT использует `--aot-allow-code-from-disk` для внешних Worker и ресурсов.
+Код приложения в Worker остаётся на диске. Для автономных EXE загрузчик
+выделяет IPC-вход игрового worker. Экспериментальные режимы требуют исходников
+форка рядом с dist. Проверяйте результат командой `bun scripts/smoke-windows.ts`
+после stable-сборки. Она открывает тестовое окно с временным профилем и проверяет
+IPC, сохранение настройки и остановку игрового worker без запуска игры.
