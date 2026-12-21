@@ -6,6 +6,7 @@ import type { ElectrobunConfig } from "electrobun"
 import packageJson from "../../package.json"
 import * as appIdentity from "../../electrobun/main/app-identity"
 import * as appMeta from "../../lib/app-meta"
+import * as androidVersion from "../../lib/android-version"
 import * as repositoryIdentity from "../../electrobun/main/repository-identity"
 
 const root = path.resolve(import.meta.dir, "../..")
@@ -18,6 +19,7 @@ const localModules: Readonly<Record<string, unknown>> = Object.freeze({
   "./package.json": packageJson,
   "./electrobun/main/app-identity": appIdentity,
   "./lib/app-meta": appMeta,
+  "./lib/android-version": androidVersion,
   "./electrobun/main/repository-identity": repositoryIdentity,
 })
 

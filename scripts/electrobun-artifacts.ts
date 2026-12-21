@@ -130,7 +130,7 @@ export async function inspectElectrobunRelease(directory: string, options: Optio
     const updateBaseUrl = expectedUpdateBaseUrlFor(resolveRepositoryIdentity(), options.channel, value.version)
     assert.equal(local.baseUrl, options.platform === "win" ? updateBaseUrl : "", "Unexpected native update feed")
     for (const executable of ["launcher", "bun"]) validateNativeExecutable(tar(tarFile, bin + executable + (options.platform === "win" ? ".exe" : "")), options.platform, options.arch)
-    // 2.0.7 ищет updater в native core рядом с launcher (updaterNative.ts: exeDir), без библиотеки обновление не стартует.
+    // 2.0.9-beta.36 ищет updater в native core рядом с launcher (updaterNative.ts: exeDir), без библиотеки обновление не стартует.
     const core = options.platform === "win" ? "ElectrobunCore.dll" : "libElectrobunCore." + (options.platform === "macos" ? "dylib" : "so")
     validateNativeExecutable(tar(tarFile, bin + core), options.platform, options.arch)
     const main = tar(tarFile, resources + "app/bun/index.js").toString()

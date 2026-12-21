@@ -2,6 +2,7 @@ import type { ElectrobunConfig } from "electrobun"
 import packageJson from "./package.json"
 import { appIdentifier, portableAppIdentifier } from "./electrobun/main/app-identity"
 import { APP_NAME } from "./lib/app-meta"
+import { androidVersionCode } from "./lib/android-version"
 import { updateBaseUrls } from "./electrobun/main/repository-identity"
 
 const portable = process.env.XNEON_BUILD_PORTABLE === "1"
@@ -40,12 +41,14 @@ type AndroidBuildConfig = {
 const android = {
   backend: 'gradle',
   packageId: identifier,
+  ...(artifactChannel !== "dev" ? { versionCode: androidVersionCode(packageJson.version) } : {}),
   minSdk: 26,
-  // Bun-рантайм и native core форка собираются только под arm64.
+  // Bun-рантайм и native core форка собираются под arm64 (x86_64 — отдельной сборкой).
   abis: ["arm64-v8a"],
   icon: "build/icon.png",
   // `dist/index.html` копируется в `views/launcher/index.html`.
   startView: "launcher",
+  permissions: ["android.permission.REQUEST_INSTALL_PACKAGES"],
   // UI — десктопная сетка 1280px, пропорционально вписанная в экран;
   // в портрете она была бы нечитаемо мелкой, поэтому лаунчер альбомный.
   orientation: "landscape",
@@ -54,7 +57,8 @@ const android = {
   },
   capabilities: {
     layouts: { allow: ["saf:pick", "saf:open", "saf:read", "saf:write", "saf:close"], authorities: ["*"] },
-    minecraft: { allow: ["game-runtime:news-reader", "game-runtime:open-folder", "game-runtime:stage-documents", "game-runtime:launch", "game-runtime:controls", "game-runtime:device", "game-runtime:running", "game-runtime:status", "game-runtime:stop", "game-runtime:unpack-java"] },
+    minecraft: { allow: ["game-runtime:news-reader", "game-runtime:auth-browser", "game-runtime:open-folder", "game-runtime:stage-documents", "game-runtime:clipboard-files", "game-runtime:launch", "game-runtime:controls", "game-runtime:device", "game-runtime:running", "game-runtime:status", "game-runtime:stop", "game-runtime:unpack-java", "game-runtime:import-java", "game-runtime:delete-java", "game-runtime:create-shortcut", "game-runtime:pending-shortcut", "game-runtime:server-start", "game-runtime:server-status", "game-runtime:server-command", "game-runtime:server-kill", "game-runtime:server-metrics", "game-runtime:server-notify", "game-runtime:relay-service-start", "game-runtime:relay-service-stop"] },
+    updater: { allow: ["updater:status", "updater:install", "updater:openInstallSettings"] },
   },
   format: "apk",
 } satisfies AndroidBuildConfig
@@ -76,7 +80,8 @@ const build = {
   mainProcess: "bun",
   bun: { entrypoint: "electrobun/main/bootstrap.ts", external: ["bun:sqlite", "bun:ffi"], define: { XNEON_PORTABLE_BUILD: JSON.stringify(portable), XNEON_DEV_HMR: JSON.stringify(artifactChannel === "dev" && !portable && process.env.XNEON_DEV_HMR === "1"), XNLC_APPLICATION_USER_AGENT: JSON.stringify(`Xneon-Launcher/${packageJson.version}`) } },
   buildFolder: portable ? "build-electrobun/portable" : "build-electrobun",
-  artifactFolder: "release-electrobun/" + artifactChannel,
+  // Hutch заменяет весь каталог Desktop-артефактов; открытый в эмуляторе APK не должен лежать внутри.
+  artifactFolder: "release-electrobun/" + (process.env.XNLC_ANDROID_TARGET === "1" ? `android-${artifactChannel}` : artifactChannel),
   ...androidViews,
   copy: {
     dist: "views/launcher",
