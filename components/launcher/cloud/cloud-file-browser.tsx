@@ -233,16 +233,10 @@ export function CloudFileBrowser({ providerId, pendingThemeId, onPendingThemeHan
     } else if (isBuild || isServer) {
       setImportModalFile(file)
     } else {
-      const { dialog } = window as any
-      if (dialog?.showSaveDialog) {
-        const { canceled, filePath } = await dialog.showSaveDialog({ defaultPath: file.name })
-        if (!canceled && filePath) {
-          const result = await api.cloudDownloadFile(providerId, file.path, filePath)
-          if (!result.success) showAlert(result.error || t("cloud.errorDownload"))
-        }
-      } else {
-        showAlert(t("cloud.desktopOnly"))
-      }
+      // Диалог сохранения открывает main: на Android это SAF, а `window.dialog`
+      // в renderer не экспонируется.
+      const result = await api.cloudDownloadFile(providerId, file.path, "")
+      if (!result.canceled && !result.success) showAlert(result.error || t("cloud.errorDownload"))
     }
   }, [providerId, currentPath, addAccount, showAlert, importingTheme, t])
 

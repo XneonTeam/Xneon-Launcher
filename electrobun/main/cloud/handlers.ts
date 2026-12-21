@@ -5,7 +5,7 @@ import { createServerWithFiles } from "../mc-server-creation"
 import type { McServerRow } from "../../db/mc-servers"
 import { createArchive } from "./archive-builder"
 import { opFailure } from "../errors"
-import { rpcRegistry, shell, app } from "../../platform/desktop"
+import { rpcRegistry, shell, app, dialog } from "../../platform/desktop"
 import path from "path"
 import fs from "fs/promises"
 import { getProvider, listProviders, type CloudProviderId } from "./registry"
@@ -14,7 +14,7 @@ import { getBuildIntentPath, sanitizeFileName } from "../builds/helpers"
 import { isModpackInstalling } from "../builds/modpack-install"
 import { getMcServerDir } from "../paths"
 import { dbHelpers } from "../../db"
-import { sendToRenderer } from "../runtime"
+import { getMainWindow, sendToRenderer } from "../runtime"
 import { META_ICON_ENTRY, META_NAME_ENTRY } from "./archive-meta"
 import { BUILD_CATEGORY_DIRS, SERVER_CATEGORY_DIRS } from "./categories"
 import { archiveService } from "../archives/service"
@@ -221,7 +221,27 @@ export function registerCloudHandlers() {
   rpcRegistry.handle("cloud:download-file", async (_event, providerId: CloudProviderId, remotePath: string, localPath: string) => {
     try {
       const provider = getProvider(providerId)
-      return await provider.downloadFile(remotePath, localPath)
+      if (localPath) return await provider.downloadFile(remotePath, localPath)
+      // Пустой путь = показать системный диалог сохранения в main. На Android
+      // это SAF (`picked.write`), в отличие от renderer, где `window.dialog`
+      // не экспонируется.
+      const win = getMainWindow()
+      if (!win) return { success: false, error: "No active window" }
+      const name = sanitizeFileName(path.basename(remotePath)) || "download"
+      const picked = await dialog.showSaveDialog(win, { defaultPath: name })
+      if (picked.canceled || !picked.filePath) return { success: false, canceled: true }
+      // Скачиваем во временный файл: при ошибке провайдера не остаётся пустой
+      // выбранный документ, а SAF публикует только готовый файл.
+      const temporary = await fs.mkdtemp(path.join(app.getPath("temp"), "xneon-cloud-download-"))
+      try {
+        const staged = path.join(temporary, name)
+        const result = await provider.downloadFile(remotePath, staged)
+        if (!result.success) return result
+        await picked.write(file => fs.copyFile(staged, file))
+        return { ...result, localPath: picked.filePath }
+      } finally {
+        await fs.rm(temporary, { recursive: true, force: true }).catch(() => {})
+      }
     } catch (e) {
       return opFailure(e)
     }
