@@ -1,10 +1,11 @@
 import assert from "node:assert/strict"
 import type { KeyObject } from "node:crypto"
+import { androidVersionCode } from "../../lib/android-version"
 import { appIdentifier } from "./app-identity"
 import { authenticateUpdateDocument, readUpdateSignature } from "./authenticated-update-document"
 
 /**
- * Единый Manifest v1 для Windows, Linux и macOS.
+ * Единый Manifest v1 для Windows, Linux, macOS и Android.
  *
  * Формат документа один: `schemaVersion` всегда 1, состав полей одинаков, подпись —
  * Ed25519 по исходным bytes. Платформенные updater-ы остаются разными: этот модуль
@@ -12,11 +13,14 @@ import { authenticateUpdateDocument, readUpdateSignature } from "./authenticated
  */
 
 export type UpdateChannel = "stable" | "canary"
-export type UpdatePlatform = "win" | "linux" | "macos"
+export type DesktopUpdatePlatform = "win" | "linux" | "macos"
+export type UpdatePlatform = DesktopUpdatePlatform | "android"
 export type UpdateArch = "x64" | "arm64"
 export type LinuxDistribution = "appimage" | "deb" | "rpm" | "pacman" | "tar-xz"
 
-export type UpdateTarget = { channel: UpdateChannel; platform: UpdatePlatform; arch: UpdateArch }
+export type DesktopUpdateTarget = { channel: UpdateChannel; platform: DesktopUpdatePlatform; arch: UpdateArch }
+export type AndroidUpdateTarget = { channel: UpdateChannel; platform: "android"; arch: "arm64" }
+export type UpdateTarget = DesktopUpdateTarget | AndroidUpdateTarget
 /** Архитектуры закреплены за платформами: у Unix нет Windows-набора arch. */
 export type UnixUpdateTarget =
   | { channel: UpdateChannel; platform: "linux"; arch: "x64" }
@@ -25,7 +29,7 @@ export type UnixUpdateTarget =
 export type UpdateFile = { file: string; downloadSize: number; downloadSha256: string }
 export type UpdateArtifact = UpdateFile & { tarSize: number; tarSha256: string }
 export type UpdateInstaller = { file: string; size: number; sha256: string }
-export type UpdateManifest = UpdateTarget & {
+export type UpdateManifest = DesktopUpdateTarget & {
   schemaVersion: 1
   identifier: string
   version: string
@@ -42,6 +46,14 @@ export type UnixUpdateManifest = UnixUpdateTarget & {
   hash: string
   artifact: UpdateArtifact
   distributions: Partial<Record<LinuxDistribution, UpdateFile>>
+}
+export type AndroidUpdateManifest = AndroidUpdateTarget & {
+  schemaVersion: 1
+  identifier: string
+  version: string
+  hash: string
+  versionCode: number
+  artifact: UpdateFile
 }
 
 /** Совпадает с прежним лимитом Windows/Unix transport. */
@@ -83,6 +95,10 @@ export function updateInstallerName(version: string) {
   return `xneon-launcher-${version}-win-x64.exe`
 }
 
+export function androidArtifactName(version: string) {
+  return `xneon-launcher-${version}-android-arm64.apk`
+}
+
 function releaseVersion(value: unknown): number[] {
   const match = typeof value === "string" ? versionPattern.exec(value) : null
   if (!match || match[0] !== value) throw new Error("Invalid update version")
@@ -101,7 +117,7 @@ export function isPrereleaseVersion(version: unknown) {
   return /-(?:pre|beta)\d+$/.test(version as string)
 }
 
-function assertTarget(target: UpdateTarget) {
+function assertTarget(target: UpdateTarget): asserts target is DesktopUpdateTarget {
   assert.ok((target.platform === "win" && target.arch === "x64") ||
     (target.platform === "linux" && target.arch === "x64") ||
     (target.platform === "macos" && target.arch === "arm64"), "Unsupported update target")
@@ -115,7 +131,7 @@ function downloadMetadata(value: any, file: string): UpdateFile {
   return { file, downloadSize: value.downloadSize, downloadSha256: value.downloadSha256 }
 }
 
-function artifactMetadata(value: any, target: UpdateTarget): UpdateArtifact {
+function artifactMetadata(value: any, target: DesktopUpdateTarget): UpdateArtifact {
   const expected = nativeArchiveName(target)
   // Windows исторически принимает любое имя канала/платформы; Unix закреплён на точном.
   const nameOk = target.platform === "win"
@@ -195,4 +211,39 @@ export function verifySignedUnixUpdateManifest(bytes: Buffer, envelopeBytes: Buf
   trustedKeys: Readonly<Record<string, string>>, expected: UnixUpdateTarget): UnixUpdateManifest {
   const { signature, publicKey } = readUpdateSignature(envelopeBytes, trustedKeys)
   return verifyUnixUpdateManifest(bytes, signature, publicKey, expected)
+}
+
+function assertAndroidTarget(target: AndroidUpdateTarget) {
+  assert.ok(target.platform === "android" && target.arch === "arm64", "Unsupported update target")
+  assert.ok(target.channel === "stable" || target.channel === "canary", "Invalid update channel")
+}
+
+/**
+ * Политика Android-канала: подписывается точный APK и его versionCode. Клиент
+ * не сравнивает hash установленной сборки с манифестом: APK пересобирается с
+ * новым versionCode, а подлинность обеспечивает Ed25519.
+ */
+export function verifyAndroidUpdateManifest(bytes: Buffer, signature: Buffer, publicKey: KeyObject, expected: AndroidUpdateTarget): AndroidUpdateManifest {
+  assertAndroidTarget(expected)
+  const value = authenticateUpdateDocument(bytes, signature, publicKey)
+  assert.ok(value.schemaVersion === 1 && value.identifier === appIdentifier &&
+    value.platform === expected.platform && value.arch === expected.arch && value.channel === expected.channel,
+    "Update manifest does not match the installed package")
+  compareReleaseVersions(value.version, "0.0.0")
+  assert.ok(typeof value.hash === "string" && /^[a-z0-9]{1,64}$/.test(value.hash), "Invalid update build hash")
+  assert.ok(Number.isSafeInteger(value.versionCode) && value.versionCode === androidVersionCode(value.version), "Invalid update version code")
+  assert.ok(value.installer === undefined && value.distributions === undefined, "Unsupported Android update manifest fields")
+  assert.ok(value.artifact && typeof value.artifact === "object" && !Array.isArray(value.artifact) &&
+    value.artifact.tarSize === undefined && value.artifact.tarSha256 === undefined, "Invalid Android update artifact")
+  const artifact = downloadMetadata(value.artifact, androidArtifactName(value.version))
+  return {
+    schemaVersion: 1, identifier: appIdentifier, channel: expected.channel, platform: "android", arch: "arm64",
+    version: value.version, hash: value.hash, versionCode: value.versionCode, artifact,
+  }
+}
+
+export function verifySignedAndroidUpdateManifest(bytes: Buffer, envelopeBytes: Buffer,
+  trustedKeys: Readonly<Record<string, string>>, expected: AndroidUpdateTarget): AndroidUpdateManifest {
+  const { signature, publicKey } = readUpdateSignature(envelopeBytes, trustedKeys)
+  return verifyAndroidUpdateManifest(bytes, signature, publicKey, expected)
 }

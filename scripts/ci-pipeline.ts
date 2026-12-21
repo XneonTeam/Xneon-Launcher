@@ -1,13 +1,16 @@
 import assert from "node:assert/strict"
-import { appendFile, copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises"
+import { appendFile, copyFile, lstat, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import packageJson from "../package.json"
 import { inspectElectrobunRelease, nativeArtifactNames } from "./electrobun-artifacts"
 import { verifySignedUpdateFeed } from "./verify-signed-update-feed"
-import { compatibilityManifestFileName, manifestFileName, updateInstallerName, type UpdateTarget } from "../electrobun/main/update-manifest"
+import {
+  UPDATE_MAX_BYTES, androidArtifactName, compatibilityManifestFileName, manifestFileName, updateInstallerName,
+  type UpdateTarget,
+} from "../electrobun/main/update-manifest"
 import { linuxPackageNames } from "./package-linux"
 import { checksumText, verifyChecksums } from "./artifact-checksums"
-import { releaseTargets } from "./release-targets"
+import { releaseTargets, type ReleaseTarget } from "./release-targets"
 import { normalizeRepositoryIdentity } from "../lib/repository-identity"
 import { repositoryFromEnvironment, resolveRepositoryIdentity } from "./repository-identity"
 export { checksumText, verifyChecksums }
@@ -24,7 +27,13 @@ function currentRepository(): string {
 }
 // Опубликованная матрица. Тот же список обязан повторяться в обоих workflow.
 const targets = releaseTargets
-const hasLinux = targets.some(target => target.platform === "linux")
+type DesktopReleaseTarget = ReleaseTarget & { platform: "win" | "linux" | "macos" }
+const desktopTargets = targets.filter((target): target is DesktopReleaseTarget => target.platform !== "android")
+const hasLinux = desktopTargets.some(target => target.platform === "linux")
+const hasAndroid = targets.some(target => target.platform === "android")
+const androidReleaseDirectory = "android-release"
+const androidSourcesName = (version: string) => `xneon-launcher-${version}-android-arm64-sources.zip`
+const androidTarget = (version: string): UpdateTarget => ({ channel: releaseChannel(version), platform: "android", arch: "arm64" })
 
 export type ReleaseChannel = "stable" | "canary"
 
@@ -94,7 +103,7 @@ export async function guardReleaseTag() {
 
 const nativeSets = (version: string) => {
   const channel = releaseChannel(version)
-  return targets.map(target => ({
+  return desktopTargets.map(target => ({
     platform: target.platform,
     arch: target.arch,
     channel,
@@ -131,18 +140,40 @@ export async function verifyLinuxPackages(directory: string, version: string) {
   }
 }
 
+/** Перепроверка Android release: APK, исходники и checksums. */
+export async function checkAndroidRelease(directory: string, version: string) {
+  const apk = androidArtifactName(version), sources = androidSourcesName(version), names = [apk, sources]
+  const present = (await readdir(directory)).sort()
+  const checksums = present.includes("SHA256SUMS.txt")
+  assert.deepEqual(present, [...names, ...(checksums ? ["SHA256SUMS.txt"] : [])].sort(), "Unexpected Android release files")
+  if (checksums) await verifyChecksums(directory, names)
+  const packageInfo = await lstat(path.join(directory, apk))
+  assert.ok(packageInfo.isFile() && !packageInfo.isSymbolicLink() && packageInfo.size > 1024 ** 2 && packageInfo.size <= UPDATE_MAX_BYTES,
+    "Invalid Android APK size")
+  const sourcesInfo = await lstat(path.join(directory, sources))
+  assert.ok(sourcesInfo.isFile() && !sourcesInfo.isSymbolicLink() && sourcesInfo.size > 0 && sourcesInfo.size <= UPDATE_MAX_BYTES,
+    "Invalid Android sources size")
+  for (const name of names) {
+    const head = Buffer.from(await Bun.file(path.join(directory, name)).slice(0, 4).arrayBuffer())
+    assert.ok(head.length === 4 && head.readUInt32BE(0) === 0x504b0304, "Expected an APK/ZIP archive: " + name)
+  }
+  return names
+}
+
 /** Перепроверка скачанных artifacts перед передачей в signing step. */
 export async function checkCandidates(input: string, version: string) {
   const sets = nativeSets(version)
   const directories = sets.map(options => `native-${options.platform}-${options.arch}-${options.channel}`)
   assert.deepEqual((await readdir(input)).sort(), [...directories,
     ...(hasPortable(version) ? ["native-win-x64-portable"] : []),
-    ...(hasLinux ? [linuxPackagesDirectory] : [])].sort(), "Unexpected artifact containers")
+    ...(hasLinux ? [linuxPackagesDirectory] : []),
+    ...(hasAndroid ? [androidReleaseDirectory] : [])].sort(), "Unexpected artifact containers")
   for (const [index, options] of sets.entries()) {
     await inspectElectrobunRelease(path.join(input, directories[index]), { ...options, requireChecksums: true })
   }
   if (hasPortable(version)) await verifyChecksums(path.join(input, "native-win-x64-portable"), [portableName(version)])
   if (hasLinux) await verifyLinuxPackages(path.join(input, linuxPackagesDirectory), version)
+  if (hasAndroid) await checkAndroidRelease(path.join(input, androidReleaseDirectory), version)
 }
 
 export function publishedArtifactName(file: string, version: string): string {
@@ -157,14 +188,21 @@ export function publishedArtifactName(file: string, version: string): string {
 
 export function publicationNames(version: string, patches: string[] = []) {
   const channel = releaseChannel(version)
-  for (const name of patches) assert.match(name, new RegExp(`^${channel}-(?:${targets.map(target => `${target.platform}-${target.arch}`).join("|")})-[a-z0-9]+\\.patch$`))
+  for (const name of patches) assert.match(name, new RegExp(`^${channel}-(?:${desktopTargets.map(target => `${target.platform}-${target.arch}`).join("|")})-[a-z0-9]+\\.patch$`))
+  const android = androidTarget(version)
   return [...nativeSets(version).flatMap(options => nativeArtifactNames(options).map(file => publishedArtifactName(file, version))),
     ...(hasPortable(version) ? [portableName(version)] : []),
     ...(hasLinux ? linuxPackageNames(version) : []),
     ...nativeSets(version).flatMap(options => {
       const target: UpdateTarget = { channel: options.channel, platform: options.platform, arch: options.arch }
       return [manifestFileName(target) + ".sig", compatibilityManifestFileName(target) + ".sig"]
-    }), ...patches].sort()
+    }),
+    ...(hasAndroid ? [
+      androidArtifactName(version), androidSourcesName(version),
+      manifestFileName(android), manifestFileName(android) + ".sig",
+      compatibilityManifestFileName(android), compatibilityManifestFileName(android) + ".sig",
+    ] : []),
+    ...patches].sort()
 }
 
 /** Повторно проверяет плоский release allowlist, trusted signatures и исходный SDK payload. */
@@ -200,6 +238,15 @@ export async function verifyPublication(directory: string, version: string) {
       if (options.platform === "linux") names.push(...linuxPackageNames(version))
       for (const name of names) await copyFile(path.join(directory, name), path.join(signed, name))
     }
+    if (hasAndroid) {
+      const target = androidTarget(version)
+      targets.push(target)
+      for (const name of [manifestFileName(target), manifestFileName(target) + ".sig",
+        compatibilityManifestFileName(target), compatibilityManifestFileName(target) + ".sig",
+        androidArtifactName(version)]) {
+        await copyFile(path.join(directory, name), path.join(signed, name))
+      }
+    }
     await verifySignedUpdateFeed(signed, version, targets)
   } finally { await rm(scratch, { recursive: true, force: true }) }
   return names
@@ -211,7 +258,8 @@ export async function assemblePublication(input: string, output: string, version
   const directories = sets.map(options => `native-${options.platform}-${options.arch}-${options.channel}`)
   assert.deepEqual((await readdir(input)).sort(), [...directories,
     ...(hasPortable(version) ? ["native-win-x64-portable"] : []),
-    ...(hasLinux ? [linuxPackagesDirectory] : []), "update-verified"].sort(), "Unexpected artifact containers")
+    ...(hasLinux ? [linuxPackagesDirectory] : []),
+    ...(hasAndroid ? [androidReleaseDirectory] : []), "update-verified"].sort(), "Unexpected artifact containers")
   await mkdir(output)
   for (const [index, options] of sets.entries()) {
     const source = path.join(input, directories[index])
@@ -228,26 +276,35 @@ export async function assemblePublication(input: string, output: string, version
     await verifyLinuxPackages(packages, version)
     for (const name of linuxPackageNames(version)) await copyFile(path.join(packages, name), path.join(output, name))
   }
+  if (hasAndroid) {
+    const android = path.join(input, androidReleaseDirectory)
+    for (const name of await checkAndroidRelease(android, version)) await copyFile(path.join(android, name), path.join(output, name))
+  }
   const signed = path.join(input, "update-verified")
   assert.ok((await readdir(signed)).includes("SHA256SUMS.txt"), "Missing signed transport checksums")
   const targets: UpdateTarget[] = sets.map(options => ({ channel: options.channel, platform: options.platform, arch: options.arch }))
+  if (hasAndroid) targets.push(androidTarget(version))
   const originals = new Map<string, Record<string, unknown>>()
-  for (const target of targets) {
+  for (const target of targets.filter(target => target.platform !== "android")) {
     const current = JSON.parse(await readFile(path.join(output, compatibilityManifestFileName(target)), "utf8"))
     originals.set(manifestFileName(target), current)
     originals.set(compatibilityManifestFileName(target), current)
   }
+  const androidManifests = new Set(hasAndroid
+    ? [manifestFileName(androidTarget(version)), compatibilityManifestFileName(androidTarget(version))]
+    : [])
   const signedFiles = await verifySignedUpdateFeed(signed, version, targets)
   for (const file of signedFiles) {
     if (/-(?:update|update-v2)\.json$/.test(file)) {
       const original = originals.get(file)
-      assert.ok(original, "Signed manifest has no native counterpart: " + file)
-      const current = JSON.parse(await readFile(path.join(signed, file), "utf8"))
-      const { downloadSize, downloadSha256, ...artifact } = current.artifact
-      const comparable = { ...current, artifact }
-      // Подписанный v1 расширяет native-документ только transport-полями; всё, что
-      // native объявил сам, обязано совпасть байт-в-байт после снятия подписи.
-      for (const key of Object.keys(original)) assert.deepEqual(comparable[key], original[key], "Signing changed native manifest field: " + key)
+      if (original) {
+        const current = JSON.parse(await readFile(path.join(signed, file), "utf8"))
+        const { downloadSize, downloadSha256, ...artifact } = current.artifact
+        const comparable = { ...current, artifact }
+        // Подписанный v1 расширяет native-документ только transport-полями; всё, что
+        // native объявил сам, обязано совпасть байт-в-байт после снятия подписи.
+        for (const key of Object.keys(original)) assert.deepEqual(comparable[key], original[key], "Signing changed native manifest field: " + key)
+      } else assert.ok(androidManifests.has(file), "Signed manifest has no native counterpart: " + file)
     } else if (!file.endsWith(".sig")) {
       assert.equal(await checksumText(output, [file]), await checksumText(signed, [file]), "Signing changed publication bytes")
     }

@@ -8,8 +8,8 @@ import { signUpdateFeed } from "./update-feed"
 
 const [channel, input, output, platform = "win", arch = "x64", packages] = Bun.argv.slice(2)
 assert.ok((channel === "stable" || channel === "canary") && input && output && path.resolve(input) !== path.resolve(output),
-  "Usage: sign-update-feed <stable|canary> <candidate> <new-output> [win|linux|macos] [x64|arm64] [packages]")
-assert.ok(platform === "win" && arch === "x64" || platform === "linux" && arch === "x64" || platform === "macos" && arch === "arm64",
+  "Usage: sign-update-feed <stable|canary> <candidate> <new-output> [win|linux|macos|android] [x64|arm64] [packages]")
+assert.ok(platform === "win" && arch === "x64" || platform === "linux" && arch === "x64" || platform === "macos" && arch === "arm64" || platform === "android" && arch === "arm64",
   "Unsupported update platform/architecture")
 assert.equal(channel === "canary", packageJson.version.includes("-"), "Signing channel must match the package version")
 assert.ok(platform === "linux" ? !!packages : !packages, "Only Linux signing accepts a distribution packages directory")

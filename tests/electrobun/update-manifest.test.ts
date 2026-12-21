@@ -3,9 +3,10 @@
 import assert from "node:assert/strict"
 import { test } from "bun:test"
 import { generateKeyPairSync, sign } from "node:crypto"
-import { verifySignedUnixUpdateManifest } from "../../electrobun/main/update-manifest"
+import { verifySignedAndroidUpdateManifest, verifySignedUnixUpdateManifest, verifySignedUpdateManifest } from "../../electrobun/main/update-manifest"
 import { verifySignedWindowsUpdateManifest, verifyWindowsUpdateManifest } from "../../electrobun/main/verified-update-manifest"
 import { appIdentifier } from "../../electrobun/main/app-identity"
+import { androidVersionCode } from "../../lib/android-version"
 
 const { publicKey, privateKey } = generateKeyPairSync("ed25519")
 const keys = { fixture: publicKey.export({ type: "spki", format: "pem" }).toString() }
@@ -112,4 +113,51 @@ test("identity, версия, artifact и distributions проверяются �
   assert.throws(() => checkWindows({ channel: "canary" }), /installed package/)
   assert.throws(() => checkWindows({ identifier: "com.xneonlauncher.app" }), /installed package/)
   assert.throws(() => checkWindows({ artifact: { file: windows.artifact.file } }), /artifact metadata/)
+})
+
+const androidTarget = { channel: "stable" as const, platform: "android" as const, arch: "arm64" as const }
+
+function androidDocument(channel: "stable" | "canary" = "stable", version = channel === "stable" ? "1.0.9" : "1.0.9-pre1") {
+  return { schemaVersion: 1, identifier: appIdentifier, channel, platform: "android", arch: "arm64",
+    version, hash: "new123", versionCode: androidVersionCode(version),
+    artifact: { file: `xneon-launcher-${version}-android-arm64.apk`, downloadSize: 100, downloadSha256: "a".repeat(64) } }
+}
+
+function androidCheck(value: unknown, channel: "stable" | "canary" = "stable") {
+  const [bytes, envelope] = signed(value)
+  return verifySignedAndroidUpdateManifest(bytes, envelope, keys, { channel, platform: "android", arch: "arm64" })
+}
+
+test("Manifest v1 Android: APK, versionCode и запрет desktop-полей", () => {
+  for (const channel of ["stable", "canary"] as const) {
+    const value = androidDocument(channel)
+    assert.deepEqual(androidCheck(value, channel), value, channel)
+  }
+  const extended = { ...androidDocument(), futureField: { enabled: true }, artifact: { ...androidDocument().artifact, future: true } }
+  assert.deepEqual(androidCheck(extended), androidDocument(), "Неизвестные поля Android-манифеста совместимы")
+
+  // Android не связывает канал с prerelease-версией: versionCode задаёт порядок установки.
+  assert.equal(androidCheck(androidDocument("stable", "1.0.9-pre1"), "stable").version, "1.0.9-pre1")
+  assert.equal(androidCheck(androidDocument("canary", "1.0.9"), "canary").version, "1.0.9")
+
+  for (const patch of [{ schemaVersion: 2 }, { identifier: "other.app" }, { platform: "win" }, { arch: "x64" },
+    { channel: "canary" }, { version: "invalid" }, { versionCode: 1 }, { hash: "../other" },
+    { installer: { file: "xneon-launcher-1.0.9-win-x64.exe", size: 10, sha256: "a".repeat(64) } },
+    { distributions: {} }]) {
+    assert.throws(() => androidCheck({ ...androidDocument(), ...patch }), undefined, JSON.stringify(patch))
+  }
+  for (const patch of [{ file: "../payload.apk" }, { file: "xneon-launcher-1.0.9-win-x64.apk" },
+    { tarSize: 100 }, { tarSha256: "a".repeat(64) }, { downloadSize: 0 }, { downloadSha256: "bad" }]) {
+    const value = androidDocument()
+    assert.throws(() => androidCheck({ ...value, artifact: { ...value.artifact, ...patch } }), undefined, JSON.stringify(patch))
+  }
+
+  const value = androidDocument(), [, envelope] = signed(value)
+  assert.throws(() => verifySignedAndroidUpdateManifest(Buffer.from(JSON.stringify({ ...value, versionCode: value.versionCode + 1 })),
+    envelope, keys, androidTarget), /signature/)
+  const [foreignBytes, foreignEnvelope] = signed(value, other.privateKey)
+  assert.throws(() => verifySignedAndroidUpdateManifest(foreignBytes, foreignEnvelope, keys, androidTarget), /signature/)
+  // Десктопная проверка не принимает Android-цель и Android-документ.
+  const [bytes, ownEnvelope] = signed(value)
+  assert.throws(() => verifySignedUpdateManifest(bytes, ownEnvelope, keys, androidTarget), /Unsupported update target/)
 })

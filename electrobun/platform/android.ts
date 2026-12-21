@@ -63,10 +63,8 @@ export function androidLauncherDataRoot(
  * Значения — причины отказа, их можно показать пользователю.
  */
 export const androidLimitations = {
-  serverHosting:
-    "Local Minecraft servers cannot run on Android: the app cannot start a Java process.",
   updater:
-    "Launcher updates are handled by the Android distribution channel, not by the in-app updater.",
+    "Launcher updates on Android are distributed as signed APKs and installed by the system package installer.",
   nestedWebview:
     "Nested webviews are not available on Android: the app has a single system WebView.",
   javaDiscovery:

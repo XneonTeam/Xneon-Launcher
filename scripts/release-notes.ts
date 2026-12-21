@@ -25,7 +25,7 @@ interface PublicationLayout {
 function publicationLayout(version: string, repository: string): PublicationLayout {
   const names = publicationNames(version)
   const base = `https://github.com/${repository}/releases/download/v${version}/`
-  const groups: Record<string, string[]> = { Windows: [], macOS: [], Linux: [] }
+  const groups: Record<string, string[]> = { Windows: [], macOS: [], Linux: [], Android: [] }
   const technical: string[] = []
   const ordered = [...names].sort((a, b) => Number(!a.endsWith('.exe')) - Number(!b.endsWith('.exe')) || a.localeCompare(b))
   for (const file of ordered) {
@@ -40,6 +40,8 @@ function publicationLayout(version: string, repository: string): PublicationLayo
     else if (file.endsWith(".dmg")) [platform, label, logo] = ["macOS", `DMG-${file.includes("arm64") ? "Apple_Silicon" : "Intel_x64"}`, "apple"]
     else if (/\.(?:deb|rpm|pacman|AppImage|xz)$/.test(file)) [platform, label, logo] = ["Linux", `${file.endsWith('.tar.xz') ? 'tar.xz' : file.split('.').pop()}-x64`, "linux"]
     else if (file.endsWith("-setup.tar.gz")) [platform, label, logo] = ["Linux", "SDK_Setup-x64", "linux"]
+    else if (file.endsWith("-android-arm64.apk")) [platform, label, logo] = ["Android", "APK-arm64", "android"]
+    else if (file.endsWith("-android-arm64-sources.zip")) { technical.push(file); continue }
     else { technical.push(file); continue }
     groups[platform].push(`[![${label}](https://img.shields.io/badge/${label}-2d7d9a?logo=${logo})](${base}${file})`)
   }

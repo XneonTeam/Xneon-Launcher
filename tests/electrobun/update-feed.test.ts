@@ -5,8 +5,10 @@ import { test } from "bun:test"
 import { generateKeyPairSync, sign } from "node:crypto"
 import { installedPreference, isAllowedUpdateRedirect, isNewerRelease, manifestUrls, releaseChannelOf } from "../../electrobun/main/verified-update-feed"
 import { isTrustedUnixUpdateBase, resolveVerifiedUnixUpdate, unixManifestUrls } from "../../electrobun/main/unix-update-feed"
+import { androidManifestUrls, isTrustedAndroidUpdateBase, resolveVerifiedAndroidUpdate } from "../../electrobun/main/android-update-feed"
 import { repository, updateBaseUrls } from "../../electrobun/main/repository-identity"
 import { appIdentifier } from "../../electrobun/main/app-identity"
+import { androidVersionCode } from "../../lib/android-version"
 
 const { publicKey, privateKey } = generateKeyPairSync("ed25519")
 const keys = { fixture: publicKey.export({ type: "spki", format: "pem" }).toString() }
@@ -69,4 +71,50 @@ test("скачивание Unix-обновления принимает толь
   assert.equal(isTrustedUnixUpdateBase(unixManifestUrls({ ...target, channel: "canary" }, "1.0.9-pre1").base, "canary", "1.0.9-pre1"), true)
   assert.equal(isTrustedUnixUpdateBase(`https://github.com/${repository}/releases/download/v1.0.8`, "canary", "1.0.9-pre1"), false)
   assert.equal(isTrustedUnixUpdateBase(`http://github.com/${repository}/releases/latest/download`, "stable", "1.0.8"), false)
+})
+
+test("Android feed: APK-манифест, versionCode, canary discovery и безопасный base URL", async () => {
+  const androidTarget = { platform: "android" as const, arch: "arm64" as const, channel: "stable" as const }
+  const androidResponses = (version = "1.0.9", channel = "stable") => {
+    const bytes = Buffer.from(JSON.stringify({
+      schemaVersion: 1, identifier: appIdentifier, platform: "android", arch: "arm64", channel, version,
+      hash: "a".repeat(64), versionCode: androidVersionCode(version),
+      artifact: { file: `xneon-launcher-${version}-android-arm64.apk`, downloadSize: 100, downloadSha256: "b".repeat(64) },
+    }))
+    const envelope = Buffer.from(JSON.stringify({ keyId: "fixture", signature: sign(null, bytes, privateKey).toString("base64") }))
+    return { request: async (url: string) => new Response(url.endsWith(".sig") ? envelope : bytes), keys }
+  }
+
+  assert.equal(androidManifestUrls(androidTarget).manifestUrl, updateBaseUrls.stable + "/stable-android-arm64-update.json")
+  assert.equal(androidManifestUrls(androidTarget).signatureUrl, updateBaseUrls.stable + "/stable-android-arm64-update.json.sig")
+  const canaryTarget = { ...androidTarget, channel: "canary" as const }
+  assert.equal(androidManifestUrls(canaryTarget, "1.0.9-pre1").manifestUrl,
+    `https://github.com/${repository}/releases/download/v1.0.9-pre1/canary-android-arm64-update.json`)
+
+  const androidLocal = { channel: "stable" as const, version: "1.0.8", hash: "old123" }
+  const verified = await resolveVerifiedAndroidUpdate(androidLocal, androidTarget, androidResponses())
+  assert.equal(verified?.manifest.version, "1.0.9")
+  assert.equal(verified?.manifest.versionCode, androidVersionCode("1.0.9"))
+  assert.equal(verified?.baseUrl, updateBaseUrls.stable)
+  for (const version of ["1.0.8", "1.0.7"]) {
+    assert.equal(await resolveVerifiedAndroidUpdate(androidLocal, androidTarget, androidResponses(version)), null, version)
+  }
+  assert.equal(await resolveVerifiedAndroidUpdate(androidLocal, androidTarget, { keys, request: async () => null }), null)
+
+  const canaryOptions = { ...androidResponses("1.0.9-pre1", "canary"), discoverVersion: async () => "1.0.9-pre1" }
+  await assert.rejects(resolveVerifiedAndroidUpdate(androidLocal, canaryTarget, canaryOptions), /channel/)
+  const switched = await resolveVerifiedAndroidUpdate(androidLocal, canaryTarget, { ...canaryOptions, allowChannelSwitch: true })
+  assert.equal(switched?.manifest.channel, "canary")
+
+  // Старый versionCode не ставится поверх более новой сборки даже при смене канала.
+  const stableLocal = { channel: "stable" as const, version: "1.0.9", hash: "old123" }
+  await assert.rejects(resolveVerifiedAndroidUpdate(stableLocal, canaryTarget, { ...canaryOptions, allowChannelSwitch: true }), /version code/)
+  assert.equal(await resolveVerifiedAndroidUpdate(androidLocal, canaryTarget, {
+    keys, allowChannelSwitch: true, discoverVersion: async () => null, request: async () => { throw new Error("no request expected") },
+  }), null)
+
+  assert.equal(isTrustedAndroidUpdateBase(updateBaseUrls.stable, "stable", "1.0.8"), true)
+  assert.equal(isTrustedAndroidUpdateBase(androidManifestUrls(canaryTarget, "1.0.9-pre1").base, "canary", "1.0.9-pre1"), true)
+  assert.equal(isTrustedAndroidUpdateBase(`https://github.com/${repository}/releases/download/v1.0.8`, "canary", "1.0.9-pre1"), false)
+  assert.equal(isTrustedAndroidUpdateBase(`http://github.com/${repository}/releases/latest/download`, "stable", "1.0.8"), false)
 })

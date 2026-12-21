@@ -3,13 +3,16 @@ import { createHash, createPrivateKey, createPublicKey, sign, type KeyObject } f
 import { constants } from "node:fs"
 import { copyFile, lstat, mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises"
 import path from "node:path"
+import { androidVersionCode } from "../lib/android-version"
 import { appIdentifier } from "../electrobun/main/app-identity"
 import { updatePublicKeys } from "../electrobun/main/update-public-keys"
 import { inspectUnixUpdateTar, decompressUnixUpdateArchive } from "../electrobun/main/unix-update-archive"
 import {
-  UPDATE_MAX_BYTES, UPDATE_INSTALLER_MAX_BYTES, compatibilityManifestFileName, manifestFileName, nativeArchiveName,
-  nativeBundleRoot, unixDistributionName, unixDistributions, updateInstallerName, verifySignedUpdateManifest,
-  type LinuxDistribution, type UpdateFile, type UpdateManifest, type UpdateTarget,
+  UPDATE_MAX_BYTES, UPDATE_INSTALLER_MAX_BYTES, androidArtifactName, compatibilityManifestFileName, manifestFileName,
+  nativeArchiveName, nativeBundleRoot, unixDistributionName, unixDistributions, updateInstallerName,
+  verifySignedAndroidUpdateManifest, verifySignedUpdateManifest,
+  type AndroidUpdateManifest, type AndroidUpdateTarget, type LinuxDistribution, type UpdateFile,
+  type UpdateManifest, type UpdateTarget,
 } from "../electrobun/main/update-manifest"
 import { validateNativeExecutable } from "./electrobun-artifacts"
 
@@ -72,11 +75,28 @@ function checkDistribution(bytes: Buffer, format: LinuxDistribution) {
   else { validateNativeExecutable(bytes, "linux", "x64"); assert.equal(bytes.toString("hex", 8, 11), "414902") }
 }
 
+function checkAndroidPackage(bytes: Buffer) {
+  assert.ok(bytes.length >= 4 && bytes.readUInt32BE(0) === 0x504b0304, "Invalid Android package: expected APK/ZIP header")
+}
+
 /**
- * Собирает единый v1 из native Electrobun payload. Native `-update.json` и
- * `-update-v2.json` не изменяются: подписывается новый расширенный документ.
+ * Собирает единый v1 из native Electrobun payload или Android APK. Native
+ * `-update.json` и `-update-v2.json` не изменяются: подписывается новый
+ * расширенный документ.
  */
-export async function generateUpdateFeed(native: string, distributions: string | undefined, target: UpdateTarget, version: string): Promise<UpdateManifest> {
+export async function generateUpdateFeed(native: string, distributions: string | undefined, target: UpdateTarget, version: string): Promise<UpdateManifest | AndroidUpdateManifest> {
+  if (target.platform === "android") {
+    assert.ok(target.arch === "arm64", "Unsupported Android update architecture")
+    assert.ok(!distributions, "Android feeds do not include distribution packages")
+    const file = androidArtifactName(version), bytes = await bounded(path.join(native, file))
+    checkAndroidPackage(bytes)
+    const digest = sha(bytes)
+    return {
+      schemaVersion: 1, identifier: appIdentifier, channel: target.channel, platform: "android", arch: "arm64",
+      version, hash: digest, versionCode: androidVersionCode(version),
+      artifact: { file, downloadSize: bytes.length, downloadSha256: digest },
+    }
+  }
   const archive = nativeArchiveName(target)
   const current = JSON.parse((await bounded(path.join(native, compatibilityManifestFileName(target)), 64 * 1024)).toString("utf8"))
   for (const [key, expected] of Object.entries({ schemaVersion: 1, identifier: appIdentifier, ...target, version })) {
@@ -121,11 +141,13 @@ export async function generateUpdateFeed(native: string, distributions: string |
 }
 
 /** Имена, которые обязаны появиться в подписанном каталоге одного target. */
-export function updateFeedFiles(manifest: UpdateManifest, target: UpdateTarget) {
+export function updateFeedFiles(manifest: UpdateManifest | AndroidUpdateManifest, target: UpdateTarget) {
   const names = [manifestFileName(target), compatibilityManifestFileName(target)]
+  const distributions = "distributions" in manifest ? manifest.distributions ?? {} : {}
+  const installer = "installer" in manifest ? manifest.installer : undefined
   return [...names, ...names.map(name => name + ".sig"), manifest.artifact.file,
-    ...Object.values(manifest.distributions ?? {}).map(file => file.file),
-    ...(manifest.installer ? [manifest.installer.file] : [])].sort()
+    ...Object.values(distributions).map(file => file.file),
+    ...(installer ? [installer.file] : [])].sort()
 }
 
 export async function signUpdateFeed(native: string, distributions: string | undefined, output: string, target: UpdateTarget, version: string,
@@ -140,7 +162,10 @@ export async function signUpdateFeed(native: string, distributions: string | und
   const manifest = await generateUpdateFeed(native, distributions, target, version)
   const bytes = Buffer.from(JSON.stringify(manifest))
   const envelope = Buffer.from(JSON.stringify({ keyId, signature: sign(null, bytes, key).toString("base64") }))
-  verifySignedUpdateManifest(bytes, envelope, keys, target)
+  if (target.platform === "android") {
+    assert.ok(target.arch === "arm64", "Unsupported Android update architecture")
+    verifySignedAndroidUpdateManifest(bytes, envelope, keys, target as AndroidUpdateTarget)
+  } else verifySignedUpdateManifest(bytes, envelope, keys, target)
 
   await mkdir(output)
   const canonicalName = manifestFileName(target), compatibilityName = compatibilityManifestFileName(target)
@@ -150,14 +175,14 @@ export async function signUpdateFeed(native: string, distributions: string | und
     await writeFile(path.join(output, name + ".sig"), envelope, { flag: "wx" })
   }
   const sources: Array<[string, string]> = [[native, manifest.artifact.file]]
-  for (const file of Object.values(manifest.distributions ?? {})) sources.push([distributions!, file.file])
-  if (manifest.installer) sources.push([native, manifest.installer.file])
+  if ("distributions" in manifest) for (const file of Object.values(manifest.distributions ?? {})) sources.push([distributions!, file.file])
+  if ("installer" in manifest && manifest.installer) sources.push([native, manifest.installer.file])
   for (const [root, file] of sources) await copyFile(path.join(root, file), path.join(output, file), constants.COPYFILE_EXCL)
   await verifyUpdateFeed(output, target, version, keys)
   return manifest
 }
 
-export type VerifiedUpdateFeed = { manifest: UpdateManifest; files: string[] }
+export type VerifiedUpdateFeed = { manifest: UpdateManifest | AndroidUpdateManifest; files: string[] }
 
 /** Проверяет подпись, оба имени манифеста и transport bytes всех файлов target. */
 export async function verifyUpdateFeed(directory: string, target: UpdateTarget, version: string,
@@ -170,27 +195,40 @@ export async function verifyUpdateFeed(directory: string, target: UpdateTarget, 
   )
   assert.ok(canonical.equals(compatibility), "Update manifest copies must be byte-identical")
   assert.ok(canonicalSignature.equals(compatibilitySignature), "Update signature copies must be byte-identical")
-  const manifest = verifySignedUpdateManifest(canonical, canonicalSignature, keys, target)
-  assert.equal(manifest.version, version, "Unexpected signed update version")
-  if (target.platform === "linux") {
-    assert.deepEqual(Object.keys(manifest.distributions ?? {}).sort(), [...unixDistributions].sort(), "Incomplete signed Linux distributions")
-  } else assert.ok(!manifest.distributions, "Unexpected update distributions")
-  if (target.platform === "win") assert.ok(manifest.installer, "Signed manifest must describe the installer")
-  else assert.ok(!manifest.installer, "Unexpected update installer")
+  let manifest: UpdateManifest | AndroidUpdateManifest
+  if (target.platform === "android") {
+    assert.ok(target.arch === "arm64", "Unsupported Android update architecture")
+    const android = verifySignedAndroidUpdateManifest(canonical, canonicalSignature, keys, target as AndroidUpdateTarget)
+    assert.equal(android.version, version, "Unexpected signed update version")
+    const artifact = android.artifact
+    const bytes = await bounded(path.join(directory, artifact.file))
+    assert.ok(bytes.length === artifact.downloadSize && sha(bytes) === artifact.downloadSha256, "Update feed transport integrity mismatch")
+    checkAndroidPackage(bytes)
+    manifest = android
+  } else {
+    const desktop = verifySignedUpdateManifest(canonical, canonicalSignature, keys, target)
+    assert.equal(desktop.version, version, "Unexpected signed update version")
+    if (target.platform === "linux") {
+      assert.deepEqual(Object.keys(desktop.distributions ?? {}).sort(), [...unixDistributions].sort(), "Incomplete signed Linux distributions")
+    } else assert.ok(!desktop.distributions, "Unexpected update distributions")
+    if (target.platform === "win") assert.ok(desktop.installer, "Signed manifest must describe the installer")
+    else assert.ok(!desktop.installer, "Unexpected update installer")
 
-  const artifact = manifest.artifact
-  const compressed = await bounded(path.join(directory, artifact.file))
-  assert.ok(compressed.length === artifact.downloadSize && sha(compressed) === artifact.downloadSha256, "Update feed transport integrity mismatch")
-  await checkNativeArchive(compressed, manifest)
-  for (const [format, file] of Object.entries(manifest.distributions ?? {}) as Array<[LinuxDistribution, UpdateFile]>) {
-    const bytes = await bounded(path.join(directory, file.file))
-    assert.ok(bytes.length === file.downloadSize && sha(bytes) === file.downloadSha256, "Update distribution transport integrity mismatch")
-    checkDistribution(bytes, format)
-  }
-  if (manifest.installer) {
-    const file = path.join(directory, manifest.installer.file)
-    const bytes = await bounded(file, UPDATE_INSTALLER_MAX_BYTES)
-    assert.ok(bytes.length === manifest.installer.size && sha(bytes) === manifest.installer.sha256, "Installer transport integrity mismatch")
+    const artifact = desktop.artifact
+    const compressed = await bounded(path.join(directory, artifact.file))
+    assert.ok(compressed.length === artifact.downloadSize && sha(compressed) === artifact.downloadSha256, "Update feed transport integrity mismatch")
+    await checkNativeArchive(compressed, desktop)
+    for (const [format, file] of Object.entries(desktop.distributions ?? {}) as Array<[LinuxDistribution, UpdateFile]>) {
+      const bytes = await bounded(path.join(directory, file.file))
+      assert.ok(bytes.length === file.downloadSize && sha(bytes) === file.downloadSha256, "Update distribution transport integrity mismatch")
+      checkDistribution(bytes, format)
+    }
+    if (desktop.installer) {
+      const file = path.join(directory, desktop.installer.file)
+      const bytes = await bounded(file, UPDATE_INSTALLER_MAX_BYTES)
+      assert.ok(bytes.length === desktop.installer.size && sha(bytes) === desktop.installer.sha256, "Installer transport integrity mismatch")
+    }
+    manifest = desktop
   }
   const files = updateFeedFiles(manifest, target)
   const present = (await readdir(directory)).sort()

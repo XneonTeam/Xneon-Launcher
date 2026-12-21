@@ -17,6 +17,7 @@ import {
   compatibilityManifestFileName, manifestFileName, nativeArchiveName, unixDistributionName, unixDistributions,
   verifySignedUpdateManifest,
 } from '../../electrobun/main/update-manifest.ts'
+import { androidVersionCode } from '../../lib/android-version.ts'
 
 const root = path.resolve(import.meta.dir, '../..')
 const read = file => fs.readFile(path.join(root, file), 'utf8')
@@ -297,7 +298,7 @@ test('Windows packaging: системный bsdtar, NSIS и отдельный p
 
   for (const [channel, sdkStatus, nsisStatus, count, code] of [['stable', 0, 0, 3, 0], ['stable', 7, 0, 1, 7], ['stable', 0, 9, 2, 9], ['canary', 0, 0, 3, 0], ['canary', 0, 9, 2, 9], ['dev', 0, 0, 1, 0]]) {
     const calls = [], process = { argv: ['pinned-bun.exe', 'electrobun.mjs', 'build', '--env=' + channel], execPath: 'pinned-bun.exe', platform: 'win32', env: {} }
-    loadReactModule(new URL('../../scripts/electrobun.mjs', import.meta.url), { 'node:child_process': { spawnSync: (...args) => { calls.push(args); return { status: calls.length === 1 ? sdkStatus : nsisStatus } } } }, { process })
+    loadReactModule(new URL('../../scripts/electrobun.mjs', import.meta.url), { 'node:child_process': { spawnSync: (...args) => { calls.push(args); return { status: calls.length === 1 ? sdkStatus : nsisStatus } } } }, { process, URL })
     assert.equal(calls.length, count)
     assert.equal(process.exitCode, code)
     if (count >= 2) {
@@ -597,6 +598,14 @@ test('release assembly связывает signed bytes с native выдачей 
   const packages = path.join(input, 'native-linux-x64-packages')
   await fs.mkdir(input, { recursive: true })
   await fs.mkdir(packages)
+  const androidRelease = path.join(input, 'android-release')
+  await fs.mkdir(androidRelease)
+  const androidApkName = 'xneon-launcher-1.2.3-android-arm64.apk'
+  const androidApk = Buffer.alloc(1024 ** 2 + 1024, 0x5a)
+  Buffer.from([0x50, 0x4b, 0x03, 0x04]).copy(androidApk)
+  await fs.writeFile(path.join(androidRelease, androidApkName), androidApk)
+  const androidSourcesName = 'xneon-launcher-1.2.3-android-arm64-sources.zip'
+  await fs.writeFile(path.join(androidRelease, androidSourcesName), Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.from('android sources fixture')]))
   const packageNames = ['xneon-launcher-1.2.3-amd64.deb', 'xneon-launcher-1.2.3-x86_64.rpm', 'xneon-launcher-1.2.3-x86_64.pacman', 'xneon-launcher-1.2.3-x86_64.AppImage', 'xneon-launcher-1.2.3-x64.tar.xz']
   for (const name of packageNames) await fs.writeFile(path.join(packages, name), linuxPackageFixture(name))
   await fs.writeFile(path.join(packages, 'SHA256SUMS.txt'), await checksumText(packages, packageNames))
@@ -645,6 +654,18 @@ test('release assembly связывает signed bytes с native выдачей 
     if (options.platform === 'win') await fs.copyFile(path.join(source, names.at(-1)), path.join(signed, names.at(-1)))
     await fs.writeFile(path.join(source, 'SHA256SUMS.txt'), await checksumText(source, names))
   }
+  const androidTarget = { channel: 'stable', platform: 'android', arch: 'arm64' }
+  const androidManifest = {
+    schemaVersion: 1, identifier: appIdentifier, ...androidTarget, version: '1.2.3',
+    hash: hash(androidApk), versionCode: androidVersionCode('1.2.3'),
+    artifact: { file: androidApkName, downloadSize: androidApk.length, downloadSha256: hash(androidApk) },
+  }
+  const androidBytes = Buffer.from(JSON.stringify(androidManifest))
+  for (const manifestName of [manifestFileName(androidTarget), compatibilityManifestFileName(androidTarget)]) {
+    await fs.writeFile(path.join(signed, manifestName), androidBytes)
+    await fs.writeFile(path.join(signed, manifestName + '.sig'), JSON.stringify({ keyId: 'fixture', signature: sign(null, androidBytes, privateKey).toString('base64') }))
+  }
+  await fs.copyFile(path.join(androidRelease, androidApkName), path.join(signed, androidApkName))
   const portable = path.join(input, 'native-win-x64-portable')
   await fs.mkdir(portable)
   const portableName = 'xneon-launcher-1.2.3-win-x64-portable.zip'
@@ -666,7 +687,7 @@ test('release assembly связывает signed bytes с native выдачей 
   await verifySignedUpdateFeed(signed, '1.2.3')
   await release.assemblePublication(input, output, '1.2.3')
   assert.equal(inspections, 6)
-  assert.equal((await fs.readdir(output)).length, 26)
+  assert.equal((await fs.readdir(output)).length, 32)
   await release.verifyPublication(output, '1.2.3')
   await fs.writeFile(path.join(output, 'unverified.zip'), 'extra')
   await assert.rejects(release.verifyPublication(output, '1.2.3'), /Unexpected/)
@@ -704,6 +725,12 @@ test('release assembly связывает signed bytes с native выдачей 
   const canaryPortableName = 'xneon-launcher-1.2.3-pre1-win-x64-portable.zip'
   await fs.writeFile(path.join(canaryPortable, canaryPortableName), 'separate canary portable fixture')
   await fs.writeFile(path.join(canaryPortable, 'SHA256SUMS.txt'), await checksumText(canaryPortable, [canaryPortableName]))
+  const canaryAndroid = path.join(canaryInput, 'android-release')
+  await fs.mkdir(canaryAndroid)
+  const canaryApk = Buffer.alloc(1024 ** 2 + 1024, 0x6b)
+  Buffer.from([0x50, 0x4b, 0x03, 0x04]).copy(canaryApk)
+  await fs.writeFile(path.join(canaryAndroid, 'xneon-launcher-1.2.3-pre1-android-arm64.apk'), canaryApk)
+  await fs.writeFile(path.join(canaryAndroid, 'xneon-launcher-1.2.3-pre1-android-arm64-sources.zip'), Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.from('canary android sources fixture')]))
   await release.checkCandidates(canaryInput, '1.2.3-pre1')
   await assert.rejects(release.checkCandidates(canaryInput, '1.2.3'), /Unexpected/, 'Canary-набор не проходит stable-проверку')
 })

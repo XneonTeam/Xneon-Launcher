@@ -1,10 +1,9 @@
-import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test"
+import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import {
   androidLauncherDataRoot,
-  androidLimitations,
   detectAppPlatform,
   resolveAndroidPaths,
 } from "../../electrobun/platform/android"
@@ -134,28 +133,13 @@ describe("android instance lock", () => {
 })
 
 describe("android updater surface", () => {
-  test("каналы update:* отвечают без updater'а и не подвешивают renderer", async () => {
-    const registered = new Map<string, (context: unknown, ...args: unknown[]) => unknown>()
-    mock.module("../../electrobun/platform/desktop", () => ({
-      rpcRegistry: { handle: (channel: string, handler: (context: unknown, ...args: unknown[]) => unknown) => { registered.set(channel, handler) } },
-    }))
-    const { registerAndroidUpdater } = await import("../../electrobun/main/updater-android")
-    registerAndroidUpdater()
-
-    expect([...registered.keys()].sort()).toEqual([
-      "update:cancel-install",
-      "update:check",
-      "update:defer",
-      "update:download",
-      "update:get-channel",
-      "update:get-state",
-      "update:install",
-      "update:set-channel",
-    ])
-    expect(await registered.get("update:get-state")!({})).toEqual({ status: "idle", deferred: false })
-    expect(await registered.get("update:get-channel")!({})).toBe("stable")
-    expect(await registered.get("update:check")!({})).toEqual({ available: false })
-    expect(await registered.get("update:download")!({})).toEqual({ success: false, error: androidLimitations.updater })
+  test("каналы update:* зарегистрированы, отвечают и управляют каналом через state.json", () => {
+    const result = Bun.spawnSync([process.execPath, "tests/helpers/android-updater-probe.ts"], {
+      stdout: "pipe",
+      stderr: "pipe",
+    })
+    expect(result.exitCode, result.stderr.toString()).toBe(0)
+    expect(result.stdout.toString()).toContain("android-updater-probe ok")
   })
 })
 
@@ -173,9 +157,12 @@ describe("android build config", () => {
     expect(android.capabilities).toEqual({
       layouts: { allow: ['saf:pick', 'saf:open', 'saf:read', 'saf:write', 'saf:close'], authorities: ['*'] },
       minecraft: { allow: [
-        'game-runtime:news-reader', 'game-runtime:open-folder', 'game-runtime:stage-documents',
-        'game-runtime:launch', 'game-runtime:controls', 'game-runtime:device', 'game-runtime:running', 'game-runtime:status', 'game-runtime:stop', 'game-runtime:unpack-java',
+        'game-runtime:news-reader', 'game-runtime:auth-browser', 'game-runtime:open-folder', 'game-runtime:stage-documents', 'game-runtime:clipboard-files',
+        'game-runtime:launch', 'game-runtime:controls', 'game-runtime:device', 'game-runtime:running', 'game-runtime:status', 'game-runtime:stop', 'game-runtime:unpack-java', 'game-runtime:import-java', 'game-runtime:delete-java', 'game-runtime:create-shortcut', 'game-runtime:pending-shortcut',
+        'game-runtime:server-start', 'game-runtime:server-status', 'game-runtime:server-command', 'game-runtime:server-kill', 'game-runtime:server-metrics', 'game-runtime:server-notify',
+        'game-runtime:relay-service-start', 'game-runtime:relay-service-stop',
       ] },
+      updater: { allow: ['updater:status', 'updater:install', 'updater:openInstallSettings'] },
     })
   })
 })

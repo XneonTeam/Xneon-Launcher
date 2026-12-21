@@ -8,14 +8,16 @@ import { verifyUpdateFeed } from "./update-feed"
 import { artifactChecksums, formatChecksums } from "./artifact-checksums"
 import { releaseTargets } from "./release-targets"
 
-/** Все цели канала: релиз публикует Windows x64, Linux x64 и macOS arm64. */
+/** Все цели канала: релиз публикует Windows x64, Linux x64, macOS arm64 и Android arm64. */
 export function releaseChannelTargets(channel: "stable" | "canary"): UpdateTarget[] {
-  return releaseTargets.map(({ platform, arch }) => ({ channel, platform, arch }))
+  return releaseTargets.map(target => target.platform === "android"
+    ? { channel, platform: "android", arch: "arm64" }
+    : { channel, platform: target.platform, arch: target.arch })
 }
 
 /**
  * Проверяет подписанные Manifest v1 всех запрошенных target-ов. По умолчанию —
- * весь опубликованный набор текущего канала (Windows x64, Linux x64, macOS arm64).
+ * весь опубликованный набор текущего канала (Windows x64, Linux x64, macOS arm64, Android arm64).
  * Оба имени (`-update.json` и `-update-v2.json`) обязаны совпадать байт-в-байт.
  */
 export async function verifySignedUpdateFeed(directory: string, version = packageJson.version,
@@ -50,7 +52,7 @@ if (import.meta.main) {
   const requested: UpdateTarget[] = []
   for (let index = 0; index < rest.length; index += 2) {
     const [platform, arch] = rest.slice(index, index + 2)
-    assert.ok(platform === "win" && arch === "x64" || platform === "linux" && arch === "x64" || platform === "macos" && arch === "arm64",
+    assert.ok(platform === "win" && arch === "x64" || platform === "linux" && arch === "x64" || platform === "macos" && arch === "arm64" || platform === "android" && arch === "arm64",
       "Unsupported update target: " + platform + " " + arch)
     requested.push({ platform, arch, channel } as UpdateTarget)
   }
