@@ -11,10 +11,8 @@ import path from "path"
 import fs from "fs"
 import https from "https"
 import http from "http"
-import { spawn } from "child_process"
-import { StringDecoder } from "string_decoder"
 import { rewriteMinecraftUrl } from "@xnlc/urls/minecraft"
-import { assertServerHostingSupported } from "./platform.js"
+import { getServerHost } from "./runtime.js"
 
 export interface DownloadProgress {
   phase: "resolving" | "downloading" | "extracting" | "done" | "error"
@@ -54,58 +52,12 @@ export function runStreaming(
   options: { cwd: string; timeout: number },
   onLog?: OnLog,
 ): Promise<void> {
-  // Установщики ядер — это `java -jar`, а на Android java запустить нельзя.
-  assertServerHostingSupported()
-  return new Promise((resolve, reject) => {
-    const child = spawn(file, args, { cwd: options.cwd, windowsHide: true })
-    const decoder = new StringDecoder("utf8")
-    const tail: string[] = []
-    let carry = ""
-    let settled = false
-
-    const emit = (line: string) => {
-      const value = line.trimEnd()
-      if (!value) return
-      tail.push(value)
-      if (tail.length > 30) tail.shift()
-      onLog?.(value)
-    }
-
-    // Строку может разорвать между чанками, поэтому неполный хвост держим до
-    // следующего куска, а не отдаём наружу огрызком.
-    const consume = (chunk: Buffer) => {
-      carry += decoder.write(chunk)
-      const parts = carry.split(/\r?\n/)
-      carry = parts.pop() ?? ""
-      for (const part of parts) emit(part)
-    }
-
-    child.stdout?.on("data", consume)
-    child.stderr?.on("data", consume)
-
-    const timer = setTimeout(() => {
-      if (settled) return
-      settled = true
-      child.kill()
-      reject(new Error(`Установщик превысил лимит ${Math.round(options.timeout / 1000)} с`))
-    }, options.timeout)
-
-    child.on("error", (err) => {
-      if (settled) return
-      settled = true
-      clearTimeout(timer)
-      reject(err)
-    })
-
-    child.on("close", (code) => {
-      if (settled) return
-      settled = true
-      clearTimeout(timer)
-      carry += decoder.end()
-      if (carry.trim()) emit(carry)
-      if (code === 0) resolve()
-      else reject(new Error(`Процесс завершился с кодом ${code}${tail.length ? `\n${tail.join("\n")}` : ""}`))
-    })
+  return getServerHost().runJava({
+    javaPath: file,
+    args,
+    cwd: options.cwd,
+    timeout: options.timeout,
+    onLog,
   })
 }
 

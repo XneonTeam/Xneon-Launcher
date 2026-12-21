@@ -1,11 +1,9 @@
-import { ChildProcess, spawn } from "child_process"
 import path from "path"
 import fs from "fs"
 import os from "os"
 import type { McServerInfo, McServerState, McServerMetrics } from "@xnlc/types" with { "resolution-mode": "import" }
-import { createInterface } from "node:readline"
 import { EULA_PROMPT_PATTERN, isStartupDoneLine, isStoppingLine } from "./startup-detection.js"
-import { assertServerHostingSupported } from "./platform.js"
+import { getServerHost, type ServerProcessHandle } from "./runtime.js"
 
 export type ProcessMetricsSample = { cpuMilliseconds: number; workingSetBytes: number }
 export type ProcessMetricsReader = (pid: number) => ProcessMetricsSample | null | Promise<ProcessMetricsSample | null>
@@ -14,9 +12,8 @@ export type ProcessMetricsReader = (pid: number) => ProcessMetricsSample | null 
 type ServerPhase = "starting" | "running" | "stopping"
 
 type RunningServer = {
-  process: ChildProcess
+  handle: ServerProcessHandle
   startTime: number
-  stdinWriter: NodeJS.WritableStream
   logBuffer: string[]
   resolvedJarPath?: string
   phase: ServerPhase
@@ -28,6 +25,12 @@ type RunningServer = {
   killedByLauncher?: boolean
   /** Промис текущей остановки: повторные stop() ждут его. */
   stopPromise?: Promise<void>
+  /** Терминальные события уже обработаны (идемпотентность exit/error). */
+  exited: boolean
+  exitPromise: Promise<void>
+  resolveExit: () => void
+  stdoutCarry: string
+  stderrCarry: string
 }
 
 const MAX_LOG_BUFFER = 2000
@@ -62,11 +65,10 @@ export class ServerManager {
    */
   getState(id: string): McServerState {
     const r = this.running.get(id)
-    if (!r) return { status: "stopped" }
-    if (!r.process.pid || r.process.killed) return { status: "stopped" }
+    if (!r || r.exited) return { status: "stopped" }
     if (r.phase === "starting") return { status: "starting", startTime: r.startTime }
     if (r.phase === "stopping") return { status: "stopping" }
-    return { status: "running", startTime: r.startTime, pid: r.process.pid }
+    return { status: "running", startTime: r.startTime, pid: r.handle.pid ?? 0 }
   }
 
   private metricsCache = new Map<string, McServerMetrics>()
@@ -83,7 +85,7 @@ export class ServerManager {
    */
   getMetricsSync(id: string): McServerMetrics {
     const r = this.running.get(id)
-    if (!r?.process.pid) return { cpuPercent: 0, memoryMb: 0, uptimeSeconds: 0 }
+    if (!r || r.exited) return { cpuPercent: 0, memoryMb: 0, uptimeSeconds: 0 }
     const cached = this.metricsCache.get(id)
     return {
       cpuPercent: cached?.cpuPercent ?? 0,
@@ -106,7 +108,7 @@ export class ServerManager {
         return
       }
       for (const [id, r] of this.running) {
-        if (!r.process.pid) continue
+        if (r.exited) continue
         // Последовательно обновляем снимки живых серверов.
         try { await this.getMetrics(id) } catch { /* процесс мог завершиться */ }
       }
@@ -124,7 +126,7 @@ export class ServerManager {
 
   async getMetrics(id: string): Promise<McServerMetrics> {
     const r = this.running.get(id)
-    if (!r?.process.pid) {
+    if (!r || r.exited) {
       this.metricsCache.delete(id)
       this.metricsPending.delete(id)
       this.cpuSamples.delete(id)
@@ -146,8 +148,7 @@ export class ServerManager {
   }
 
   private async collectMetrics(id: string, r: RunningServer): Promise<McServerMetrics> {
-    const pid = r.process.pid
-    if (!pid) return this.metricsCache.get(id) ?? { cpuPercent: 0, memoryMb: 0, uptimeSeconds: 0 }
+    const pid = r.handle.pid ?? 0
 
     let cpuPercent = this.metricsCache.get(id)?.cpuPercent ?? 0
     let memoryMb = this.metricsCache.get(id)?.memoryMb ?? 0
@@ -234,8 +235,6 @@ export class ServerManager {
     onStateChange: (state: McServerState) => void,
     resolvedJarPath?: string,
   ): Promise<void> {
-    assertServerHostingSupported()
-
     if (this.running.has(id)) {
       throw new Error("Server is already running")
     }
@@ -284,15 +283,25 @@ export class ServerManager {
       ]
     }
 
-    const child = spawn(javaPath, args, {
-      cwd: serverDir,
-      stdio: ["pipe", "pipe", "pipe"],
-      windowsHide: true,
-      detached: false,
-    })
-
-    if (!child.stdin || !child.stdout || !child.stderr) {
-      throw new Error("Failed to open stdio pipes")
+    let handle: ServerProcessHandle
+    try {
+      handle = await getServerHost().spawnServer({
+        id,
+        javaPath,
+        args,
+        cwd: serverDir,
+        heapMb: xmx,
+        title: server.name,
+        port: server.port,
+        maxPlayers: server.maxPlayers,
+      })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      const line = `[XNLC] Process error: ${message}`
+      this.appendConsoleLine(id, line)
+      onLog(line)
+      onStateChange({ status: "stopped" })
+      throw error
     }
 
     const logBuffer: string[] = []
@@ -301,14 +310,20 @@ export class ServerManager {
       if (logBuffer.length > MAX_LOG_BUFFER) logBuffer.shift()
       onLog(line)
     }
+    let resolveExit!: () => void
+    const exitPromise = new Promise<void>((resolve) => { resolveExit = resolve })
     const running: RunningServer = {
-      process: child,
+      handle,
       startTime: Date.now(),
-      stdinWriter: child.stdin,
       logBuffer,
       resolvedJarPath,
       phase: "starting",
       pushLine: pushLog,
+      exited: false,
+      exitPromise,
+      resolveExit,
+      stdoutCarry: "",
+      stderrCarry: "",
     }
     this.running.set(id, running)
 
@@ -336,8 +351,8 @@ export class ServerManager {
       readyLogged = true
       const seconds = ((running.readyAt - running.startTime) / 1000).toFixed(1)
       pushLog(`[XNLC] Server is up in ${seconds}s — ${reason}`)
-      if (child.pid) {
-        onStateChange({ status: "running", startTime: running.startTime, pid: child.pid })
+      if (handle.pid) {
+        onStateChange({ status: "running", startTime: running.startTime, pid: handle.pid })
       }
     }
 
@@ -347,9 +362,15 @@ export class ServerManager {
       markStarted("startup marker timeout")
     }, STARTUP_FALLBACK_MS)
 
-    /** Консоль → лог + детект состояния (тот же принцип, что в egg-конфиге). */
-    const handleLine = (line: string) => {
-      pushLog(line)
+    /**
+     * Служебный шум от нашего SLP-опроса в уведомлении Android: сервер 1.4–1.6
+     * пишет `lost connection` на каждый legacy-пинг с loopback. Игроки логируются
+     * с ником, поэтому строка без имени — только пинг.
+     */
+    const isMonitorPingNoise = (line: string) => /\[INFO\] \/127\.0\.0\.1:\d+ lost connection\s*$/.test(line)
+
+    /** Консоль → состояние сервера. */
+    const trackState = (line: string) => {
       if (running.phase === "starting") {
         if (isStartupDoneLine(line)) {
           markStarted("startup marker matched")
@@ -362,40 +383,77 @@ export class ServerManager {
       }
     }
 
-    // Декодируем поток целиком: граница чанка может проходить внутри буквы UTF-8.
-    child.stdout.setEncoding("utf8")
-    child.stderr.setEncoding("utf8")
-    createInterface({ input: child.stdout, crlfDelay: Infinity }).on("line", (line) => {
-      if (line.trim()) handleLine(line.trimEnd())
-    })
+    const emitLine = (kind: "stdout" | "stderr", line: string) => {
+      const value = line.trimEnd()
+      if (!value.trim()) return
+      if (isMonitorPingNoise(value)) return
+      // На Android JVM пишет консоль Minecraft в stderr, поэтому маркер
+      // готовности и остановки ищем в обоих потоках.
+      pushLog(kind === "stderr" ? `[STDERR] ${value}` : value)
+      trackState(value)
+    }
 
-    createInterface({ input: child.stderr, crlfDelay: Infinity }).on("line", (line) => {
-      if (line.trim()) pushLog(`[STDERR] ${line.trimEnd()}`)
-    })
-
-    child.on("error", (err) => {
-      pushLog(`[XNLC] Process error: ${err.message}`)
-      this.cleanup(id)
-      onStateChange({ status: "stopped" })
-    })
-
-    child.on("close", (code, signal) => {
-      // Убитый процесс отдаёт code = null, поэтому показываем сигнал.
-      const how = signal ? `signal ${signal}` : `code ${code}`
-      // Краш на старте — только если это не наша остановка.
-      if (running.phase === "starting" && !running.killedByLauncher && code !== 0) {
-        pushLog(`[XNLC] Server crashed during startup (${how}) — see the log above`)
-      }
-      if (readyFallbackTimer) clearTimeout(readyFallbackTimer)
-      if (running.killedByLauncher) {
-        pushLog(`[XNLC] Server process stopped by the launcher${signal ? ` (${how})` : ""}`)
+    // Строку может разорвать между чанками: держим неполный хвост до следующего куска.
+    const feed = (kind: "stdout" | "stderr", chunk: string) => {
+      if (kind === "stdout") {
+        running.stdoutCarry += chunk
+        const parts = running.stdoutCarry.split(/\r?\n/)
+        running.stdoutCarry = parts.pop() ?? ""
+        for (const part of parts) emitLine("stdout", part)
       } else {
-        pushLog(`[XNLC] Server exited with ${how}`)
+        running.stderrCarry += chunk
+        const parts = running.stderrCarry.split(/\r?\n/)
+        running.stderrCarry = parts.pop() ?? ""
+        for (const part of parts) emitLine("stderr", part)
       }
+    }
+
+    const flushCarry = () => {
+      if (running.stdoutCarry) {
+        const tail = running.stdoutCarry
+        running.stdoutCarry = ""
+        emitLine("stdout", tail)
+      }
+      if (running.stderrCarry) {
+        const tail = running.stderrCarry
+        running.stderrCarry = ""
+        emitLine("stderr", tail)
+      }
+    }
+
+    const finish = (code: number | null, signal: string | null, processError?: Error) => {
+      if (running.exited) return
+      running.exited = true
+      flushCarry()
+      if (processError) {
+        pushLog(`[XNLC] Process error: ${processError.message}`)
+      } else {
+        // Убитый процесс отдаёт code = null, поэтому показываем сигнал.
+        const how = signal ? `signal ${signal}` : `code ${code}`
+        // Краш на старте — только если это не наша остановка.
+        if (running.phase === "starting" && !running.killedByLauncher && code !== 0) {
+          pushLog(`[XNLC] Server crashed during startup (${how}) — see the log above`)
+        }
+        if (running.killedByLauncher) {
+          pushLog(`[XNLC] Server process stopped by the launcher${signal ? ` (${how})` : ""}`)
+        } else {
+          pushLog(`[XNLC] Server exited with ${how}`)
+        }
+      }
+      if (readyFallbackTimer) {
+        clearTimeout(readyFallbackTimer)
+        readyFallbackTimer = undefined
+      }
+      if (this.running.get(id) === running) this.running.delete(id)
       this.cleanup(id)
-      this.running.delete(id)
+      running.resolveExit()
       onStateChange({ status: "stopped" })
-    })
+    }
+
+    handle.onStdout((chunk) => feed("stdout", chunk))
+    handle.onStderr((chunk) => feed("stderr", chunk))
+    handle.onError((error) => finish(null, null, error))
+    handle.onExit((code, signal) => finish(code, signal))
   }
 
   async stop(id: string): Promise<void> {
@@ -413,7 +471,7 @@ export class ServerManager {
     if (ready) {
       // Одна команда stop — graceful shutdown.
       try {
-        r.stdinWriter.write("stop\n")
+        void Promise.resolve(r.handle.write("stop\n")).catch(() => {})
       } catch {}
     } else {
       r.pushLine('[XNLC] Stop requested during startup — killing the process (no "stop" command sent)')
@@ -437,18 +495,18 @@ export class ServerManager {
       if (!ready) {
         // Команду не слали, сохранять нечего — гасим сразу.
         r.killedByLauncher = true
-        try { r.process.kill("SIGKILL") } catch {}
+        try { void Promise.resolve(r.handle.kill("SIGKILL")).catch(() => {}) } catch {}
         killTimer = setTimeout(finish, KILL_TIMEOUT_MS)
       } else {
         graceTimer = setTimeout(() => {
           r.killedByLauncher = true
-          try { r.process.kill("SIGKILL") } catch {}
+          try { void Promise.resolve(r.handle.kill("SIGKILL")).catch(() => {}) } catch {}
           // Не дождались close — выходим по таймауту, чтобы не висеть.
           killTimer = setTimeout(finish, KILL_TIMEOUT_MS)
         }, GRACEFUL_TIMEOUT_MS)
       }
 
-      r.process.once("close", finish)
+      void r.exitPromise.then(finish)
     })
 
     r.stopPromise = stopPromise
@@ -457,28 +515,28 @@ export class ServerManager {
 
   async kill(id: string): Promise<void> {
     const r = this.running.get(id)
-    if (!r) return
+    if (!r || r.exited) return
     r.phase = "stopping"
     r.killedByLauncher = true
-    try { r.process.kill("SIGKILL") } catch {}
+    try { await Promise.resolve(r.handle.kill("SIGKILL")) } catch {}
   }
 
   async sendCommand(id: string, command: string): Promise<void> {
     const r = this.running.get(id)
-    if (!r) throw new Error("Server is not running")
+    if (!r || r.exited) throw new Error("Server is not running")
     // Неготовому серверу команда не дойдёт: её выполнит первый тик консоли.
     if (r.phase !== "running") {
       r.pushLine(`[XNLC] Command "${command}" was not sent: the server is still starting`)
       throw new Error("Server is still starting — the command was not sent")
     }
     const line = command.endsWith("\n") ? command : `${command}\n`
-    r.stdinWriter.write(line)
+    await r.handle.write(line)
   }
 
   /** Процесс сервера жив (в том числе пока он ещё грузится). */
   isRunning(id: string): boolean {
     const r = this.running.get(id)
-    return !!r && !!r.process.pid && !r.process.killed
+    return !!r && !r.exited
   }
 
   /** Сервер подтвердил готовность — можно считать его запущенным. */
@@ -487,7 +545,6 @@ export class ServerManager {
   }
 
   private cleanup(id: string): void {
-    this.running.delete(id)
     this.metricsCache.delete(id)
     this.metricsPending.delete(id)
     this.cpuSamples.delete(id)

@@ -19,6 +19,8 @@ import { logRuntime } from "./runtime"
 import type { XnConnectState, XnConnectUsage } from "@xnlc/types"
 import { sendToRenderer } from "./runtime"
 import { launcherOperations } from "../platform/operation-gate"
+import { holdAndroidRelayForeground, releaseAndroidRelayForeground } from "./android-relay-service"
+import { syncAndroidServerNotification } from "./android-server-notification"
 
 type RunningRelay = {
   state: XnConnectState
@@ -69,6 +71,13 @@ export class XnConnectManager {
     return this.running.get(serverId)?.state ?? { status: "stopped" }
   }
 
+  private publish(serverId: string, relay: RunningRelay, state: XnConnectState): XnConnectState {
+    relay.state = state
+    sendToRenderer("xn-connect:state", { serverId, state })
+    syncAndroidServerNotification(serverId, state)
+    return state
+  }
+
   start(serverId: string, serverName: string, port: number, ip = "127.0.0.1"): Promise<XnConnectState> {
     if (launcherOperations.blocked) return Promise.resolve({ status: "stopped" })
     return launcherOperations.run(() => this.startRelay(serverId, serverName, port, ip))
@@ -92,6 +101,9 @@ export class XnConnectManager {
       stop: false,
     }
     this.running.set(serverId, relay)
+    // На Android держим основной процесс в foreground, пока relay жив (включая
+    // авторизацию и прогрев туннеля), иначе фоновая заморозка оборвёт сокеты.
+    holdAndroidRelayForeground(relayKeepAliveOwner(serverId))
 
     try {
       // 1. Authenticate
@@ -107,14 +119,11 @@ export class XnConnectManager {
         } catch (err: any) {
           logRuntime(`[XN-Connect] Failed to start auth: ${err.message}`)
           this.cleanup(serverId)
-          relay.state = { status: "stopped" }
-          sendToRenderer("xn-connect:state", { serverId, state: relay.state })
-          return relay.state
+          return this.publish(serverId, relay, { status: "stopped" })
         }
 
         // Show auth URL in UI
-        relay.state = { status: "auth_required", authUrl: authSession.authUrl }
-        sendToRenderer("xn-connect:state", { serverId, state: relay.state })
+        this.publish(serverId, relay, { status: "auth_required", authUrl: authSession.authUrl })
         logRuntime(`[XN-Connect] Auth required: ${authSession.authUrl}`)
 
         // Poll for auth completion
@@ -141,9 +150,7 @@ export class XnConnectManager {
         if (!authComplete) {
           logRuntime(`[XN-Connect] Auth timeout or cancelled`)
           this.cleanup(serverId)
-          relay.state = { status: "stopped" }
-          sendToRenderer("xn-connect:state", { serverId, state: relay.state })
-          return relay.state
+          return this.publish(serverId, relay, { status: "stopped" })
         }
       } else {
         logRuntime(`[XN-Connect] Using saved token`)
@@ -152,9 +159,7 @@ export class XnConnectManager {
       if (!token) {
         logRuntime(`[XN-Connect] No token available`)
         this.cleanup(serverId)
-        relay.state = { status: "stopped" }
-        sendToRenderer("xn-connect:state", { serverId, state: relay.state })
-        return relay.state
+        return this.publish(serverId, relay, { status: "stopped" })
       }
 
       // The user may stop the server while the tunnel is being prepared.
@@ -162,9 +167,7 @@ export class XnConnectManager {
       if (relay.stop) {
         logRuntime(`[XN-Connect] Cancelled before relay start`)
         this.cleanup(serverId)
-        relay.state = { status: "stopped" }
-        sendToRenderer("xn-connect:state", { serverId, state: relay.state })
-        return relay.state
+        return this.publish(serverId, relay, { status: "stopped" })
       }
 
       // 2. Load tunnels
@@ -216,9 +219,7 @@ export class XnConnectManager {
           if (tunnels.length >= account.maxTunnels) {
             logRuntime(`[XN-Connect] Tunnel limit reached: ${tunnels.length}/${account.maxTunnels} (plan: ${account.plan})`)
             this.cleanup(serverId)
-            relay.state = { status: "limit_reached", used: tunnels.length, max: account.maxTunnels, plan: account.plan }
-            sendToRenderer("xn-connect:state", { serverId, state: relay.state })
-            return relay.state
+            return this.publish(serverId, relay, { status: "limit_reached", used: tunnels.length, max: account.maxTunnels, plan: account.plan })
           }
         }
 
@@ -227,9 +228,7 @@ export class XnConnectManager {
         if (!tunnel) {
           logRuntime(`[XN-Connect] Failed to create tunnel`)
           this.cleanup(serverId)
-          relay.state = { status: "stopped" }
-          sendToRenderer("xn-connect:state", { serverId, state: relay.state })
-          return relay.state
+          return this.publish(serverId, relay, { status: "stopped" })
         }
         logRuntime(`[XN-Connect] Tunnel created: ${tunnel.id}`)
       }
@@ -239,19 +238,17 @@ export class XnConnectManager {
       tunnel.node_count = nodes.length
 
       // 6. Start relay
-      relay.state = { status: "starting" }
-      sendToRenderer("xn-connect:state", { serverId, state: relay.state })
+      this.publish(serverId, relay, { status: "starting" })
 
       const callbacks: RelayCallbacks = {
         onLog: (line) => sendToRenderer("xn-connect:log", { serverId, line }),
         onStateChange: (state) => {
           if (state === "running") {
-            relay.state = {
+            this.publish(serverId, relay, {
               status: "running",
               publicAddress: `${tunnel!.public_host}:${tunnel!.public_port}`,
               tunnelId: tunnel!.id,
-            }
-            sendToRenderer("xn-connect:state", { serverId, state: relay.state })
+            })
             logRuntime(`[XN-Connect] Relay running: ${tunnel!.public_host}:${tunnel!.public_port}`)
           }
         },
@@ -266,18 +263,14 @@ export class XnConnectManager {
         logRuntime(`[XN-Connect] Cancelled during relay start`)
         stop()
         this.cleanup(serverId)
-        relay.state = { status: "stopped" }
-        sendToRenderer("xn-connect:state", { serverId, state: relay.state })
-        return relay.state
+        return this.publish(serverId, relay, { status: "stopped" })
       }
 
       return relay.state
     } catch (err: any) {
       logRuntime(`[XN-Connect] Error: ${err.message}`)
       this.cleanup(serverId)
-      relay.state = { status: "stopped" }
-      sendToRenderer("xn-connect:state", { serverId, state: relay.state })
-      return relay.state
+      return this.publish(serverId, relay, { status: "stopped" })
     }
   }
 
@@ -308,7 +301,7 @@ export class XnConnectManager {
     relay.stop = true
     relay.stopFn?.()
     this.cleanup(serverId)
-    sendToRenderer("xn-connect:state", { serverId, state: { status: "stopped" } })
+    this.publish(serverId, relay, { status: "stopped" })
   }
 
   async stopAll(): Promise<void> {
@@ -406,7 +399,12 @@ export class XnConnectManager {
 
   private cleanup(serverId: string): void {
     this.running.delete(serverId)
+    releaseAndroidRelayForeground(relayKeepAliveOwner(serverId))
   }
+}
+
+function relayKeepAliveOwner(serverId: string): string {
+  return `relay:${serverId}`
 }
 
 export const xnConnectManager = new XnConnectManager()

@@ -14,8 +14,9 @@ import { dbHelpers, type McServerRow } from "../db"
 import { serverManager, ensureServerJar, analyzeServerJar } from "@xnlc/servers"
 import { readProcessMetrics } from "../platform/process-metrics"
 import type { DownloadProgress } from "@xnlc/servers"
-import { isAndroidPlatform, androidLimitations } from "../platform/android"
+import { isAndroidPlatform } from "../platform/android"
 import { xnConnectManager } from "./xn-connect-manager"
+import { holdAndroidRelayForeground, releaseAndroidRelayForeground } from "./android-relay-service"
 import {
   downloadBuffer,
   sanitizeFileName,
@@ -292,7 +293,14 @@ function withServerFileLock<T>(id: string, task: () => Promise<T>): Promise<T> {
 }
 
 export function registerMcServerHandlers() {
-  serverManager.setProcessMetricsReader(readProcessMetrics)
+  serverManager.setProcessMetricsReader(
+    isAndroidPlatform
+      ? async (pid) => {
+          const { readAndroidServerMetrics } = await import("./android-server")
+          return readAndroidServerMetrics(pid)
+        }
+      : readProcessMetrics,
+  )
   registerMcServerHandler("mc-server:list", async () => {
     const rows = await dbHelpers.listMcServers()
     return rows.map(rowToInfo)
@@ -479,11 +487,13 @@ export function registerMcServerHandlers() {
   })
 
   registerMcServerHandler("mc-server:start", async (_event, id: string) => {
-    // Android не может исполнить java из каталога приложения: хостинг серверов
-    // недоступен, пока нет встроенного JVM-рантайма.
-    if (isAndroidPlatform) throw new Error(androidLimitations.serverHosting)
     // Повторный клик по «Запустить» не поднимает второй процесс.
     if (pendingServerStarts.has(id) || serverManager.isRunning(id)) return
+    if (isAndroidPlatform) {
+      // Серверный JVM исполняет :server; хост нужен уже установщику ядра.
+      const { configureAndroidServer } = await import("./android-server")
+      configureAndroidServer()
+    }
 
     const token = { cancelled: false }
     pendingServerStarts.set(id, token)
@@ -576,30 +586,53 @@ export function registerMcServerHandlers() {
     serverManager.clearInstallLogs(id)
     installProgress.delete(id)
 
-    serverManager.start(
-      id,
-      serverInfo,
-      javaPath,
-      serverDir,
-      (line) => sendToRenderer("mc-server:log", { id, line }),
-      attachServerUptimeTracking(id, serverInfo, (state) => {
-        sendToRenderer("mc-server:state-change", { id, state })
-        // Туннель поднимаем только когда сервер действительно запустился
-        // (маркер готовности в консоли): до этого порт ещё закрыт, и relay
-        // молотил бы ошибки подключения.
-        if (state.status === "running" && row.relayEnabled === 1) {
-          xnConnectManager.start(id, serverInfo.name, serverInfo.port).catch((err: any) => {
-            logRuntime(`[XN-Connect] Failed to start relay: ${err.message}`)
-          })
-        }
-        // Сервер умер сам (crash, /stop из консоли, закрытие процесса) —
-        // туннель тоже должен уйти, иначе он остаётся висеть без сервера.
-        if (state.status === "stopped" || state.status === "stopping") {
-          xnConnectManager.stop(id).catch(() => {})
-        }
-      }),
-      resolvedJarPath,
-    )
+    // На Android relay-совместимый сервер тоже удерживает основной процесс в
+    // foreground: иначе фоновая заморозка остановит слежение за консолью, и
+    // XN-Connect не поднимется, даже если JVM в :server успешно стартовала.
+    const serverKeepAlive = `server:${id}:${randomUUID()}`
+    let keepAliveHeld = false
+    if (row.relayEnabled === 1) {
+      keepAliveHeld = true
+      holdAndroidRelayForeground(serverKeepAlive)
+    }
+    try {
+      await serverManager.start(
+        id,
+        serverInfo,
+        javaPath,
+        serverDir,
+        (line) => sendToRenderer("mc-server:log", { id, line }),
+        attachServerUptimeTracking(id, serverInfo, (state) => {
+          sendToRenderer("mc-server:state-change", { id, state })
+          // Туннель поднимаем только когда сервер действительно запустился
+          // (маркер готовности в консоли): до этого порт ещё закрыт, и relay
+          // молотил бы ошибки подключения.
+          if (state.status === "running" && row.relayEnabled === 1) {
+            xnConnectManager.start(id, serverInfo.name, serverInfo.port).catch((err: any) => {
+              logRuntime(`[XN-Connect] Failed to start relay: ${err.message}`)
+            })
+          }
+          // Сервер умер сам (crash, /stop из консоли, закрытие процесса) —
+          // туннель тоже должен уйти, иначе он остаётся висеть без сервера.
+          if (state.status === "stopped") {
+            if (keepAliveHeld) {
+              keepAliveHeld = false
+              releaseAndroidRelayForeground(serverKeepAlive)
+            }
+          }
+          if (state.status === "stopped" || state.status === "stopping") {
+            xnConnectManager.stop(id).catch(() => {})
+          }
+        }),
+        resolvedJarPath,
+      )
+    } catch (error) {
+      if (keepAliveHeld) {
+        keepAliveHeld = false
+        releaseAndroidRelayForeground(serverKeepAlive)
+      }
+      throw error
+    }
   }
 
   registerMcServerHandler("mc-server:stop", async (_event, id: string) => {
@@ -1297,6 +1330,10 @@ export async function ensureServerJava(
   const resourceRoot = getMinecraftResourceRoot()
   const metadata = await new core.MetaClient(resourceRoot).fetchVersionJson(mcVersion)
   const required = core.getRequiredJavaVersion(metadata)
+  if (isAndroidPlatform) {
+    const { ensureAndroidServerJava } = await import("./android-server")
+    return ensureAndroidServerJava(core, required, onProgress)
+  }
   const manager = new core.JavaManager(new core.Downloader(), resourceRoot)
   logRuntime(`[Server] Minecraft ${mcVersion}: требуется Java ${required}, компонент ${metadata.javaVersion?.component ?? "legacy"}`)
   const runtime = await manager.findOrDownloadJava(

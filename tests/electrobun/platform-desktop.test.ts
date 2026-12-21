@@ -21,6 +21,13 @@ import { EventEmitter } from "node:events"
 import { createHash } from "node:crypto"
 import { launcherEntryUrl } from "../../electrobun/platform/dev-renderer.ts"
 import { loadElectrobunConfig } from "../helpers/electrobun-config.ts"
+
+test("Windows и Android используют отдельные каталоги артефактов", () => {
+  const windows = loadElectrobunConfig({ platform: "win32" })
+  const android = loadElectrobunConfig({ platform: "win32", env: { XNLC_ANDROID_TARGET: "1" } })
+  assert.equal(windows.build?.artifactFolder, "release-electrobun/stable")
+  assert.equal(android.build?.artifactFolder, "release-electrobun/android-stable")
+})
 import { APP_NAME, APP_USER_AGENT } from "../../lib/app-meta"
 import { appIdentifier } from "../../electrobun/main/app-identity"
 import { updateBaseUrls } from "../../electrobun/main/repository-identity"
@@ -66,7 +73,7 @@ import packageJson from "../../package.json"
       const manager = new ServerManager()
       let sample = { cpuMilliseconds: 100, workingSetBytes: 32 * 1024 ** 2 }
       manager.setProcessMetricsReader(() => sample)
-      manager.running.set("test", { process: { pid: process.pid }, startTime: Date.now() })
+      manager.running.set("test", { handle: { pid: process.pid }, startTime: Date.now(), exited: false })
       const first = await manager.getMetrics("test")
       assert.equal(first.memoryMb, 32)
       assert.equal(first.cpuPercent, 0)

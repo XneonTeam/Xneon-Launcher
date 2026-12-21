@@ -343,7 +343,7 @@ import packageJson from "../../package.json"
 
     test("менеджер ждёт асинхронный порт, сбрасывает базу CPU при null/ошибке", async () => {
       const manager = new ServerManager()
-      manager.running.set("sample", { process: { pid: 123 }, startTime: Date.now() })
+      manager.running.set("sample", { handle: { pid: 123 }, startTime: Date.now(), exited: false })
       manager.setProcessMetricsReader(async () => ({ cpuMilliseconds: 1250, workingSetBytes: 16 * 1024 ** 2 }))
       assert.equal((await manager.getMetrics("sample")).memoryMb, 16)
       assert.ok(manager.cpuSamples.has("sample"))

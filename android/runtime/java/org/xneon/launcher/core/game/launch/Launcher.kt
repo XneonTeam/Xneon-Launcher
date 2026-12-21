@@ -68,6 +68,9 @@ abstract class Launcher(
      */
     protected open fun getMinecraftPath(): String = chdir()
 
+    /** Каталог для resolv.conf: у сервера нет игрового каталога, пишем в cache. */
+    protected open fun getDnsConfigDir(): File = PathManager.DIR_GAME
+
     protected suspend fun launchJvm(
         context: Context,
         jvmArgs: List<String>,
@@ -207,7 +210,7 @@ abstract class Launcher(
      * 确保 DNS 配置文件存在
      */
     private fun ensureDNSConfig(): File {
-        val resolvFile = File(PathManager.DIR_GAME, "resolv.conf")
+        val resolvFile = File(getDnsConfigDir(), "resolv.conf")
         val servers = buildResolvConfSet()
         Logger.info(TAG, "Using DNS servers for game: $servers")
         val configText = servers.joinToString(separator = "\n") { "nameserver $it" }

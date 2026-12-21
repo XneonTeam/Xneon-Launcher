@@ -6,6 +6,8 @@
 // Server process management
 export { ServerManager, serverManager } from "./server-manager.js"
 export type { ProcessMetricsReader, ProcessMetricsSample } from "./server-manager.js"
+export { BufferedServerHandle, configureServerHost, getServerHost } from "./runtime.js"
+export type { JavaRunSpec, ServerProcessHandle, ServerProcessSpec, ServerRuntimeHost } from "./runtime.js"
 
 // Детект готовности сервера по маркеру в консоли (startup-детект)
 export {
@@ -42,6 +44,6 @@ export type { JarAnalysisResult } from "./jar-analyzer.js"
 export { pingServer, parseHost } from "./status.js"
 export type { ServerStatusResult } from "./status.js"
 
-// Platform capabilities (Android: хостинг недоступен, статус работает)
+// Platform capabilities
 export { assertServerHostingSupported, detectServerPlatform, serverHostingSupported } from "./platform.js"
 export type { ServerPlatformId } from "./platform.js"
