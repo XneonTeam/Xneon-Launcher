@@ -11,6 +11,15 @@ import { rendererComponentOf } from "./android-components"
 
 export type ResolutionMode = "device" | "percentage" | "custom"
 export type AndroidOrientation = "sensorLandscape" | "landscape" | "sensorPortrait" | "portrait" | "sensor"
+/** Выбранная версия Java для Android: `auto` — минимально подходящая сборке. */
+export const androidJavaVersions = ["auto", "8", "17", "21", "25"] as const
+export type AndroidJavaVersion = string
+export function androidJavaSelection(value: unknown): string {
+  const text = String(value ?? "")
+  if (androidJavaVersions.some(version => version === text)) return text
+  if (/^jre-(8|17|21|25)$/.test(text)) return text.slice(4)
+  return /^custom-[a-f0-9-]{36}$/.test(text) ? text : "auto"
+}
 export type ControlAction =
   | "gui" | "ime"
   | "look"
@@ -413,6 +422,7 @@ export const androidProfileDefault = {
   orientation: "sensorLandscape" as AndroidOrientation,
   refreshRate: 0,
   controlsEnabled: true,
+  touchController: true,
   lookSensitivity: 100,
   buttonScale: 100,
   controlsOpacity: 100,
@@ -450,6 +460,7 @@ export const androidProfileDefault = {
   gamepadInvertY: false,
   gamepadMapping: null as Record<string, string> | null,
   renderer: "opengles2" as RendererId,
+  java: "auto" as AndroidJavaVersion,
 }
 
 export function androidProfile(raw?: string | null, defaults: RendererId[] = availableRenderers) {
@@ -478,6 +489,7 @@ export function androidProfile(raw?: string | null, defaults: RendererId[] = ava
     vsyncInZink: bool("vsyncInZink", false),
     requestMaxRefreshRate: bool("requestMaxRefreshRate", true),
     renderer: availableRenderers.find(key => key === data.renderer) ?? defaults[0] ?? "opengles2",
+    java: androidJavaSelection(data.java),
     mipmap: number("mipmap", androidProfileDefault.mipmap, 0, 4),
     scale: number("scale", androidProfileDefault.scale, 25, 300),
     memory: number("memory", androidProfileDefault.memory, 512, 65536),
@@ -496,6 +508,7 @@ export function androidProfile(raw?: string | null, defaults: RendererId[] = ava
     fullscreen: bool("fullscreen", androidProfileDefault.fullscreen),
     orientation: orientationValues.find(value => value === data.orientation) ?? androidProfileDefault.orientation,
     controlsEnabled: bool("controlsEnabled", androidProfileDefault.controlsEnabled),
+    touchController: bool("touchController", androidProfileDefault.touchController),
     lookSensitivity: number("lookSensitivity", androidProfileDefault.lookSensitivity, 25, 300),
     buttonScale: number("buttonScale", androidProfileDefault.buttonScale, 50, 200),
     controlsOpacity: number("controlsOpacity", androidProfileDefault.controlsOpacity, 20, 100),
@@ -592,6 +605,20 @@ export function defaultControlLayout(): AndroidControlLayout {
   }
 }
 
+/** Встроенные варианты не записываются в пользовательскую коллекцию. */
+export function builtinControlLayouts(): AndroidControlLayout[] {
+  const standard = defaultControlLayout()
+  const leftHanded: AndroidControlLayout = {
+    ...standard, id: 'xneon-left-handed', name: 'Xneon Left-handed',
+    joystick: { ...standard.joystick, x: 100 - standard.joystick.x },
+    buttons: standard.buttons.map(button => ({ ...button, x: 100 - button.x })),
+  }
+  const compact: AndroidControlLayout = {
+    ...defaultControlLayout(), id: 'xneon-compact', name: 'Xneon Compact', buttonScale: 75,
+  }
+  return [standard, leftHanded, compact]
+}
+
 export function templateButtonStyle(id: string) {
   for (const layer of templateLayout.layers) {
     const button = layer.normalButtons?.find(item => item.uuid === id)
@@ -662,7 +689,7 @@ export function readControlLayouts(raw?: string | null): AndroidControlLayout[] 
     const parsed = JSON.parse(raw || "[]")
     if (Array.isArray(parsed)) custom = parsed
   } catch {}
-  const layouts = [defaultControlLayout()]
+  const layouts = builtinControlLayouts()
   for (const entry of custom) {
     const layout = sanitizeControlLayout(entry)
     if (layout && layout.id !== defaultControlLayoutId && !layouts.some(item => item.id === layout.id)) layouts.push(layout)

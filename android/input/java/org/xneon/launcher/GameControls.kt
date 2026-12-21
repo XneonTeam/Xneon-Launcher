@@ -40,7 +40,7 @@ private class Control(val data: JSONObject) {
     }
 }
 
-internal class GameControls(context: Context, private val config: JSONObject) : View(context) {
+internal class GameControls(context: Context, private val config: JSONObject, private val touchProxy: Boolean = false) : View(context) {
     private val controls = config.getJSONArray("buttons").run { List(length()) { Control(getJSONObject(it)) } }
     private val widgets = controls.map { it.widget }
     private val layers = (controls.map { it.layer } + config.getJSONObject("joystick").getString("layer")).distinct().map { ObservableControlLayer(it) }
@@ -77,9 +77,7 @@ internal class GameControls(context: Context, private val config: JSONObject) : 
     init { SdlBridge.autoShowIme = config.optBoolean("sdlAutoShowIme", true) }
 
     private fun toggleIme() {
-        val showing = if (android.os.Build.VERSION.SDK_INT >= 30) rootWindowInsets?.isVisible(WindowInsets.Type.ime()) else null
-        if (showing ?: SDLActivity.editKeyboardVisible()) SDLActivity.disableSDLEditKeyboard()
-        else SDLActivity.enableSDLEditKeyboard()
+        GameKeyboard.toggle()
     }
 
     fun imeKey(event: KeyEvent): Boolean {
@@ -135,8 +133,8 @@ internal class GameControls(context: Context, private val config: JSONObject) : 
     }
 
     private fun shown(layer: String) = layers.none { it.uuid == layer && it.hide }
-    private fun visible(c: Control) = shown(c.layer) && (grabbed || !c.data.optBoolean("inGame"))
-    private fun showStick() = grabbed && stick.optBoolean("visible") && shown(stick.getString("layer"))
+    private fun visible(c: Control) = !touchProxy && shown(c.layer) && (grabbed || !c.data.optBoolean("inGame"))
+    private fun showStick() = !touchProxy && grabbed && stick.optBoolean("visible") && shown(stick.getString("layer"))
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         controls.forEach { it.place(w,h) }
@@ -154,31 +152,36 @@ internal class GameControls(context: Context, private val config: JSONObject) : 
     }
 
     override fun onDraw(canvas: Canvas) {
-        for (button in controls) {
-            if (!visible(button)) continue
-            val r = button.rect
-            if (button.stick) { drawStick(canvas, r, button.data); continue }
-            val down = button.widget.isPressed
-            val alpha = button.data.percent("opacity")
-            paint.color = button.style?.optLong(if (down) "pressedBackgroundColor" else "backgroundColor")?.toInt()
-                ?: if (down) 0x99557799.toInt() else 0x77000000
-            palette?.let {
-                val opacity = paint.alpha
-                paint.color = it.getInt(if (down) "primary" else "surface")
-                paint.alpha = opacity
+        // При активном TouchController мод рисует собственные кнопки и стик,
+        // поэтому экранные элементы лаунчера скрыты. Курсор и виртуальная мышь
+        // остаются: они нужны для меню, инвентаря и других экранов игры.
+        if (!touchProxy) {
+            for (button in controls) {
+                if (!visible(button)) continue
+                val r = button.rect
+                if (button.stick) { drawStick(canvas, r, button.data); continue }
+                val down = button.widget.isPressed
+                val alpha = button.data.percent("opacity")
+                paint.color = button.style?.optLong(if (down) "pressedBackgroundColor" else "backgroundColor")?.toInt()
+                    ?: if (down) 0x99557799.toInt() else 0x77000000
+                palette?.let {
+                    val opacity = paint.alpha
+                    paint.color = it.getInt(if (down) "primary" else "surface")
+                    paint.alpha = opacity
+                }
+                paint.alpha = (paint.alpha * alpha).roundToInt()
+                val radius = min(r.width(),r.height()) * (if (button.style == null) .5f else .12f)
+                canvas.drawRoundRect(r,radius,radius,paint)
+                val text = button.data.getString("label")
+                paint.color = palette?.getInt(if (down) "onPrimary" else "foreground")
+                    ?: button.style?.optLong(if (down) "pressedContentColor" else "contentColor")?.toInt() ?: Color.WHITE
+                paint.alpha = (paint.alpha * alpha).roundToInt()
+                paint.textSize = r.height() * .45f
+                paint.textSize *= min(1f, r.width()*.9f/max(1f,paint.measureText(text)))
+                canvas.drawText(text,r.centerX(),r.centerY()-(paint.ascent()+paint.descent())/2,paint)
             }
-            paint.alpha = (paint.alpha * alpha).roundToInt()
-            val radius = min(r.width(),r.height()) * (if (button.style == null) .5f else .12f)
-            canvas.drawRoundRect(r,radius,radius,paint)
-            val text = button.data.getString("label")
-            paint.color = palette?.getInt(if (down) "onPrimary" else "foreground")
-                ?: button.style?.optLong(if (down) "pressedContentColor" else "contentColor")?.toInt() ?: Color.WHITE
-            paint.alpha = (paint.alpha * alpha).roundToInt()
-            paint.textSize = r.height() * .45f
-            paint.textSize *= min(1f, r.width()*.9f/max(1f,paint.measureText(text)))
-            canvas.drawText(text,r.centerX(),r.centerY()-(paint.ascent()+paint.descent())/2,paint)
+            if (showStick()) drawStick(canvas, stickRect, stick)
         }
-        if (showStick()) drawStick(canvas, stickRect, stick)
         magnifier?.draw(canvas)
         if (!grabbed && !systemCursor && (slide || !config.getBoolean("hideMouse"))) {
             canvas.save()
@@ -328,6 +331,7 @@ internal class GameControls(context: Context, private val config: JSONObject) : 
             if (grabbed != Bridge.isGrabbing()) {
                 grabbed = Bridge.isGrabbing()
                 reset()
+                GameKeyboard.onCursorGrabbed(grabbed)
                 if (grabbed || !physical) requestPointerCapture() else releasePointerCapture()
             }
             gyro.active(grabbed)

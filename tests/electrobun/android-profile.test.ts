@@ -15,6 +15,14 @@ import {
   supportedRenderers,
 } from "../../lib/android-game-settings"
 
+test("Android-профиль сохраняет импортированную Java и отвергает небезопасные имена", () => {
+  const name = "custom-12345678-1234-1234-1234-123456789abc"
+  expect(androidProfile(JSON.stringify({java:name})).java).toBe(name)
+  expect(androidProfile(JSON.stringify({java:"jre-21"})).java).toBe("21")
+  expect(androidProfile(JSON.stringify({java:"../outside"})).java).toBe("auto")
+  expect(androidInstanceProfile("{}", JSON.stringify({java:name})).java).toBe(name)
+})
+
 test("Профили экземпляров независимы и ограничивают память и масштаб", () => {
   expect(androidProfileKey("a")).not.toBe(androidProfileKey("b"))
   expect(androidProfile("{")).toEqual(androidProfile())
@@ -96,7 +104,7 @@ test("Раскладки управления валидируются и наз
   expect(custom).toMatchObject({ id: "custom", buttons: [{ x: 120, y: -20, size: 40 }] })
   const stored = JSON.stringify([custom])
   const layouts = readControlLayouts(stored)
-  expect(layouts.map(item => item.id)).toEqual([defaultControlLayoutId, "custom"])
+  expect(layouts.map(item => item.id)).toEqual([defaultControlLayoutId, "xneon-left-handed", "xneon-compact", "custom"])
   expect(resolveControlLayout(layouts, { build: "custom" }, "build", defaultControlLayoutId).id).toBe("custom")
   expect(resolveControlLayout(layouts, { build: "missing" }, "build", defaultControlLayoutId).id).toBe(defaultControlLayoutId)
   expect(readControlAssignments(JSON.stringify({ a: "custom", b: 1 }))).toEqual({ a: "custom" })
@@ -121,6 +129,16 @@ test("Режим устройства не стирает прежнее раз�
   expect(androidProfile()).toMatchObject({ resolutionMode: "device", useLauncherTheme: true })
   const saved = androidProfile(JSON.stringify({ ...legacy, resolutionMode: "device", useLauncherTheme: false }))
   expect(saved).toMatchObject({ resolutionMode: "device", scale: 75, resolutionWidth: 960, orientation: "portrait", useLauncherTheme: false })
+})
+
+test("Версия Java профиля валидируется и наследуется экземпляром", () => {
+  expect(androidProfile().java).toBe("auto")
+  expect(androidProfile(JSON.stringify({ java: "21" })).java).toBe("21")
+  expect(androidProfile(JSON.stringify({ java: 8 })).java).toBe("8")
+  expect(androidProfile(JSON.stringify({ java: "11" })).java).toBe("auto")
+  expect(androidProfile(JSON.stringify({ java: "26" })).java).toBe("auto")
+  expect(androidInstanceProfile(JSON.stringify({ scale: 50 }), JSON.stringify({ java: "25" })).java).toBe("25")
+  expect(androidInstanceProfile(JSON.stringify({ java: "17" }), JSON.stringify({ java: "25" })).java).toBe("17")
 })
 
 test("Графический API учитывает существующий выбор Minecraft", () => {

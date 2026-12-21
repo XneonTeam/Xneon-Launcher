@@ -1,14 +1,15 @@
 import { useEffect, useState } from "react"
 import {
-  controlDefaultLayoutKey, controlLayoutsKey, readControlLayouts, defaultControlLayoutId,
+  controlDefaultLayoutKey, controlLayoutsKey, readControlLayouts, defaultControlLayoutId, builtinControlLayouts,
   type AndroidControlLayout,
 } from "@/lib/android-game-settings"
 
 export function layoutSnapshot(raw?: string) {
   const entries = JSON.parse(raw || "[]")
   const layouts = readControlLayouts(raw)
-  if (!Array.isArray(entries) || entries.length !== layouts.length - 1 ||
-      layouts.slice(1).some((layout, i) => layout.id !== entries[i].id ||
+  const builtinCount = builtinControlLayouts().length
+  if (!Array.isArray(entries) || entries.length !== layouts.length - builtinCount ||
+      layouts.slice(builtinCount).some((layout, i) => layout.id !== entries[i].id ||
         !Array.isArray(entries[i].buttons) || layout.buttons.length !== entries[i].buttons.length)) {
     throw new Error("Cannot safely update layout collection")
   }
@@ -49,7 +50,7 @@ export function useLayoutRegistry() {
   }
 
   async function commit(layout: AndroidControlLayout, remove = false) {
-    if (!snapshot || layout.builtin || layout.id === defaultControlLayoutId ||
+    if (!snapshot || layout.builtin || builtinControlLayouts().some(item => item.id === layout.id) ||
         (await api.getSetting(controlLayoutsKey) ?? "") !== (snapshot.raw ?? "")) throw new Error("Layout collection changed")
     // Сохраняем исходные записи остальных раскладок, включая незнакомые поля.
     const entries = snapshot.entries.slice()

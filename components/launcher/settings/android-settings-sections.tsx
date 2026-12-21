@@ -3,34 +3,32 @@ import { MemorySettings } from "@/components/launcher/memory-settings"
 import { mbToMemory, memoryToMb, normalizeMemorySize } from "@/lib/memory"
 import { cn } from "@/lib/utils"
 import { SettingsWindowRow } from "./settings-window"
+import { GamepadButtonIcon } from "./gamepad-button-icon"
 import {
   IconAdjustmentsHorizontal,
   IconAlertTriangle,
-  IconBolt,
   IconCheck,
   IconCpu,
   IconDeviceDesktop,
   IconDeviceGamepad,
   IconDeviceGamepad2,
   IconDeviceMobileRotated,
-  IconFlame,
   IconGauge,
   IconHandFinger,
   IconKeyboard,
-  IconLayersSubtract,
   IconLayoutGrid,
   IconMouse,
   IconPackage,
   IconPlugConnected,
   IconPlugConnectedX,
-  IconSparkles,
+  IconTable,
 } from "@tabler/icons-react"
 import { SettingsSwitch } from "./settings-switch"
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import {
-  androidProfile, androidInstanceProfile, switchController, graphicsApis, type ResolutionMode,
+  androidProfile, androidInstanceProfile, switchController, graphicsApis, androidJavaVersions, type ResolutionMode,
   androidProfileKey,
   androidRenderers,
   deviceRenderers,
@@ -117,6 +115,12 @@ const profileCache = new Map<string, CachedAndroidProfile>()
 let graphicsCache: GraphicsCapabilities | undefined
 let writeRevision = 0
 
+/** После сброса настроек кэш не должен показывать прежние значения профилей. */
+export function invalidateAndroidProfileCache() {
+  profileCache.clear()
+  writeRevision++
+}
+
 export function useAndroidProfile(key: string) {
   const { t } = useTranslation()
   const cached = profileCache.get(key)
@@ -191,14 +195,47 @@ export function useGraphicsCapabilities() {
   return device
 }
 
+function RendererGlyph({ children }: { children: ReactNode }) {
+  return <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>
+}
+
 const rendererIcons: Record<RendererId, ReactNode> = {
-  opengles2: <IconBolt />,
-  opengles3: <IconBolt />,
-  gallium_virgl: <IconLayersSubtract />,
-  opengles3_desktopgl_zink_kopper: <IconFlame />,
-  opengles3_mobileglues: <IconSparkles />,
-  gallium_freedreno: <IconCpu />,
-  gallium_panfrost: <IconCpu />,
+  opengles2: <RendererGlyph>
+    <path d="M13 3l-8 11h15" />
+    <path d="M13 3v18" />
+    <path d="M16 10l4 4l-4 4" />
+  </RendererGlyph>,
+  opengles3: <IconTable />,
+  gallium_virgl: <RendererGlyph>
+    <rect x="5" y="5" width="14" height="14" rx="2" strokeDasharray="2.5 2.5" />
+    <path d="M9 3v2M15 3v2M9 19v2M15 19v2M3 9h2M3 15h2M19 9h2M19 15h2" />
+  </RendererGlyph>,
+  opengles3_desktopgl_zink_kopper: <RendererGlyph>
+    <path d="M12 2l4 5v10l-4 5l-4-5V7z" />
+    <path d="M12 2v20" />
+    <path d="M8 7l4 3l4-3" />
+    <path d="M8 17l4-3l4 3" />
+  </RendererGlyph>,
+  opengles3_mobileglues: <RendererGlyph>
+    <path d="M12 3l8 4.5v9l-8 4.5l-8-4.5v-9z" />
+    <path d="M4 7.5l8 4.5l8-4.5" />
+    <path d="M12 12v9" />
+    <path d="M4 12.5c1.5 1.5 2.5-1 4 .5c1.5 1.5 2.5-1 4 .5c1.5-1.5 2.5 1 4-.5c1.5-1.5 2.5 1 4-.5" />
+    <path d="M12 6.2l2.6 1.5l-2.6 1.5l-2.6-1.5z" />
+  </RendererGlyph>,
+  gallium_freedreno: <RendererGlyph>
+    <rect x="5" y="5" width="14" height="14" rx="2" />
+    <path d="M9 3v2M15 3v2M9 19v2M15 19v2M3 9h2M3 15h2M19 9h2M19 15h2" />
+    <circle cx="12" cy="12" r="3.42" strokeWidth={1.5} />
+    <path strokeWidth={1.5} d="M12 8.58a1.71 1.71 0 0 0 0 3.42a1.71 1.71 0 0 1 0 3.42" />
+    <circle cx="12" cy="10.29" r="0.55" fill="currentColor" stroke="none" />
+    <circle cx="12" cy="13.71" r="0.55" fill="currentColor" stroke="none" />
+  </RendererGlyph>,
+  gallium_panfrost: <RendererGlyph>
+    <rect x="5" y="5" width="14" height="14" rx="2" />
+    <path d="M9 3v2M15 3v2M9 19v2M15 19v2M3 9h2M3 15h2M19 9h2M19 15h2" />
+    <path d="M12 8v8M8.5 10l7 4M8.5 14l7-4" />
+  </RendererGlyph>,
 }
 
 export function AndroidRendererSection({ profile, update, device, version }: {
@@ -221,10 +258,10 @@ export function AndroidRendererSection({ profile, update, device, version }: {
         const component = device ? rendererComponentState(device, id) : null
         return <button key={id} type="button" role="radio" aria-checked={active} onClick={() => update({ renderer: id })}
           className={cn(
-            "group flex w-full items-start gap-3 rounded-2xl border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60",
+            "group flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60",
             active ? "border-primary/60 bg-primary/10" : "border-border bg-background/50 hover:border-primary/40 hover:bg-muted/40",
           )}>
-          <span aria-hidden="true" className="mt-0.5 flex shrink-0 items-start text-primary [&>svg]:size-5">{rendererIcons[id]}</span>
+          <span aria-hidden="true" className="flex shrink-0 items-center text-primary [&>svg]:size-5">{rendererIcons[id]}</span>
           <span className="min-w-0 flex-1">
             <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span className="text-sm font-medium text-foreground">{spec.name}</span>
@@ -238,7 +275,7 @@ export function AndroidRendererSection({ profile, update, device, version }: {
             <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">{t(`settings.androidRenderer.renderers.${id}`)}</span>
           </span>
           <span aria-hidden="true" className={cn(
-            "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border transition-colors",
+            "flex size-5 shrink-0 items-center justify-center rounded-full border transition-colors",
             active ? "border-primary bg-primary text-primary-foreground" : "border-border text-transparent group-hover:border-primary/50",
           )}>
             <IconCheck className="size-3.5" strokeWidth={2.5} />
@@ -343,7 +380,24 @@ export function AndroidPerformanceSection({ profile, update }: {
   update: (patch: Partial<AndroidProfile>) => void
 }) {
   const { t } = useTranslation()
+  const [runtimes, setRuntimes] = useState<Awaited<ReturnType<NonNullable<Window["electrobunAPI"]>["androidJavaList"]>>>([])
+  useEffect(() => {
+    let active = true
+    void window.electrobunAPI?.androidJavaList().then(items => { if (active) setRuntimes(items) }).catch(() => {})
+    return () => { active = false }
+  }, [])
   return <Panel title={t("settings.androidPerformance.title")} icon={<IconGauge />} tone="amber">
+    <SettingsWindowRow title={t("settings.androidPerformance.java")} description={t("settings.androidPerformance.javaDesc")}>
+      <Select value={profile.java} onValueChange={value => update({ java: value as AndroidProfile["java"] })}>
+        <SelectTrigger className="w-auto bg-input"><SelectValue /></SelectTrigger>
+        <SelectContent>{androidJavaVersions.map(version => <SelectItem key={version} value={version}>
+          {version === "auto" ? t("settings.androidPerformance.javaAuto") : `Java ${version}`}
+        </SelectItem>)}
+          {runtimes.filter(item => !item.managed).map(item => <SelectItem key={item.name} value={item.name}>Java {item.version} · {item.name}</SelectItem>)}
+          {profile.java.startsWith("custom-") && !runtimes.some(item => item.name === profile.java) && <SelectItem value={profile.java} disabled>{profile.java} · {t("settings.androidJava.missing")}</SelectItem>}
+        </SelectContent>
+      </Select>
+    </SettingsWindowRow>
     <AndroidRange label={t("settings.androidPerformance.cores")} min={1} max={8} value={profile.cores} onChange={cores => update({ cores })} />
     <ToggleRow label={t("settings.androidPerformance.serial")} checked={profile.serial} onCheckedChange={serial => update({ serial })} />
     <ToggleRow label={t("settings.androidPerformance.shaders")} checked={profile.shaders} onCheckedChange={shaders => update({ shaders })} />
@@ -418,7 +472,7 @@ export function AndroidControlsSection({ profile, update }: {
   }, [listening,update])
   const description = (key: string) => t("settings.androidControls." + key + "Desc", { defaultValue: "" })
   const toggle = (
-    key: "physicalMouseMode" | "sdlAutoShowIme" | "imeMagnifierAutoShow" | "hideMouse" | "enableMouseClick" | "gestureControl" | "gyroscopeControl" | "gyroscopeSmoothing" | "gyroscopeInvertX" | "gyroscopeInvertY",
+    key: "physicalMouseMode" | "sdlAutoShowIme" | "imeMagnifierAutoShow" | "hideMouse" | "enableMouseClick" | "gestureControl" | "gyroscopeControl" | "gyroscopeSmoothing" | "gyroscopeInvertX" | "gyroscopeInvertY" | "touchController",
     disabled = false,
   ) => (
     <SettingsWindowRow title={title(key)} description={description(key)}>
@@ -456,6 +510,7 @@ export function AndroidControlsSection({ profile, update }: {
       <SettingsWindowRow title={t("settings.androidControls.enabled")} description={t("settings.androidControls.desc")}>
         <SettingsSwitch label={t("settings.androidControls.enabled")} checked={profile.controlsEnabled} onCheckedChange={controlsEnabled => update({ controlsEnabled })} />
       </SettingsWindowRow>
+      {toggle("touchController")}
       {range("lookSensitivity", 25, 300)}
       {range("buttonScale", 50, 200, "%", 5)}
       {range("controlsOpacity", 20, 100, "%", 5)}
@@ -543,8 +598,7 @@ const gamepadTokenLabels: Record<string, string> = {
   THUMBL: "L3", THUMBR: "R3",
   DPAD_UP: "D-Pad ↑", DPAD_DOWN: "D-Pad ↓", DPAD_LEFT: "D-Pad ←", DPAD_RIGHT: "D-Pad →",
 }
-const gamepadFaceTokens = new Set(["A", "B", "X", "Y"])
-const padButton = "min-h-10 rounded-lg border border-border bg-input px-3 text-xs hover:bg-muted disabled:opacity-50 aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary"
+const padButton = "min-h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 aria-pressed:border-primary aria-pressed:text-foreground"
 
 export const gamepadActions: { value: string, key: string }[] = [
   { value: "jump", key: "jump" },
@@ -660,11 +714,11 @@ export function AndroidGamepadSection({ profile, update, device }: {
       </>}
     </Panel>
 
-    {!profile.gamepadDirect && <PadEditor key={JSON.stringify([profile.gamepadDevice,profile.gamepadPreset])} profile={profile} update={update} />}
+    {!profile.gamepadDirect && <PadEditor key={JSON.stringify([profile.gamepadDevice,profile.gamepadPreset])} profile={profile} update={update} playstation={/playstation|dualshock|dualsense/i.test(devices.find(d => d.descriptor === profile.gamepadDevice)?.name ?? "")} />}
   </>
 }
 
-function PadEditor({profile, update}: {profile: AndroidProfile, update: (patch: Partial<AndroidProfile>) => void}) {
+function PadEditor({profile, update, playstation}: {profile: AndroidProfile, update: (patch: Partial<AndroidProfile>) => void, playstation: boolean}) {
   const {t} = useTranslation()
   const [mode,setMode] = useState<'game'|'menu'|'hardware'>('game')
   const [edit,setEdit] = useState('')
@@ -681,6 +735,7 @@ function PadEditor({profile, update}: {profile: AndroidProfile, update: (patch: 
     scrollUp:t('settings.androidGamepad.scrollUp'),scrollDown:t('settings.androidGamepad.scrollDown'),none:'—',
   }
   const label = (key:string) => Object.hasOwn(labels,key) ? labels[key] : key
+  const tokenLabel = (token: string) => (playstation ? ({ A: "✕", B: "○", X: "□", Y: "△", LB: "L1", RB: "R1", LT: "L2", RT: "R2" } as Record<string, string>)[token] : undefined) ?? gamepadTokenLabels[token] ?? token
   function bind(token:string,value:string) {
     if (mode === 'hardware') return update({gamepadHardware:{...profile.gamepadHardware,[token]:value}})
     const next = {...bindings[mode],[token]:value}
@@ -721,14 +776,13 @@ function PadEditor({profile, update}: {profile: AndroidProfile, update: (patch: 
       <div className="grid gap-2">
         {gamepadTokens.map(token => {
           const value = mode==='hardware' ? profile.gamepadHardware[token] ?? token : bindings[mode][token]
-          return <div key={token} className="grid grid-cols-[5rem_minmax(0,1fr)_auto] items-center gap-2 rounded-xl border border-border bg-background/50 p-2">
-          <kbd className={cn(
-            "inline-flex h-7 min-w-7 items-center justify-center justify-self-start rounded-lg border px-2 font-mono text-[11px] font-semibold shadow-[0_1px_0_var(--border)]",
-            gamepadFaceTokens.has(token) ? "border-primary/40 bg-primary/15 text-primary" : "border-border bg-card text-foreground",
-          )}>{gamepadTokenLabels[token] ?? token}</kbd>
+          return <div key={token} className="grid grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-2 rounded-xl border border-border bg-background/50 p-2">
+          <span aria-label={tokenLabel(token)} title={tokenLabel(token)} className="inline-flex size-10 items-center justify-center">
+            <GamepadButtonIcon token={token} playstation={playstation} />
+          </span>
           {hardware ? <Select value={value} onValueChange={v => bind(token,v)}>
             <SelectTrigger aria-label={token}><SelectValue /></SelectTrigger>
-            <SelectContent>{gamepadTokens.map(id => <SelectItem key={id} value={id}>{gamepadTokenLabels[id] ?? id}</SelectItem>)}</SelectContent>
+            <SelectContent>{gamepadTokens.map(id => <SelectItem key={id} value={id}>{tokenLabel(id)}</SelectItem>)}</SelectContent>
           </Select> : <button type="button" aria-expanded={edit===token} className={padButton+' truncate text-left'} onClick={() => {
             setEdit(edit===token?'':token); setDraft(value==='none'?[]:value.split('+'))
           }}>{value.split('+').map(label).join(' + ')}</button>}
@@ -784,7 +838,7 @@ export function AndroidLayoutAssignment({ buildId }: { buildId: string }) {
       <SelectTrigger className="w-full rounded-xl border-border bg-input text-foreground"><SelectValue /></SelectTrigger>
       <SelectContent>
         <SelectItem value="default">{t("settings.androidLayouts.useDefault")}</SelectItem>
-        {layouts.map(layout => <SelectItem key={layout.id} value={layout.id}>{layout.name}</SelectItem>)}
+        {layouts.map(layout => <SelectItem key={layout.id} value={layout.id}>{layout.builtin && layout.id === 'xneon-left-handed' ? t('settings.androidLayouts.leftHanded') : layout.builtin && layout.id === 'xneon-compact' ? t('settings.androidLayouts.compact') : layout.name}</SelectItem>)}
       </SelectContent>
     </Select>
   </Panel>

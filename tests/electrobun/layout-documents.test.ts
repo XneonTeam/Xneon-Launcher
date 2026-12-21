@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import * as nodeCrypto from "node:crypto"
-import { sanitizeControlLayout } from "../../lib/android-game-settings"
+import { defaultControlLayout, sanitizeControlLayout } from "../../lib/android-game-settings"
+import { previewButtonVisible, previewJoystickVisible } from "../../lib/android-layout-preview"
 import * as liveopsRefs from "../../lib/liveops-theme-refs.ts"
 import { loadReactModule } from "../helpers/react-module.mjs"
 
@@ -338,6 +339,7 @@ describe("IPC обработчики раскладок", () => {
     const module = loadReactModule(new URL("../../electrobun/main/settings-handlers.ts", import.meta.url), {
       "../platform/ipc": { rpcRegistry: { handle: (key: string, handler: Function) => handlers.set(key, handler) } },
       "../db": { dbHelpers: {} },
+      "../db/settings": { setSettings() {} },
       "./startup-theme": { writeStartupTheme() {} },
       "./runtime": { sendToRenderer() {} },
       "./liveops": { selectLiveopsTheme: async () => {} },
@@ -377,6 +379,7 @@ describe("UI раскладок: импорт, экспорт и редакто�
     const stateQueue: any[][] = []
     const setDraftCalls: unknown[] = []
     const commitCalls: any[][] = []
+    const selectCalls: string[] = []
     const runCalls: string[] = []
     const failures: string[] = []
     const LayoutEditor = () => null
@@ -390,7 +393,7 @@ describe("UI раскладок: импорт, экспорт и редакто�
         try { await action() } catch { failures.push(failure) }
       },
       commit: async (layout: any, remove?: boolean) => { commitCalls.push([layout, remove]) },
-      select: async () => {},
+      select: async (id: string) => { selectCalls.push(id) },
       clearError: () => {},
     }
     const { SettingsAndroidLayouts } = loadReactModule(
@@ -422,6 +425,7 @@ describe("UI раскладок: импорт, экспорт и редакто�
         "./layout-editor": { LayoutEditor },
         "./layout-preview": { LayoutPreview: () => null },
         "./layout-store": { useLayoutRegistry: () => registry },
+        "./settings-switch": { SettingsSwitch: () => null },
         "./settings-motion": { SETTINGS_CONTENT_ENTER_DELAYED: "" },
       },
       { window: { electrobunAPI: options.api }, crypto: globalThis.crypto },
@@ -466,10 +470,10 @@ describe("UI раскладок: импорт, экспорт и редакто�
       }
     }
 
-    return { render, setDraftCalls, commitCalls, runCalls, failures }
+    return { render, setDraftCalls, commitCalls, selectCalls, runCalls, failures }
   }
 
-  test("импорт существующей раскладки создаёт копию с новым id/именем и не меняет хранилище", async () => {
+  test("импорт раскладки создаёт копию, сохраняет и выбирает её", async () => {
     const existing = { ...sampleLayout(), id: "custom-existing", name: "PvP арена" }
     const builtin = { id: "xneon-default", name: "Xneon Launcher", builtin: true, template: true, lookSensitivity: 100, buttonScale: 100, controlsOpacity: 100, joystick: { x: 16, y: 72, size: 24, opacity: 100, visible: true }, buttons: [] }
     const imported = { ...sampleLayout(), id: "custom-existing", name: "PvP арена", builtin: true, lookSensitivity: 125, buttonScale: 85, controlsOpacity: 75 }
@@ -486,10 +490,12 @@ describe("UI раскладок: импорт, экспорт и редакто�
     const importButton = view.button("settings.androidLayouts.import")
     expect(importButton.props.disabled).toBe(false)
     await importButton.props.onClick()
+    await new Promise(resolve => setTimeout(resolve, 0))
 
     expect(apiCalls.import).toBe(1)
-    expect(ui.setDraftCalls.length).toBe(1)
-    const copied = ui.setDraftCalls[0] as any
+    expect(ui.setDraftCalls.length).toBe(0)
+    expect(ui.commitCalls.length).toBe(1)
+    const [copied] = ui.commitCalls[0]
     expect(copied.id).not.toBe(imported.id)
     expect(copied.id).not.toBe(existing.id)
     expect(copied.name).toBe("PvP арена (copy)")
@@ -499,12 +505,12 @@ describe("UI раскладок: импорт, экспорт и редакто�
     expect(copied.controlsOpacity).toBe(75)
     expect(copied.joystick).toEqual(imported.joystick)
     expect(copied.buttons).toEqual(imported.buttons)
+    expect(ui.selectCalls).toEqual([copied.id])
+    expect(ui.runCalls).toEqual(["importError"])
     expect(existing.id).toBe("custom-existing")
     expect(existing.name).toBe("PvP арена")
-    expect(ui.commitCalls.length).toBe(0)
-    expect(ui.runCalls).toEqual(["importError"])
 
-    // Редактор получает импортированную копию и сохраняет её только по onSave.
+    // Редактор получает переданную раскладку и сохраняет её только по onSave.
     const setDraftAfterSave: unknown[] = []
     const editorView = ui.render([[copied, (value: unknown) => setDraftAfterSave.push(value)], [null, () => {}]])
     const editor = editorView.editor()
@@ -513,8 +519,9 @@ describe("UI раскладок: импорт, экспорт и редакто�
     expect(editor.props.saving).toBe(false)
     const edited = { ...copied, name: "Edited" }
     await editor.props.onSave(edited)
-    expect(ui.commitCalls.length).toBe(1)
-    expect(ui.commitCalls[0][0]).toBe(edited)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(ui.commitCalls.length).toBe(2)
+    expect(ui.commitCalls[1][0]).toBe(edited)
     expect(setDraftAfterSave).toEqual([null])
     expect(ui.runCalls.at(-1)).toBe("saveError")
   })
@@ -538,11 +545,12 @@ describe("UI раскладок: импорт, экспорт и редакто�
     let brokenDraft = 0
     const brokenView = brokenUi.render([[null, () => { brokenDraft++ }], [null, () => {}]])
     await brokenView.button("settings.androidLayouts.import").props.onClick()
+    await new Promise(resolve => setTimeout(resolve, 0))
     expect(brokenDraft).toBe(0)
     expect(brokenUi.failures).toEqual(["importError"])
   })
 
-  test("экспорт доступен на каждой карточке, включая встроенную, и передаёт всю раскладку", async () => {
+  test("экспорт доступен только на своих раскладках и передаёт всю раскладку", async () => {
     const builtin = { id: "xneon-default", name: "Xneon Launcher", builtin: true, template: true, lookSensitivity: 100, buttonScale: 100, controlsOpacity: 100, joystick: { x: 16, y: 72, size: 24, opacity: 100, visible: true }, buttons: [] }
     const custom = { ...sampleLayout(), id: "custom-export", name: "Export me" }
     const exported: string[] = []
@@ -552,11 +560,16 @@ describe("UI раскладок: импорт, экспорт и редакто�
     })
     const view = ui.render([[null, () => {}], [null, () => {}]])
     const exportButtons = view.buttons.filter(button => JSON.stringify(button.props.children).includes("settings.androidLayouts.export"))
-    expect(exportButtons.length).toBe(2)
+    expect(exportButtons.length).toBe(1)
+    const actionButtons = view.buttons.filter(button => {
+      const children = JSON.stringify(button.props.children)
+      return children.includes("settings.themes.edit") || children.includes("settings.themes.duplicate") || children.includes("settings.themes.delete")
+    })
+    expect(actionButtons.length).toBe(3)
     await exportButtons[0].props.onClick()
-    await exportButtons[1].props.onClick()
-    expect(exported).toEqual([JSON.stringify(builtin), JSON.stringify(custom)])
-    expect(ui.runCalls).toEqual(["exportError", "exportError"])
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(exported).toEqual([JSON.stringify(custom)])
+    expect(ui.runCalls).toEqual(["exportError"])
   })
 
   test("во время сохранения кнопки импорта/экспорта/создания заблокированы", () => {
@@ -571,5 +584,44 @@ describe("UI раскладок: импорт, экспорт и редакто�
     const exports = view.buttons.filter(button => JSON.stringify(button.props.children).includes("settings.androidLayouts.export"))
     expect(exports.length).toBeGreaterThan(0)
     for (const button of exports) expect(button.props.disabled).toBe(true)
+  })
+})
+
+describe("интерактивный предпросмотр раскладки", () => {
+  const layout = defaultControlLayout()
+  const ctrl = layout.buttons.find(button => button.label === "Ctrl")!
+  const gui = layout.buttons.find(button => button.action === "gui")!
+  const esc = layout.buttons.find(button => button.label === "Esc")!
+  const options = (scenario: "game" | "menu", guiHidden = false, testing = true) => ({ testing, scenario, guiHidden })
+
+  test("в игре видны in_game-слои и джойстик, в меню они скрыты", () => {
+    expect(previewButtonVisible(ctrl, options("game"))).toBe(true)
+    expect(previewButtonVisible(ctrl, options("menu"))).toBe(false)
+    expect(previewButtonVisible(gui, options("game"))).toBe(true)
+    expect(previewButtonVisible(gui, options("menu"))).toBe(true)
+    expect(previewButtonVisible(esc, options("menu"))).toBe(true)
+    expect(previewJoystickVisible(layout, options("game"))).toBe(true)
+    expect(previewJoystickVisible(layout, options("menu"))).toBe(false)
+  })
+
+  test("GUI в предпросмотре скрывает остальные слои и джойстик, а повторное нажатие возвращает", () => {
+    expect(previewButtonVisible(gui, options("game", true))).toBe(true)
+    expect(previewButtonVisible(ctrl, options("game", true))).toBe(false)
+    expect(previewButtonVisible(esc, options("game", true))).toBe(false)
+    expect(previewJoystickVisible(layout, options("game", true))).toBe(false)
+    expect(previewButtonVisible(esc, options("game", false))).toBe(true)
+    expect(previewJoystickVisible(layout, options("game", false))).toBe(true)
+  })
+
+  test("свои кнопки без template учитывают имя слоя, visible и выключенный предпросмотр", () => {
+    const custom = { ...sampleLayout().buttons[0], layer: "control" }
+    expect(previewButtonVisible(custom as any, options("menu"))).toBe(false)
+    expect(previewButtonVisible(custom as any, options("game"))).toBe(true)
+    expect(previewButtonVisible({ ...custom, layer: "Layer 1" } as any, options("menu"))).toBe(true)
+    expect(previewButtonVisible({ ...custom, layer: "in_game" } as any, options("menu"))).toBe(false)
+    expect(previewButtonVisible({ ...custom, visible: false } as any, options("game"))).toBe(false)
+    expect(previewButtonVisible(custom as any, options("menu", true, false))).toBe(true)
+    expect(previewJoystickVisible({ ...layout, joystick: { ...layout.joystick, visible: false } }, options("game"))).toBe(false)
+    expect(previewJoystickVisible(layout, options("menu", true, false))).toBe(true)
   })
 })

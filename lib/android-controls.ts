@@ -6,10 +6,10 @@ import type { AndroidControlButton, AndroidControlLayout, androidProfileDefault 
 
 const codes = { attack:-1, use:-2, pick:-3, jump:32, sneak:340, sprint:341, inventory:69, chat:84, pause:256, drop:81, swap:70 }
 
-export async function selectedControls(read: (key:string) => Promise<string | null | undefined>, buildId:string | undefined, profile:typeof androidProfileDefault, snapshot: string | null = null) {
+export async function selectedControls(read: (key:string) => Promise<string | null | undefined>, buildId:string | undefined, profile:typeof androidProfileDefault, snapshot: string | null = null, touchController = false) {
   const [layouts, assignments, fallback] = await Promise.all([read(controlLayoutsKey), read(controlAssignmentsKey), read(controlDefaultLayoutKey)])
   const layout = resolveControlLayout(readControlLayouts(layouts), readControlAssignments(assignments), buildId, fallback)
-  return { ...gameControls(layout, profile), palette: profile.useLauncherTheme ? controlPalette(snapshot) : undefined }
+  return { ...gameControls(layout, profile), touchController: profile.touchController && touchController, palette: profile.useLauncherTheme ? controlPalette(snapshot) : undefined }
 }
 
 function events(button: AndroidControlButton) {

@@ -1,4 +1,4 @@
-import { readFile, writeFile, rename, rm } from 'node:fs/promises'
+import { readFile, writeFile, rename, rm, mkdir } from 'node:fs/promises'
 import { join, posix } from 'node:path'
 import { memoryToMb, normalizeMemorySize } from '../../lib/memory'
 import { graphicsOptions, type AndroidProfile } from '../../lib/android-game-settings'
@@ -79,6 +79,42 @@ export async function applyAndroidOptions(dir: string, version: string, api?: An
   const file = join(dir,'options.txt')
   const before = await readFile(file,'utf8').catch(error => { if (error.code === 'ENOENT') return ''; throw error })
   const after = androidOptions(before,version,api,mipmap)
+  if (before === after) return
+  const temp = `${file}.${crypto.randomUUID()}.tmp`
+  try {
+    await writeFile(temp,after,{flag:'wx'})
+    await rename(temp,file)
+  } finally { await rm(temp,{force:true}) }
+}
+
+// Для Minecraft 26.2+ FancyModLoader (NeoForge/FML 13)
+// создаёт окно ранней загрузки через отдельный EGL-контекст, который на Android
+// с Mesa/Zink падает с "Could not initialize EGL". Отключаем это окно в fml.toml,
+// если только пользователь явно не выбрал OpenGL.
+export function disableFmlEarlyWindow(version: string, api?: AndroidProfile['graphicsApi']) {
+  const match = /^26\.(\d+)(?:\.|$)/.exec(version)
+  return !!match && Number(match[1]) >= 2 && api !== 'OPENGL'
+}
+
+export function fmlConfigWithEarlyWindowDisabled(text: string) {
+  const lines = text.split(/\r?\n/)
+  const index = lines.findIndex(line => /^\s*earlyWindowControl\s*=/.test(line))
+  if (index >= 0) {
+    const line = lines[index]
+    const replaced = line.replace(/^(\s*earlyWindowControl\s*=\s*)(true|false)(?=\s|$)/i, '$1false')
+    lines[index] = replaced === line ? `${line.slice(0, line.indexOf('=') + 1)} false` : replaced
+    return lines.join('\n')
+  }
+  return text ? `earlyWindowControl = false\n${text}` : 'earlyWindowControl = false\n'
+}
+
+export async function applyAndroidFmlConfig(dir: string, version: string, api?: AndroidProfile['graphicsApi']) {
+  if (!disableFmlEarlyWindow(version, api)) return
+  const configDir = join(dir,'config')
+  await mkdir(configDir,{recursive:true})
+  const file = join(configDir,'fml.toml')
+  const before = await readFile(file,'utf8').catch(error => { if (error.code === 'ENOENT') return ''; throw error })
+  const after = fmlConfigWithEarlyWindowDisabled(before)
   if (before === after) return
   const temp = `${file}.${crypto.randomUUID()}.tmp`
   try {

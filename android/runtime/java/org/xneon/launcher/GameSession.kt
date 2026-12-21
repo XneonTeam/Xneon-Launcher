@@ -104,6 +104,7 @@ internal class GameSession(private val activity: Activity, private val plan: JSO
     }
 
     override fun initEnv(screenSize: Size) = super.initEnv(screenSize).apply {
+        if (TouchControllerProxy.active) put("TOUCH_CONTROLLER_PROXY_SOCKET", TouchControllerProxy.socketName)
         put("POJAV_RENDERER", renderer)
         put("SDL_OPENGL_LIBRARY", library)
         put("LIBGL_ES", if (renderer == "opengles2") "2" else "3")
@@ -175,7 +176,15 @@ internal class GameSession(private val activity: Activity, private val plan: JSO
                 put("SDL_OPENGL_LIBRARY", wrapper); put("SDL_EGL_LIBRARY", wrapper)
             }
         }
-        Log.i("Renderer", filterKeys { it.startsWith("LIBGL_") || it.startsWith("MESA_") || it.startsWith("DRIVER_") || it.startsWith("POJAV") || it.startsWith("SDL_") || it.startsWith("SFPEW_") || it == "VTEST_SOCKET_NAME" || it == "LIB_MESA_NAME" }.toString())
+        plan.optJSONObject("env")?.let { custom ->
+            val reserved = setOf("PATH", "LD_LIBRARY_PATH", "LD_PRELOAD", "JAVA_HOME", "TMPDIR", "HOME")
+            val prefixes = listOf("DALVIK_", "POJAV", "LIBGL_", "MESA_", "SDL_", "SFPEW_", "DRIVER_", "MG_", "TOUCH_CONTROLLER", "ANDROID_", "JNA_")
+            for (key in custom.keys()) {
+                if (key in reserved || prefixes.any { key.startsWith(it) }) continue
+                put(key, custom.optString(key))
+            }
+        }
+        Log.i("Renderer", filterKeys { it.startsWith("LIBGL_") || it.startsWith("MESA_") || it.startsWith("DRIVER_") || it.startsWith("POJAV") || it.startsWith("SDL_") || it.startsWith("SFPEW_") || it == "VTEST_SOCKET_NAME" || it == "LIB_MESA_NAME" || it == "TOUCH_CONTROLLER_PROXY_SOCKET" }.toString())
     }
 
     override fun dlopenEngine() {

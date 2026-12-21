@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { androidInstanceProfile, androidProfileDefault as defaults } from '../../lib/android-game-settings'
 import { gameControls } from '../../lib/android-controls'
 import { defaultControlLayout } from '../../lib/android-game-settings'
-import { androidAgentArgs, androidJvm, androidOptions, retroAssetArgs } from '../../electrobun/main/android-launch-settings'
+import { androidAgentArgs, androidJvm, androidOptions, disableFmlEarlyWindow, fmlConfigWithEarlyWindowDisabled, retroAssetArgs } from '../../electrobun/main/android-launch-settings'
 
 test('RetroAuth получает индекс и хешированные объекты, а не распакованные файлы ресурсов', () => {
   const args = ['player', 'session', '--assetsDir', '/game/resources']
@@ -28,6 +28,18 @@ test('настройки не затирают посторонние строк
   expect(androidOptions(raw, '1.21.4', 'OPENGL')).toBe(raw.replace('vulkan', 'opengl'))
   expect(androidOptions(raw, '1.21.4', undefined, 0)).toBe(raw.replace('mipmapLevels:4', 'mipmapLevels:0'))
   expect(androidOptions(raw, '1.5.2', undefined, 2)).toBe(raw)
+})
+
+test('FML early window отключается для 26.2+ без явного OpenGL', () => {
+  expect(disableFmlEarlyWindow('26.4.1', 'VULKAN')).toBe(true)
+  expect(disableFmlEarlyWindow('26.4.1', defaults.graphicsApi)).toBe(true)
+  expect(disableFmlEarlyWindow('26.2', undefined)).toBe(true)
+  expect(disableFmlEarlyWindow('26.4.1', 'OPENGL')).toBe(false)
+  expect(disableFmlEarlyWindow('1.21.11', 'VULKAN')).toBe(false)
+  expect(fmlConfigWithEarlyWindowDisabled('')).toBe('earlyWindowControl = false\n')
+  expect(fmlConfigWithEarlyWindowDisabled('earlyWindowControl = true\nmaxThreads = -1\n')).toBe('earlyWindowControl = false\nmaxThreads = -1\n')
+  expect(fmlConfigWithEarlyWindowDisabled('# c\nearlyWindowControl = false\n')).toBe('# c\nearlyWindowControl = false\n')
+  expect(fmlConfigWithEarlyWindowDisabled('# c\nmaxThreads = -1\n')).toBe('earlyWindowControl = false\n# c\nmaxThreads = -1\n')
 })
 
 test('ввод из профиля попадает в игровую раскладку', () => {
