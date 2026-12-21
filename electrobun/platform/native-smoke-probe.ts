@@ -13,6 +13,9 @@ export function startNativeSmokeProbe(evaluate: (script: string) => void) {
     try {
       const error = await window.electrobunAPI.startupReady(); if (error) throw Error(error);
       const settings = await window.electrobunAPI.getSettings(['theme']);
+      if (${process.platform === "win32" && !!process.env.XNEON_BUN_DATA_DIR && process.env.XNLC_E2E_SETTINGS === nonce}) {
+        await window.electrobunAPI.setSetting("_nativeSmoke", ${JSON.stringify(nonce)});
+      }
       if (!settings || typeof settings !== 'object') throw Error('IPC did not return settings');
       document.querySelector('[data-component="onboarding-modal"] [data-modal-close]')?.click();
       await pause(500);

@@ -25,7 +25,7 @@ const channel = Bun.argv[2] ?? "stable"
 assert.ok(channel === "stable" || channel === "canary" || channel === "dev", "Invalid build channel: " + channel)
 assert.equal(process.platform, "win32", "Windows packaging requires Windows")
 assert.equal(process.arch, "x64", "Windows packaging requires x64")
-assert.equal(Bun.version, "1.4.4", "Windows packaging requires Bun 1.4.4")
+assert.equal(Bun.version, "1.5.0", "Windows packaging requires Bun 1.5.0")
 
 const root = path.resolve(import.meta.dir, "..")
 const version = packageJson.version

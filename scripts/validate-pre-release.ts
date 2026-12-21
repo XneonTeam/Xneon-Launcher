@@ -7,7 +7,7 @@ assert.ok(input && output, "Usage: validate-pre-release <native-candidate> <new-
 assert.ok(channel === "stable" || channel === "canary", "Unknown release channel: " + channel)
 assert.equal(process.platform, "win32")
 assert.equal(process.arch, "x64")
-assert.equal(Bun.version, "1.4.4")
+assert.equal(Bun.version, "1.5.0")
 const version = packageJson.version
 // NSIS-установщик есть в обоих каналах: он же служит переключателем канала.
 const verified = await stageElectrobunRelease(input, output, { platform: "win", arch: "x64", channel, version, nsis: true })

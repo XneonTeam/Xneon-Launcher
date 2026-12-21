@@ -9,7 +9,7 @@ import { nativeTarExecutable } from "./native-tar"
 
 const [destination] = Bun.argv.slice(2)
 assert.ok(destination && Bun.argv.length === 3 && process.platform === "win32" && process.arch === "x64", "Usage: package-windows-portable <new-output>")
-assert.equal(Bun.version, "1.4.4")
+assert.equal(Bun.version, "1.5.0")
 const output = path.resolve(destination)
 const root = path.resolve("build-electrobun/portable/dev-win-x64/XneonLauncher-dev")
 const staging = path.join(output, "portable-stage")
@@ -66,8 +66,17 @@ assert.equal(identity.identifier, portableAppIdentifier)
 assert.equal(identity.baseUrl, "")
 const build = JSON.parse(readEntry("Resources/build.json").toString())
 assert.equal(build.runtime.appUserModelId, identity.identifier)
-assert.equal(build.electrobunVersion, packageJson.devDependencies.electrobun)
-assert.equal(build.runtimeVersions.bun, "1.4.4")
+const devkitRoot = process.env.HUTCH_ELECTROBUN_DEVKIT_ROOT
+const devkitManifest = devkitRoot
+  ? JSON.parse(await readFile(path.join(devkitRoot, "native-devkit.json"), "utf8")) as { product?: { version?: string }; toolchains?: { bun?: { defaultVersion?: string } } }
+  : undefined
+assert.equal(build.electrobunVersion, devkitManifest?.product?.version ?? packageJson.devDependencies.electrobun)
+const runtimeBun = build.runtimeVersions?.bun
+assert.equal(typeof runtimeBun, "string", "Portable build.json is missing runtimeVersions.bun")
+assert.match(runtimeBun, /^\d+\.\d+\.\d+(?:[-+].+)?$/)
+if (devkitManifest) {
+  assert.equal(runtimeBun, devkitManifest.toolchains?.bun?.defaultVersion, "Portable Bun runtime does not match selected devkit")
+}
 for (const file of files.filter(file => /\.(?:exe|dll)$/i.test(file))) windowsX64(readEntry(file))
 for (const file of ["bin/launcher.exe", "bin/bun.exe"].map(file => path.join(staging, file))) {
   windowsProductIdentity(file, version)

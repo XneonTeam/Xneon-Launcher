@@ -13,6 +13,20 @@ async function setWindowsExecutableIdentity() {
     throw new Error("Electrobun wrapper is outside the project")
   }
   if (!await Bun.file(path.join(wrapper, "bin", "bun.exe")).exists()) throw new Error("Packaged Bun executable is missing")
+  const mode = process.env.XNEON_BUN_MODE
+  if (mode && mode !== "runtime") {
+    const devkit = process.env.HUTCH_ELECTROBUN_DEVKIT_ROOT
+    if (!devkit || !path.isAbsolute(devkit)) throw new Error("Expected absolute local Electrobun devkit root")
+    const compiler = path.resolve(devkit, "../scripts/compile-windows-bun.ts")
+    const result = Bun.spawnSync([process.env.XNEON_BUILD_BUN || process.execPath, compiler, path.resolve(wrapper), mode, "minecraft-launch-worker.js"], { stdout: "inherit", stderr: "inherit" })
+    if (result.exitCode !== 0) throw new Error("Failed to compile Electrobun bootstrap: " + mode)
+    console.log("Compiled Electrobun bootstrap:", mode)
+    const metadata = await Bun.file(path.join(wrapper, "Resources", "build.json")).json() as { mainProcess?: string; bunCompilation?: string }
+    const expectedMainProcess = mode === "aot-file" ? "bun_aot_file" : "bun_executable"
+    if (metadata.mainProcess !== expectedMainProcess || metadata.bunCompilation !== mode) {
+      throw new Error(`Unexpected Electrobun build metadata after ${mode}: mainProcess=${metadata.mainProcess}, bunCompilation=${metadata.bunCompilation}`)
+    }
+  }
   for (const file of ["bun.exe", "launcher.exe"]) {
     await setWindowsExecutableVersion(path.resolve(wrapper, "bin", file), packageJson.version)
   }

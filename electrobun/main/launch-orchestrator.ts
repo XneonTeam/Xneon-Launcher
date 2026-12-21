@@ -9,7 +9,7 @@ import { toErrorMessage } from "./errors"
 // ============================================================
 
 import path from "path"
-import { fork, type ChildProcess } from "child_process"
+import { fork, spawn, type ChildProcess } from "child_process"
 import type { LoaderType, ResolvedLaunchRequest } from "@xnlc/core" with { "resolution-mode": "import" }
 import { getMainWindow, sendToRenderer, logRuntime, logRuntimeDebug } from "./runtime"
 import { dbHelpers, type DbAccount } from "../db"
@@ -308,10 +308,10 @@ export class LaunchOrchestrator {
       await optionsTransaction.rollback()
       return failPending("Launch cancelled")
     }
-    const worker = fork(workerPath, [], {
-      stdio: ["pipe", "pipe", "pipe", "ipc"],
-      env: process.env,
-    })
+    // В автономном EXE fork с внешним абсолютным путём заново запускает приложение.
+    const worker = process.platform === "win32" && process.env.ELECTROBUN_COMPILED === process.execPath
+      ? spawn(process.execPath, ["--electrobun-worker"], { stdio: ["pipe", "pipe", "pipe", "ipc"], env: process.env })
+      : fork(workerPath, [], { stdio: ["pipe", "pipe", "pipe", "ipc"], env: process.env })
     this.launchWorker = worker
     this.minecraftPid = null
 
