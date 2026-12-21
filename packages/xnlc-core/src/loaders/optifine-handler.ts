@@ -446,7 +446,8 @@ export class OptifineHandler implements ILoaderHandler {
         if (!target.runInstaller) throw new Error('Android installer JVM unavailable');
         const names = vanilla.libraries.map(l => l.name);
         const plan = androidPlan(this.gameDir, getRequiredJavaVersion(vanilla), ['-Xmx1024M','-cp',installer],
-          'optifine.Patcher', [client,installer,stage], names, target.root);
+          'optifine.Patcher', [client,installer,stage], names, target.root, names,
+          target.javaRuntime?.major ?? target.java, target.javaRuntime?.home);
         await target.runInstaller(plan, names, progress);
       } else {
         await fs.promises.copyFile(installer,stage);

@@ -13,7 +13,7 @@ import { getVersionDir } from "./index.js";
 // ---------- Preparation Plan ----------
 
 export type PreparationPlan = {
-  android?: { java: number; files: ReturnType<typeof import('../install/android-artifacts.js').androidArtifacts> };
+  android?: { java: number; javaHome?: string; files: ReturnType<typeof import('../install/android-artifacts.js').androidArtifacts> };
   totalFiles: number;
   totalBytes: number;
 };
@@ -65,7 +65,8 @@ export class ProgressTracker {
   };
 
   finishAndroid() {
-    this.emit?.({type:'libraries', fileName:`jre-${this.plan.android?.java}`, percent:100,
+    const label = this.plan.android?.javaHome ? this.plan.android.javaHome.split(/[\\/]/).filter(Boolean).pop() ?? 'java' : `jre-${this.plan.android?.java}`;
+    this.emit?.({type:'libraries', fileName:label, percent:100,
       downloadedBytes:this.plan.totalBytes, total:this.plan.totalBytes, currentFile:this.plan.totalFiles, totalFiles:this.plan.totalFiles});
   }
 }

@@ -26,6 +26,8 @@ import type { LauncherNewsEntry } from "@xnlc/types"
 import { SERVICE_URLS } from "@xnlc/urls"
 import { isAndroidPlatform, androidLimitations } from "../platform/android"
 import { listLauncherFolder } from "./launcher-folder"
+import { getLauncherDataRoot } from "./paths"
+import { randomUUID } from "crypto"
 
 const MOJANG_BASE = SERVICE_URLS.minecraftNews
 
@@ -380,7 +382,6 @@ export function registerSystemHandlers() {
   })
 
   rpcRegistry.handle("java:pick-agent-jar", async (): Promise<string | null> => {
-    if (isAndroidPlatform) return null
     const win = getMainWindow()
     if (!win) return null
     const result = await dialog.showOpenDialog(win, {
@@ -389,7 +390,25 @@ export function registerSystemHandlers() {
       filters: [{ name: "Java agent", extensions: ["jar"] }, { name: "Все файлы", extensions: ["*"] }],
     })
     if (result.canceled || !result.filePaths.length) return null
-    return result.filePaths[0]
+    const source = result.filePaths[0]
+    if (!isAndroidPlatform) return source
+    const info = await fs.stat(source)
+    if (!info.isFile() || info.size < 4 || info.size > 256 * 1024 * 1024) throw new Error("Invalid Java agent JAR")
+    const file = await fs.open(source, "r")
+    try {
+      const head = Buffer.alloc(4)
+      await file.read(head, 0, 4, 0)
+      if (head[0] !== 0x50 || head[1] !== 0x4b) throw new Error("Invalid Java agent JAR")
+    } finally { await file.close() }
+    const directory = path.join(getLauncherDataRoot(), "java-agents")
+    await fs.mkdir(directory, { recursive: true })
+    const target = path.join(directory, `${randomUUID()}.jar`)
+    const temporary = `${target}.tmp`
+    try {
+      await fs.copyFile(source, temporary)
+      await fs.rename(temporary, target)
+    } finally { await fs.rm(temporary, { force: true }) }
+    return target
   })
 
   // Файл для фона темы: картинка или видео.

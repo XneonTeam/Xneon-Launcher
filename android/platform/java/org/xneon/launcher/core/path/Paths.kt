@@ -40,4 +40,18 @@ object LibPath {
             local(jars.getString(index)).also { check(it.isFile && it.extension == "jar") }.absolutePath
         }
     }
+
+    // Серверу не нужны рендерер и LWJGL: только установленная JRE из filesDir и системные native-библиотеки.
+    fun configureServer(javaHome: File) {
+        val root = PathManager.DIR_FILES_EXTERNAL.canonicalFile.toPath()
+        val home = javaHome.canonicalFile
+        require(home.toPath().startsWith(root) && home.isDirectory) { "Invalid Android server Java home" }
+        this.javaHome = home
+        cacio = home
+        val natives = File(PathManager.DIR_NATIVE_LIB)
+        nativeDir = natives
+        JNA = natives
+        lwjglNatives = natives
+        lwjglJars = emptyList()
+    }
 }

@@ -2,11 +2,33 @@ import {test, expect, afterEach} from 'bun:test';
 import * as fs from 'node:fs/promises';
 import {dirname, join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {prepareAndroidJava, androidArtifacts} from '../src/install/android-artifacts';
+import {prepareAndroidJava, androidArtifacts, androidCustomJavaTargetReady} from '../src/install/android-artifacts';
 import {androidPlan} from '../src/launch/android-runtime';
 import {XnlcVersionService} from '../src/meta/version-service';
 
 const roots: string[] = [];
+test('Пользовательская Java должна находиться в собственном каталоге runtimes', async () => {
+  const root = await fs.mkdtemp(join(tmpdir(), 'xn-custom-java-'));
+  roots.push(root);
+  const home = join(root, 'runtimes', 'custom-test');
+  for (const file of ['bin/java', 'lib/server/libjvm.so', 'lib/libjli.so']) {
+    await fs.mkdir(dirname(join(home, file)), {recursive:true});
+    await fs.writeFile(join(home, file), 'test');
+  }
+  await fs.writeFile(join(home, 'release'), 'JAVA_VERSION="21.0.2"\nOS_ARCH="aarch64"\n');
+  const target = {root, renderer:'opengles2', unpackJava: async () => {}, javaRuntime:{name:'custom-test', home, major:21}};
+  expect(await androidCustomJavaTargetReady(target)).toBe(true);
+  expect(await androidCustomJavaTargetReady({...target, javaRuntime:{...target.javaRuntime, major:17}})).toBe(false);
+  expect(await androidCustomJavaTargetReady({...target, javaRuntime:{...target.javaRuntime, name:'../custom-test'}})).toBe(false);
+  expect(await androidCustomJavaTargetReady({...target, javaRuntime:{...target.javaRuntime, home:root}})).toBe(false);
+  const counts={countAssets:()=>0,countTotalSize:()=>0,countTotalFiles:()=>0};
+  const service=new XnlcVersionService({} as any,{} as any,{} as any,counts as any,counts as any,'.',{} as any,'.',target);
+  const plan=await service.buildPreparationPlan({id:'test',javaVersion:{majorVersion:17},libraries:[]} as any);
+  expect(plan.android?.javaHome).toBe(home);
+  expect(plan.android?.files.some(file => file.source.includes('/runtimes/jre-'))).toBe(false);
+  expect(androidPlan('/game',17,['-cp','/client.jar'],'Main',[],[],root,[],21,home).paths.javaHome).toBe(home);
+  await expect(service.buildPreparationPlan({id:'test',javaVersion:{majorVersion:25},libraries:[]} as any)).rejects.toThrow('too old');
+});
 afterEach(async () => { for (const root of roots.splice(0)) await fs.rm(root,{recursive:true,force:true}); });
 async function fixture() {
   const root = await fs.mkdtemp(join(tmpdir(),'xn-java-'));

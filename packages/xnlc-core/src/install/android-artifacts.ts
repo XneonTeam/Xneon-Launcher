@@ -1,17 +1,30 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import * as fs from 'node:fs/promises';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { readArchiveEntries } from '@xnlc/archives';
 import type { Downloader } from './downloader.js';
 import type { DownloadProgressCallback } from '../types/index.js';
 import { catalog, revision } from './android-lock.generated.js';
+
+export interface AndroidJavaRuntime {
+  /** Имя каталога в `<root>/runtimes/<name>` (импортированная пользователем JRE). */
+  name: string;
+  /** Каталог рантайма внутри `<root>/runtimes`. */
+  home: string;
+  /** Major из `release` (`8`, `17`, `21`, `25`). */
+  major: number;
+}
 
 export interface AndroidTarget {
   runInstaller?: (plan: import('../launch/android-runtime.js').AndroidLaunchPlan, libraries: string[], progress?: DownloadProgressCallback) => Promise<void>;
   root: string;
   renderer: string;
   turnip?: boolean;
+  /** Выбранная пользователем версия Java вместо автоматической (только 8/17/21/25). */
+  java?: number;
+  /** Импортированный пользователем рантайм из `<root>/runtimes/<name>`. */
+  javaRuntime?: AndroidJavaRuntime;
   checkGraphics?: (clientJar: string) => Promise<void>;
   unpackJava: (major: number, revision: string, stage: string) => Promise<void>;
 }
@@ -133,6 +146,62 @@ async function checkJava(dir: string, java: number) {
   return `${revision}:${await javaDigest(dir)}`;
 }
 
+export function androidJavaReleaseMajor(release: string): number {
+  const major = /^JAVA_VERSION="(?:1\.)?(\d+)(?:\.|")/m.exec(release)?.[1];
+  return major ? Number(major) : NaN;
+}
+
+export function androidJavaReleaseArch(release: string): string {
+  return /^OS_ARCH="([^"]+)"/m.exec(release)?.[1] ?? '';
+}
+
+async function javaFile(dir: string, file: string): Promise<boolean> {
+  const stat = await fs.lstat(join(dir, file)).catch(() => null);
+  return !!stat?.isFile() && stat.size > 0;
+}
+
+/**
+ * Проверяет импортированную JRE/JDK без квитанции: `release`, `bin/java`,
+ * `libjvm.so` и `libjli.so` в одной из поддерживаемых раскладок (JRE 8/17+
+ * и JDK с подкаталогом `jre`). Устанавливаемые лаунчером `jre-N` идут через
+ * квитанцию `.sha256` и сюда не попадают.
+ */
+export async function androidCustomJavaReady(runtime: Pick<AndroidJavaRuntime, 'home' | 'major'>): Promise<boolean> {
+  try {
+    if (![8, 17, 21, 25].includes(runtime.major)) return false;
+    const release = await fs.readFile(join(runtime.home, 'release'), 'utf8');
+    if (androidJavaReleaseMajor(release) !== runtime.major) return false;
+    if (!/^OS_ARCH="(?:aarch64|arm64)"/m.test(release)) return false;
+    if (!await javaFile(runtime.home, 'bin/java')) return false;
+    const libDirs = ['lib', 'lib/aarch64', 'jre/lib', 'jre/lib/aarch64'];
+    const has = async (names: string[]) => (await Promise.all(names.map(name => javaFile(runtime.home, name).catch(() => false)))).some(Boolean);
+    const jvm = libDirs.flatMap(dir => [`${dir}/server/libjvm.so`, `${dir}/client/libjvm.so`]);
+    if (!await has(jvm)) return false;
+    const jli = ['lib/libjli.so', 'lib/aarch64/libjli.so', 'lib/jli/libjli.so', 'lib/aarch64/jli/libjli.so',
+      'jre/lib/libjli.so', 'jre/lib/aarch64/libjli.so', 'jre/lib/jli/libjli.so', 'jre/lib/aarch64/jli/libjli.so'];
+    return await has(jli);
+  } catch {
+    return false;
+  }
+}
+
+/** Проверяет, что выбран именно отдельный каталог пользовательской Java. */
+export async function androidCustomJavaTargetReady(target: AndroidTarget): Promise<boolean> {
+  const runtime = target.javaRuntime;
+  if (!runtime || !/^custom-[a-zA-Z0-9_-]{1,80}$/.test(runtime.name)) return false;
+  const parent = resolve(target.root, 'runtimes');
+  const expected = join(parent, runtime.name);
+  if (resolve(runtime.home) !== expected) return false;
+  try {
+    const stat = await fs.lstat(expected);
+    if (!stat.isDirectory() || stat.isSymbolicLink()) return false;
+    if (await fs.realpath(expected) !== join(await fs.realpath(parent), runtime.name)) return false;
+    return await androidCustomJavaReady(runtime);
+  } catch {
+    return false;
+  }
+}
+
 async function matchesReceipt(dir: string, java: number, receipt: string) {
   if (!receipt.startsWith(revision + ':')) return false;
   return await checkJava(dir,java).catch(() => null) === receipt;
@@ -200,4 +269,22 @@ export function androidJavaReady(target: AndroidTarget, java: number) {
 
 export async function prepareAndroidJava(target: AndroidTarget, java: number) {
   await javaTransaction(target,java,true);
+}
+
+export function androidJavaArtifacts(java: number) {
+  const files = catalog.filter(({source}) => source.includes(`/runtimes/jre-${java}/`));
+  if (files.filter(f => f.source.endsWith('.tar.xz')).length !== 2) throw new Error('Incomplete Android Java manifest');
+  return files;
+}
+
+/** Серверу нужна только JRE: без рендереров, LWJGL, SDL и JNA. */
+export async function prepareAndroidServerJava(
+  target: AndroidTarget,
+  java: number,
+  downloader: Pick<Downloader, 'download'>,
+  progress?: DownloadProgressCallback,
+) {
+  const files = androidJavaArtifacts(java);
+  await prepareArtifacts(target.root, files, downloader, progress);
+  await prepareAndroidJava(target, java);
 }

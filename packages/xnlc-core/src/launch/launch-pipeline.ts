@@ -204,7 +204,7 @@ export class XnlcLaunchPipeline {
         onArguments: android ? (jvm, main, game) => {
           if (!this.options.android) throw new Error('Missing Android target');
           const names = merged.libraries.map(lib => lib.name);
-          prepared = androidPlan(this.options.gameDir, major, jvm, main, game, names, this.options.android.root, resolvedJson.libraries.map(lib => lib.name));
+          prepared = androidPlan(this.options.gameDir, major, jvm, main, game, names, this.options.android.root, resolvedJson.libraries.map(lib => lib.name), this.options.android.javaRuntime?.major ?? this.options.android.java, this.options.android.javaRuntime?.home, config.env);
         } : undefined,
         java8PerformancePack,
         clientJarPath,

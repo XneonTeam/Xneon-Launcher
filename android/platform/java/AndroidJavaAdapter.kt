@@ -37,7 +37,8 @@ import java.util.zip.ZipFile
  */
 internal object AndroidJavaAdapter {
     private fun postPrepare(dest: File, nativeDir: File) {
-        val lib = dest.resolve("lib/aarch64").takeIf { it.isDirectory } ?: dest.resolve("lib")
+        val base = if (dest.resolve("jre").isDirectory && dest.resolve("bin/javac").isFile) dest.resolve("jre") else dest
+        val lib = base.resolve("lib/aarch64").takeIf { it.isDirectory } ?: base.resolve("lib")
         val ftIn = lib.resolve("libfreetype.so.6")
         val ftOut = lib.resolve("libfreetype.so")
         if (ftIn.exists() && (!ftOut.exists() || ftIn.length() != ftOut.length())) {
@@ -61,6 +62,12 @@ internal object AndroidJavaAdapter {
         unpack200(nativeDir.absolutePath,dest.absolutePath)
         postPrepare(dest,nativeDir)
         dest.resolve("version").writeText(revision)
+    }
+
+    suspend fun importArchive(input: InputStream, dest: File, nativeDir: File) {
+        uncompressTarXZ(input, dest)
+        unpack200(nativeDir.absolutePath, dest.absolutePath)
+        postPrepare(dest, nativeDir)
     }
 
     /**
@@ -99,8 +106,14 @@ internal object AndroidJavaAdapter {
         val buffer = ByteArray(8192)
 
         TarArchiveInputStream(XZCompressorInputStream(inputStream)).use { tarIn ->
+            var entries = 0
+            var total = 0L
             generateSequence { tarIn.nextEntry }.forEach { tarEntry ->
                 ensureActive()
+                require(++entries <= 100000) { "Too many Java archive entries" }
+                require(tarEntry.size >= 0 && tarEntry.size <= (2L shl 30)) { "Java archive entry too large" }
+                total += tarEntry.size
+                require(total <= (8L shl 30)) { "Java archive too large" }
                 val tarEntryName = tarEntry.name
 
                 val destPath = File(dest, tarEntryName)

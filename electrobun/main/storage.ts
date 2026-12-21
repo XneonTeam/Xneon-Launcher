@@ -13,6 +13,7 @@ import { getBuildIntentPath } from "./builds"
 import { publicContentIcon } from "./builds/content-icon-assets"
 import { getInstancesRoot } from "./builds/helpers"
 import { getMcServerDir } from "./paths"
+import { isAndroidPlatform } from "../platform/android"
 import type {
   BuildStorageEntry,
   ServerStorageEntry,
@@ -270,13 +271,20 @@ async function scanServers(): Promise<ServerStorageEntry[]> {
 
 export async function scanStorage(): Promise<StorageScanResult> {
   const gameDir = getMinecraftResourceRoot()
-  const runtimeRoot = path.join(getMinecraftResourceRoot(), "runtime")
+  const runtimeRoot = isAndroidPlatform
+    ? path.join((await import("./android-server")).androidFilesDir(), "xneonlauncher", "minecraft", "android", "runtimes")
+    : path.join(gameDir, "runtime")
   const trashPath = path.join(getInstancesRoot(), "intents", ".trash")
 
   const [builds, servers, javaEntries, trashSize, gameDirSize] = await Promise.all([
     scanBuilds(),
     scanServers(),
-    scanJavaRuntimes(runtimeRoot),
+    isAndroidPlatform
+      ? import("./android-java").then(async ({ listAndroidJava }) => (await listAndroidJava()).map(runtime => ({
+        path: path.join(runtimeRoot, runtime.name), component: runtime.name, size: runtime.size,
+        label: `Java ${runtime.major}`, versionLabel: runtime.version,
+      })))
+      : scanJavaRuntimes(runtimeRoot),
     pathExists(trashPath).then((exists) => (exists ? getDirectorySize(trashPath) : 0)),
     sumSubdirs(gameDir, ["assets", "libraries", "versions", "installers"]),
   ])
@@ -317,6 +325,16 @@ export async function cleanStorage(target: StorageCleanTarget): Promise<StorageC
     }
 
     if (target.kind === "java-runtime") {
+      if (isAndroidPlatform) {
+        const runtimeRoot = path.resolve((await import("./android-server")).androidFilesDir(), "xneonlauncher", "minecraft", "android", "runtimes")
+        const resolved = path.resolve(target.path)
+        if (path.dirname(resolved) !== runtimeRoot) return { success: false, freedBytes: 0, error: "Путь вне директории Java-рантаймов" }
+        const { listAndroidJava, deleteAndroidJava } = await import("./android-java")
+        const entry = (await listAndroidJava()).find(runtime => runtime.name === path.basename(resolved))
+        if (!entry) return { success: false, freedBytes: 0, error: "Java-рантайм не найден" }
+        if (!await deleteAndroidJava(entry.name)) return { success: false, freedBytes: 0, error: "Не удалось удалить Java-рантайм" }
+        return { success: true, freedBytes: entry.size }
+      }
       // Safety: only allow deleting inside <gameDir>/runtime.
       const runtimeRoot = path.join(getMinecraftResourceRoot(), "runtime")
       const resolved = path.resolve(target.path)

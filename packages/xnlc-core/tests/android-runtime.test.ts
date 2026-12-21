@@ -69,3 +69,43 @@ test('Android разделяет аргументы без shell и сохран
   expect(plan).toMatchObject({heap:2048, java:21, lwjgl:'3.4.1', jvmArgs:['-Dfoo=1'], classpath:['/a b.jar','/c.jar'], gameArgs:['--username','a b']});
   expect(() => androidPlan('/game', 21, ['-cp','a::b'], 'game.Main', [], [], '/runtime')).toThrow();
 });
+
+test('Android использует выбранную Java и отклоняет слишком старую', async () => {
+  const required = androidPlan('/game', 17, ['-cp','/mc.jar'], 'game.Main', [], ['org.lwjgl:lwjgl:3.4.1'], '/runtime');
+  expect(required.java).toBe(17);
+  const chosen = androidPlan('/game', 17, ['-cp','/mc.jar'], 'game.Main', [], ['org.lwjgl:lwjgl:3.4.1'], '/runtime', undefined, 25);
+  expect(chosen.java).toBe(25);
+  expect(chosen.paths.javaHome).toContain('jre-25');
+  expect(chosen.paths.cacio).toContain('caciocavallo17');
+  expect(() => androidPlan('/game', 17, ['-cp','/mc.jar'], 'game.Main', [], [], '/runtime', undefined, 8))
+    .toThrow('Android Java 8 is too old for this build (Java 17+ required)');
+  expect(() => androidPlan('/game', 8, ['-cp','/mc.jar'], 'game.Main', [], [], '/runtime', undefined, 11))
+    .toThrow('Unsupported Android Java version');
+  const counts = {countAssets:()=>0, countTotalSize:()=>0, countTotalFiles:(v:any)=>v.libraries?.length ?? 0};
+  const service = new XnlcVersionService({} as any, {} as any, {} as any, counts as any, counts as any, '.', {} as any, '.',
+    {root:'.',renderer:'opengles2',java:25,unpackJava:async()=>{}});
+  const plan = await service.buildPreparationPlan({id:'test', javaVersion:{majorVersion:17}, libraries:[]} as any);
+  expect(plan.android?.java).toBe(25);
+});
+
+const jarNames = (paths: string[]) => paths.map(path => path.split(/[\\/]/).pop() ?? path);
+
+test('LWJGL3 идёт без lwjglx и в порядке Zalith: core, merged, modules', () => {
+  const plan = androidPlan('/game', 21, ['-cp','/mc.jar'], 'game.Main', [], ['org.lwjgl:lwjgl:3.4.1','org.lwjgl:lwjgl-glfw:3.4.1'], '/runtime');
+  expect(plan.lwjgl).toBe('3.4.1');
+  const names = jarNames(plan.paths.lwjglJars);
+  expect(names.slice(0, 2)).toEqual(['lwjgl.jar', 'lwjgl-3.4.1-merged-modules.jar']);
+  expect(names).not.toContain('lwjgl-lwjglx.jar');
+  expect(names).toContain('lwjgl-openal.jar');
+
+  const legacy3 = androidPlan('/game', 17, ['-cp','/mc.jar'], 'game.Main', [], ['org.lwjgl:lwjgl:3.3.3'], '/runtime');
+  expect(jarNames(legacy3.paths.lwjglJars)).not.toContain('lwjgl-lwjglx.jar');
+});
+
+test('LWJGL2 подключает lwjglx-мост последним', () => {
+  const plan = androidPlan('/game', 8, ['-cp','/mc.jar'], 'game.Main', [], ['org.lwjgl.lwjgl:lwjgl:2.9.4-nightly-20150209'], '/runtime');
+  const names = jarNames(plan.paths.lwjglJars);
+  expect(names[0]).toBe('lwjgl.jar');
+  expect(names[1]).toBe('lwjgl-3.3.3-merged-modules.jar');
+  expect(names.at(-1)).toBe('lwjgl-lwjglx.jar');
+});

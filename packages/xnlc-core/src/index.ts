@@ -5,6 +5,9 @@
 
 export { Xnlc } from "./xnlc.js";
 export type { AndroidLaunchPlan } from './launch/android-runtime.js';
+export { androidVersions } from "./launch/android-runtime.js";
+export { androidCustomJavaReady, androidJavaArtifacts, androidJavaReady, prepareAndroidJava, prepareAndroidServerJava } from "./install/android-artifacts.js";
+export type { AndroidJavaRuntime, AndroidTarget } from "./install/android-artifacts.js";
 
 // Types
 export type {

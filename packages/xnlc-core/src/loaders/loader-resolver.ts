@@ -8,7 +8,7 @@
 import * as path from "path";
 import { LoaderType, DownloadProgressCallback, LoaderInstallResult } from "../types/index.js";
 import { ForgeHandler } from "./forge-handler.js";
-import {androidArtifacts, androidJavaReady, prepareArtifacts, prepareAndroidJava} from '../install/android-artifacts.js';
+import {androidArtifacts, androidCustomJavaTargetReady, androidJavaReady, prepareArtifacts, prepareAndroidJava} from '../install/android-artifacts.js';
 import { NeoForgeHandler } from "./neoforge-handler.js";
 import { FabricHandler } from "./fabric-handler.js";
 import { FabricLegacyHandler } from "./fabric-legacy-handler.js";
@@ -89,10 +89,12 @@ export class LoaderResolver {
       this._optifineHandler = new OptifineHandler(this.downloader, this.metaClient, this.gameDir, target && {
         ...target, runInstaller: async (plan, names, progress) => {
           if (!target.runInstaller) throw new Error('Android installer JVM unavailable');
-          const ready = await androidJavaReady(target,plan.java);
+          const runtime = target.javaRuntime;
+          const ready = runtime ? await androidCustomJavaTargetReady(target) : await androidJavaReady(target,plan.java);
+          if (runtime && !ready) throw new Error(`Android Java runtime is missing or invalid: ${runtime.name}`);
           const files = androidArtifacts(plan.java,plan.lwjgl,target.renderer,names);
           await prepareArtifacts(target.root, ready ? files.filter(f=>!f.source.includes('/runtimes/jre-')) : files, this.downloader, progress);
-          await prepareAndroidJava(target,plan.java);
+          if (!runtime) await prepareAndroidJava(target,plan.java);
           await target.runInstaller(plan, names, progress);
         },
       });

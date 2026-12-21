@@ -21,6 +21,9 @@ interface SettingsJavaProps {
   onPickJavaFile: () => Promise<void>
   /** Принудительно перечитать список установленных Java (мимо кэша main). */
   onRefreshJava: () => void
+  versions?: { version: string; label: string }[]
+  onSelectJava?: (value: string) => void
+  importLabel?: string
 }
 
 const autoVersions = [
@@ -44,13 +47,16 @@ export function SettingsJava({
   loadingJavaInstallations,
   onPickJavaFile,
   onRefreshJava,
+  versions = autoVersions,
+  onSelectJava,
+  importLabel,
 }: SettingsJavaProps) {
   const { t } = useTranslation()
   return (
     <>
       <div data-ui="settings-settings-java-div-1" data-component="settings-java" className={`flex flex-col gap-4 ${SETTINGS_CONTENT_ENTER_DELAYED}`}>
         <div data-settings-tone="amber" className="settings-color-panel settings-java-list">
-        {autoVersions.map((java) => (
+        {versions.map((java) => (
           <button data-ui="settings-settings-java-button-1"
             key={java.version}
             type="button"
@@ -81,7 +87,7 @@ export function SettingsJava({
           className="w-full p-4 rounded-xl border border-dashed border-border bg-muted/20 hover:border-accent hover:bg-accent/5 transition-all duration-200 flex items-center justify-center gap-2 text-muted-foreground hover:text-accent"
         >
           <IconFolderPlus className="w-5 h-5" strokeWidth={1.5} />
-          {t("settings.selectJavaPath")}
+          {importLabel ?? t("settings.selectJavaPath")}
         </button>
 
         <div data-ui="settings-settings-java-div-7" data-settings-tone="violet" className="settings-color-panel space-y-2 p-4">
@@ -119,8 +125,11 @@ export function SettingsJava({
               <button data-ui="settings-settings-java-button-4"
                 onClick={() => {
                   const ver = editingJavaVersion || "11"
-                  setSelectedJavaPath(ver)
-                  void window.electrobunAPI?.setSetting("javaPath", ver)
+                  if (onSelectJava) onSelectJava(ver)
+                  else {
+                    setSelectedJavaPath(ver)
+                    void window.electrobunAPI?.setSetting("javaPath", ver)
+                  }
                   setShowJavaModal(false)
                   setEditingJavaVersion("")
                 }}
@@ -168,8 +177,11 @@ export function SettingsJava({
                       <button data-ui="settings-settings-java-button-6"
                         key={index}
                         onClick={() => {
-                          setSelectedJavaPath(java.path)
-                          void window.electrobunAPI?.setSetting("javaPath", java.path)
+                          if (onSelectJava) onSelectJava(java.path)
+                          else {
+                            setSelectedJavaPath(java.path)
+                            void window.electrobunAPI?.setSetting("javaPath", java.path)
+                          }
                           setShowJavaModal(false)
                           setEditingJavaVersion("")
                         }}
@@ -209,7 +221,7 @@ export function SettingsJava({
               >
                 <div data-ui="settings-settings-java-div-23" className="flex items-center gap-2">
                   <IconFolderPlus className="w-5 h-5" strokeWidth={1.5} />
-                  <span data-ui="settings-settings-java-span-7" className="text-sm">{t("settings.selectJavaPath")}</span>
+                  <span data-ui="settings-settings-java-span-7" className="text-sm">{importLabel ?? t("settings.selectJavaPath")}</span>
                 </div>
                 <span data-ui="settings-settings-java-span-8" className="text-xs px-2 py-1 rounded-md bg-muted/50 font-medium">{t("settings.java.select")}</span>
               </button>
