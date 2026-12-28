@@ -1,5 +1,11 @@
 import { ComponentData, VersionJson, VersionJsonArguments, VersionJsonLibrary } from "../types/index.js";
-import { checkRules, getOSInfo, type RuleCheck } from "../utils/index.js";
+import {
+  checkRules,
+  compareVersions,
+  getNativesClassifier,
+  getOSInfo,
+  type RuleCheck,
+} from "../utils/index.js";
 
 interface GradleParts {
   groupId: string;
@@ -18,18 +24,25 @@ interface GradleParts {
  * 8 — профиль помнит sha1 базовой метадаты Minecraft (`xnlcBaseMetaSha1`),
  * поэтому обновление version.json больше не теряется в скопированных
  * библиотеках Forge/NeoForge/OptiFine.
+ * 9 — библиотеки выбираются по правилам и классификаторам текущей ОС,
+ * заменяются только более новой версией, tweakers собираются отдельным
+ * списком с дедупликацией и переносом переопределённых в конец.
+ * 10 — native-библиотека с основным Java-jar (например text2speech) не
+ * выбрасывается, если для текущей ОС нет подходящего native-классификатора:
+ * на Android этот jar всё равно нужен в classpath.
  */
-export const PROFILE_REVISION = 8;
+export const PROFILE_REVISION = 10;
+
+const GRADLE_SPECIFIER_RE = /^([^:@]+):([^:@]+):([^:@]+)(?::([^:@]+))?(?:@([^:@]+))?$/;
 
 function parseGradleSpecifier(name: string): GradleParts | null {
-  const normalized = name.replace(/@[^:]+$/, "");
-  const parts = normalized.split(":");
-  if (parts.length < 3) return null;
+  const match = GRADLE_SPECIFIER_RE.exec(name.trim());
+  if (!match) return null;
   return {
-    groupId: parts[0],
-    artifactId: parts[1],
-    version: parts[2],
-    classifier: parts[3],
+    groupId: match[1]!,
+    artifactId: match[2]!,
+    version: match[3]!,
+    classifier: match[4],
   };
 }
 
@@ -37,16 +50,22 @@ function matchName(a: GradleParts, b: GradleParts): boolean {
   return a.groupId === b.groupId && a.artifactId === b.artifactId && (a.classifier ?? "") === (b.classifier ?? "");
 }
 
+function isNativeLibrary(lib: VersionJsonLibrary): boolean {
+  return Boolean(lib.natives && Object.keys(lib.natives).length > 0);
+}
+
 export class ProfileBuilder {
   private minecraftVersion = "";
   private mainClass = "";
   private minecraftArguments?: string;
   private libraries: VersionJsonLibrary[] = [];
+  private nativeLibraries: VersionJsonLibrary[] = [];
   private mavenFiles: VersionJsonLibrary[] = [];
   private agents: VersionJsonLibrary[] = [];
   private jarMods: VersionJsonLibrary[] = [];
   private mods: VersionJsonLibrary[] = [];
   private traits: string[] = [];
+  private tweakers: string[] = [];
   private compatibleJavaMajors: number[] = [];
   private versionType = "";
   private downloads?: VersionJson["downloads"];
@@ -70,13 +89,10 @@ export class ProfileBuilder {
   }
 
   applyComponent(component: ComponentData): void {
-    if (component.uid === "net.minecraft") this.minecraftVersion = component.version;
+    if (component.uid === "net.minecraft" && component.version) this.minecraftVersion = component.version;
     if (component.mainClass) this.mainClass = component.mainClass;
-    if (component.minecraftArguments !== undefined) {
+    if (component.minecraftArguments) {
       this.minecraftArguments = component.minecraftArguments;
-      // Строка компонента заменяет игровые аргументы предыдущих компонентов,
-      // в том числе modern arguments.game ванильного клиента.
-      this.gameArgs = [];
     }
 
     // Arguments: collect both game and jvm args (may contain rule objects)
@@ -95,96 +111,179 @@ export class ProfileBuilder {
       this.gameArgs.push(...component.gameArgs);
     }
 
-    // Tweakers (+tweakers)
     if (component.tweakers) {
-      for (const tweaker of component.tweakers) {
-        this.gameArgs.push("--tweakClass", tweaker);
-      }
+      this.applyTweakers(component.tweakers);
     }
 
     if (component.jarMods) {
-      this.jarMods.push(...component.jarMods);
+      this.jarMods.push(...component.jarMods.map((lib) => this.copyLibrary(lib)));
     }
 
     if (component.mods) {
-      this.mods.push(...component.mods);
+      this.applyMods(component.mods);
     }
 
     if (component.traits) {
-      this.traits.push(...component.traits);
+      this.applyTraits(component.traits);
     }
 
     if (component.compatibleJavaMajors) {
       this.compatibleJavaMajors.push(...component.compatibleJavaMajors);
     }
 
-    const allLibs = [...(component.libraries ?? []), ...(component.plusLibraries ?? [])];
-    for (const lib of allLibs) {
+    for (const lib of component.libraries ?? []) {
+      this.applyLibrary(lib);
+    }
+    for (const lib of component.plusLibraries ?? []) {
       this.applyLibrary(lib);
     }
 
     if (component.mavenFiles) {
-      this.mavenFiles.push(...component.mavenFiles);
+      for (const lib of component.mavenFiles) {
+        this.applyMavenFile(lib);
+      }
     }
 
     if (component.agents) {
-      this.agents.push(...component.agents);
+      for (const lib of component.agents) {
+        this.applyAgent(lib);
+      }
     }
+  }
+
+  /** Переопределённый tweaker переезжает в конец, как и в порядке применения компонентов. */
+  private applyTweakers(tweakers: string[]): void {
+    const remaining = this.tweakers.filter((tweaker) => !tweakers.includes(tweaker));
+    remaining.push(...tweakers);
+    this.tweakers = remaining;
+  }
+
+  private applyTraits(traits: string[]): void {
+    for (const trait of traits) {
+      if (!this.traits.includes(trait)) this.traits.push(trait);
+    }
+  }
+
+  private applyMods(mods: VersionJsonLibrary[]): void {
+    for (const mod of mods) {
+      const copy = this.copyLibrary(mod);
+      const index = this.findLibraryByName(this.mods, mod.name);
+      if (index < 0) {
+        this.mods.push(copy);
+        continue;
+      }
+      const existing = this.mods[index]!;
+      if (this.compareLibraryVersions(mod.name, existing.name) > 0) {
+        this.mods[index] = copy;
+      }
+    }
+  }
+
+  private applyMavenFile(lib: VersionJsonLibrary): void {
+    if (!this.isActive(lib)) return;
+    if (isNativeLibrary(lib)) return;
+    this.mavenFiles.push(this.copyLibrary(lib));
+  }
+
+  private applyAgent(lib: VersionJsonLibrary): void {
+    if (!this.isActive(lib)) return;
+    if (isNativeLibrary(lib)) return;
+    this.agents.push(this.copyLibrary(lib));
   }
 
   private applyLibrary(lib: VersionJsonLibrary): void {
-    const parsed = parseGradleSpecifier(lib.name);
-    if (!parsed) {
-      this.libraries.push(lib);
+    if (!this.isActive(lib)) return;
+    const target = isNativeLibrary(lib) ? this.nativeLibraries : this.libraries;
+    const copy = this.copyLibrary(lib);
+    const index = this.findLibraryByName(target, lib.name);
+    if (index < 0) {
+      target.push(copy);
       return;
     }
-
-    const existingIndex = this.libraries.findIndex((existing) => {
-      const existingParsed = parseGradleSpecifier(existing.name);
-      if (!existingParsed) return false;
-      return matchName(parsed, existingParsed) && Boolean(lib.natives) === Boolean(existing.natives);
-    });
-
-    if (existingIndex < 0) {
-      this.libraries.push(lib);
-      return;
+    const existing = target[index]!;
+    if (this.compareLibraryVersions(lib.name, existing.name) > 0) {
+      target[index] = copy;
     }
-
-    const existing = this.libraries[existingIndex];
-    const newApplies = this.appliesToThisOS(lib);
-    const existingApplies = this.appliesToThisOS(existing);
-
-    // Библиотека с чужими правилами ОС не должна вытеснять рабочую: у jna ванильная
-    // 5.10.0 (allow + disallow osx) заменялась на 5.13.0 (только macOS), и на Windows
-    // в classpath не оставалось JNA — моды вроде Crash Assistant падали с
-    // NoClassDefFoundError: com/sun/jna/Platform.
-    if (newApplies && !existingApplies) {
-      this.libraries[existingIndex] = lib;
-      return;
-    }
-    if (!newApplies && existingApplies) {
-      return;
-    }
-    // Компонент загрузчика вправе закрепить более старую совместимую версию.
-    this.libraries[existingIndex] = lib;
   }
 
-  /** Подходит ли библиотека текущей ОС по правилам rules. */
-  private appliesToThisOS(lib: VersionJsonLibrary): boolean {
-    if (!lib.rules || lib.rules.length === 0) return true;
-    return checkRules(lib.rules as RuleCheck[], getOSInfo());
+  private findLibraryByName(list: VersionJsonLibrary[], name: string): number {
+    const needle = parseGradleSpecifier(name);
+    let found = -1;
+    for (let index = 0; index < list.length; index++) {
+      const candidate = list[index]!;
+      const matches = needle
+        ? (() => {
+          const parsed = parseGradleSpecifier(candidate.name);
+          return parsed !== null && matchName(parsed, needle);
+        })()
+        : candidate.name === name;
+      if (!matches) continue;
+      if (found >= 0) return -1;
+      found = index;
+    }
+    return found;
+  }
+
+  private compareLibraryVersions(left: string, right: string): number {
+    const leftVersion = parseGradleSpecifier(left)?.version ?? left;
+    const rightVersion = parseGradleSpecifier(right)?.version ?? right;
+    return compareVersions(leftVersion, rightVersion);
+  }
+
+  private copyLibrary(lib: VersionJsonLibrary): VersionJsonLibrary {
+    return { ...lib };
+  }
+
+  /** Активна ли библиотека для текущей ОС: правила и наличие подходящего native-классификатора. */
+  private isActive(lib: VersionJsonLibrary): boolean {
+    const osInfo = getOSInfo();
+    if (lib.rules && lib.rules.length > 0 && !checkRules(lib.rules as RuleCheck[], osInfo)) {
+      return false;
+    }
+    if (isNativeLibrary(lib)) {
+      if (this.getCompatibleNative(lib, osInfo) !== null) return true;
+      // У части библиотек (text2speech) в одной записи лежат и natives, и
+      // основной Java-jar. Без классификатора для этой ОС native-часть не
+      // нужна, но сам jar обязан остаться в профиле.
+      return Boolean(lib.downloads?.artifact);
+    }
+    return true;
+  }
+
+  private getCompatibleNative(lib: VersionJsonLibrary, osInfo: ReturnType<typeof getOSInfo>): string | null {
+    if (!lib.natives) return null;
+    const exactKeys = new Set<string>([getNativesClassifier(osInfo)]);
+    if (osInfo.os === "osx") {
+      exactKeys.add(osInfo.arch === "arm64" ? "osx-arm64" : "osx-x86_64");
+    }
+    for (const key of exactKeys) {
+      if (Object.prototype.hasOwnProperty.call(lib.natives, key)) {
+        return lib.natives[key] ?? null;
+      }
+    }
+    if (osInfo.arch === "x64" || osInfo.arch === "x86") {
+      if (Object.prototype.hasOwnProperty.call(lib.natives, osInfo.os)) {
+        return lib.natives[osInfo.os] ?? null;
+      }
+    }
+    return null;
   }
 
   build(): VersionJson {
     const arguments_: VersionJsonArguments = {};
-    if (this.gameArgs.length > 0) arguments_.game = this.gameArgs;
+    const gameArgs = [...this.gameArgs];
+    // В legacy-версиях tweakers идут после аргументов запуска.
+    for (const tweaker of this.tweakers) {
+      gameArgs.push("--tweakClass", tweaker);
+    }
+    if (gameArgs.length > 0) arguments_.game = gameArgs;
     if (this.jvmArgs.length > 0) arguments_.jvm = this.jvmArgs;
 
     const versionJson: VersionJson = {
       id: this.minecraftVersion,
       mainClass: this.mainClass || "net.minecraft.client.main.Main",
       type: this.versionType || "modified",
-      libraries: this.libraries,
+      libraries: [...this.libraries, ...this.nativeLibraries],
       arguments: (arguments_.game || arguments_.jvm) ? arguments_ : undefined,
       traits: this.traits.length > 0 ? this.traits : undefined,
       jarMods: this.jarMods.length > 0 ? this.jarMods : undefined,

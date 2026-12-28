@@ -88,6 +88,15 @@ test('Android использует выбранную Java и отклоняет
   expect(plan.android?.java).toBe(25);
 });
 
+test('Android оставляет Java-jinput для LiteLoader, но убирает его natives', () => {
+  const libraries = [
+    {name:'net.java.jinput:jinput:2.0.5', downloads:{artifact:{path:'net/java/jinput/jinput/2.0.5/jinput-2.0.5.jar'}}},
+    {name:'net.java.jinput:jinput-platform:2.0.5', natives:{linux:'natives-linux'}, downloads:{classifiers:{'natives-linux':{path:'n.jar'}}}},
+  ];
+  const result = androidVersion({libraries} as any, true);
+  expect(result.libraries.map(lib => lib.name)).toEqual(['net.java.jinput:jinput:2.0.5']);
+});
+
 const jarNames = (paths: string[]) => paths.map(path => path.split(/[\\/]/).pop() ?? path);
 
 test('LWJGL3 идёт без lwjglx и в порядке Zalith: core, merged, modules', () => {

@@ -20,7 +20,10 @@ export function androidVersion(version: VersionJson, replaceBindings = false): V
     if (upgradeJna && /^net\.java\.dev\.jna:(jna|platform|jna-platform):[34]\.[^:]+$/.test(lib.name)) {
       return [{...lib, ...legacyJna(lib.name)}];
     }
-    if (replaceBindings && /^(org\.lwjgl(?:\.lwjgl)?|net\.java\.jinput):/.test(lib.name)) return [];
+    if (replaceBindings && /^org\.lwjgl(?:\.lwjgl)?:/.test(lib.name)) return [];
+    // JInput нужен LiteLoader (InputManager ссылается на его классы), но только
+    // чистый Java-jar: платформенные natives для Android недоступны.
+    if (replaceBindings && /^net\.java\.jinput:/.test(lib.name) && !/^net\.java\.jinput:jinput:/.test(lib.name)) return [];
     if (/:natives-(linux|windows|osx|macos)/.test(lib.name)) return [];
     if (!lib.natives) return [lib];
     if (!lib.downloads?.artifact) return [];

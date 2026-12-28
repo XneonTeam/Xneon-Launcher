@@ -6,7 +6,7 @@
 
 Версия 1.0.0 — библиотека для анализа архивов Minecraft.
 
-Runtime — Bun 1.4.4 или новее; непосредственный запуск в Node.js не поддерживается.
+Runtime — Bun 1.5.0 или новее; непосредственный запуск в Node.js не поддерживается.
 В Xneon Launcher пакет используется в main Electrobun и scan worker. Доступны `ParserWorker`,
 `ParserCache` и консервативный `assessDependency`. API не требует Electron и не
 должен импортироваться в browser renderer. В workspace соберите зависимости через

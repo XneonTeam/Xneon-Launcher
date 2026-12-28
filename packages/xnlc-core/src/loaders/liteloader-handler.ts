@@ -14,6 +14,7 @@ import { MetaClient } from "../meta/meta-client.js";
 import type { ILoaderHandler } from "./types.js";
 import { ProfileBuilder } from "../launch/profile-builder.js";
 import { ensureDirSync } from "../utils/sync.js";
+import { resolveLiteLoaderLibrary } from "../utils/liteloader.js";
 
 export class LiteLoaderHandler implements ILoaderHandler {
   private loaderMetaClient: LoaderMetaClient;
@@ -45,8 +46,16 @@ export class LiteLoaderHandler implements ILoaderHandler {
   }
 
   async getRecommendedVersion(mcVersion: string): Promise<string | null> {
-    const versions = await this.getVersions(mcVersion);
-    return versions[0] || null;
+    const index = await this.loaderMetaClient.getIndex("com.mumfrey.liteloader");
+    const matching = index.versions.filter(v =>
+      v.requires.some(r => r.uid === "net.minecraft" && r.equals === mcVersion),
+    );
+    const recommended = matching.find(v => v.recommended === true);
+    if (recommended) return recommended.version;
+    const releases = matching
+      .filter(v => v.type !== "snapshot")
+      .sort((a, b) => Date.parse(b.releaseTime) - Date.parse(a.releaseTime));
+    return releases[0]?.version ?? matching[0]?.version ?? null;
   }
 
   async install(
@@ -74,11 +83,23 @@ export class LiteLoaderHandler implements ILoaderHandler {
     builder.applyComponent({ uid: "net.minecraft", version: mcVersion, ...baseMcJson });
     builder.applyComponent({
       uid: "com.mumfrey.liteloader", version: liteloaderVersion,
+      name: metaLite.name,
+      requires: metaLite.requires,
+      conflicts: metaLite.conflicts,
+      order: metaLite.order,
       mainClass: metaLite.mainClass, minecraftArguments: metaLite.minecraftArguments,
-      arguments: metaLite.arguments, libraries: metaLite.libraries,
-      plusLibraries: metaLite["+libraries"], traits: metaLite["+traits"],
+      arguments: metaLite.arguments,
+      libraries: (metaLite.libraries ?? []).map(resolveLiteLoaderLibrary),
+      plusLibraries: metaLite["+libraries"]?.map(resolveLiteLoaderLibrary),
+      traits: metaLite["+traits"],
       tweakers: metaLite["+tweakers"], gameArgs: metaLite["+gameArgs"], jvmArgs: metaLite["+jvmArgs"],
-      jarMods: metaLite.jarMods, mods: metaLite.mods, agents: metaLite.agents,
+      jarMods: metaLite.jarMods?.map(resolveLiteLoaderLibrary),
+      mods: metaLite.mods?.map(resolveLiteLoaderLibrary),
+      mavenFiles: metaLite.mavenFiles?.map(resolveLiteLoaderLibrary),
+      agents: [
+        ...(metaLite.agents ?? []),
+        ...(metaLite["+agents"] ?? []),
+      ].map(resolveLiteLoaderLibrary),
     });
     const versionJson = builder.build();
     versionJson.id = profileName;

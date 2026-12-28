@@ -264,8 +264,26 @@ export async function readZipDirectory(reader: ArchiveReader, options: ArchiveDi
   if (eocd.directoryOffset + eocd.directorySize > eocd.endOffset) {
     throw new ArchiveError("INVALID_ARCHIVE", "ZIP central directory is out of bounds")
   }
+  // Самораспаковывающиеся архивы (installer .exe) содержат ZIP после
+  // исполняемого префикса: смещения в EOCD и записях отсчитываются от начала
+  // ZIP, а не файла. Разница между фактическим концом каталога и записанным
+  // смещением и есть длина префикса.
+  let concatOffset = 0;
+  let directoryOffset = eocd.directoryOffset;
+  const hasCentralAt = async (offset: number): Promise<boolean> => {
+    if (eocd.entries === 0 || eocd.directorySize < 4) return true;
+    if (offset < 0 || offset + 4 > eocd.endOffset) return false;
+    return u32(await reader.readAt(offset, 4), 0) === SIG_CENTRAL;
+  };
+  if (!(await hasCentralAt(directoryOffset))) {
+    concatOffset = eocd.endOffset - eocd.directorySize - eocd.directoryOffset;
+    directoryOffset = eocd.directoryOffset + concatOffset;
+    if (concatOffset <= 0 || !(await hasCentralAt(directoryOffset))) {
+      throw new ArchiveError("INVALID_ARCHIVE", "ZIP central directory is out of bounds");
+    }
+  }
 
-  const directory = await reader.readAt(eocd.directoryOffset, eocd.directorySize)
+  const directory = await reader.readAt(directoryOffset, eocd.directorySize)
   const entries: ArchiveEntryInfo[] = []
   let position = 0
   for (let index = 0; index < eocd.entries; index++) {
@@ -312,7 +330,7 @@ export async function readZipDirectory(reader: ArchiveReader, options: ArchiveDi
       mtime,
       compressedSize: zip64.compressedSize ?? rawCompressedSize,
       size: zip64.size ?? rawSize,
-      localOffset: zip64.localOffset ?? rawLocalOffset,
+      localOffset: (zip64.localOffset ?? rawLocalOffset) + concatOffset,
     })
     position = next
   }
@@ -320,7 +338,7 @@ export async function readZipDirectory(reader: ArchiveReader, options: ArchiveDi
   const sorted = [...entries].sort((a, b) => a.localOffset - b.localOffset)
   for (let i = 0; i < sorted.length; i++) {
     const entry = sorted[i]
-    const end = sorted[i + 1]?.localOffset ?? eocd.directoryOffset
+    const end = sorted[i + 1]?.localOffset ?? directoryOffset
     if (entry.localOffset + 30 + entry.compressedSize > end) throw new ArchiveError("INVALID_ARCHIVE", "Overlapping entry ranges")
     entry.boundary = end
   }

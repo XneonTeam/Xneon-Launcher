@@ -128,6 +128,8 @@ export interface VersionJsonLibrary {
   clientreq?: boolean;
   downloadOnly?: boolean;
   includeInClasspath?: boolean;
+  /** Имя JAR внутри архива-установщика, который скачивается вместо библиотеки. */
+  xnlcArchiveEntry?: string;
   [key: string]: unknown;
 }
 
@@ -183,6 +185,8 @@ export interface ResolvedLibrary {
   classifier?: string;
   includeInClasspath?: boolean;
   downloadOnly?: boolean;
+  alwaysStale?: boolean;
+  extractEntry?: string;
 }
 
 export interface AssetIndexEntry {
@@ -227,6 +231,8 @@ export interface LoaderMetaVersionSummary {
   version: string;
   releaseTime: string;
   requires: Array<{ uid: string; equals?: string; suggests?: string }>;
+  conflicts?: Array<{ uid: string; equals?: string; suggests?: string }>;
+  type?: "release" | "snapshot" | string;
   sha256: string;
   recommended?: boolean;
 }
@@ -240,6 +246,7 @@ export interface LoaderMetaIndex {
 
 export interface LoaderMetaLibrary {
   name: string;
+  url?: string;
   downloads?: {
     artifact?: VersionJsonDownload;
     classifiers?: Record<string, VersionJsonDownload>;
@@ -277,6 +284,7 @@ export interface ComponentData {
   gameArgs?: string[];
   plusLibraries?: VersionJsonLibrary[];
   order?: number;
+  conflicts?: ComponentRequire[];
   compatibleJavaMajors?: number[];
 }
 
@@ -286,6 +294,7 @@ export interface LoaderMetaVersion {
   name: string;
   releaseTime: string;
   requires: Array<{ uid: string; equals?: string; suggests?: string }>;
+  conflicts?: Array<{ uid: string; equals?: string; suggests?: string }>;
   libraries?: LoaderMetaLibrary[];
   jarMods?: LoaderMetaLibrary[];
   agents?: LoaderMetaLibrary[];
@@ -294,15 +303,19 @@ export interface LoaderMetaVersion {
   mainClass?: string;
   minecraftArguments?: string;
   arguments?: {
-    game?: string[];
-    jvm?: string[];
+    game?: (string | VersionJsonArgumentValue)[];
+    jvm?: (string | VersionJsonArgumentValue)[];
   };
   "+traits"?: string[];
   "+tweakers"?: string[];
   "+jvmArgs"?: string[];
   "+gameArgs"?: string[];
   "+libraries"?: LoaderMetaLibrary[];
+  "+agents"?: LoaderMetaLibrary[];
   order?: number;
+  type?: string;
+  formatVersion?: number;
+  [key: string]: unknown;
 }
 
 export interface LaunchConfig {

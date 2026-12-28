@@ -62,7 +62,9 @@ export class NeoForgeHandler implements ILoaderHandler {
     // Extract FML-specific args from minecraftArguments (avoids duplicating base MC placeholders)
     const forgeGameArgs: string[] = [];
     if (metaNeo.arguments?.game) {
-      forgeGameArgs.push(...metaNeo.arguments.game);
+      for (const arg of metaNeo.arguments.game) {
+        if (typeof arg === "string") forgeGameArgs.push(arg);
+      }
     }
     if (metaNeo.minecraftArguments) {
       const parts = metaNeo.minecraftArguments.split(/\s+/);

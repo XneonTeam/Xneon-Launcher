@@ -116,15 +116,16 @@ export class LoaderMetaClient {
 
   private normalizeLoaderLibrary(library: LoaderMetaLibrary): VersionJsonLibrary {
     const artifact = library.downloads?.artifact;
-    if (artifact && !artifact.path) {
-      artifact.path = libraryNameToPath(library.name);
-    }
+    const downloads = artifact && !artifact.path
+      ? {
+        ...library.downloads,
+        artifact: { ...artifact, path: libraryNameToPath(library.name) },
+      }
+      : library.downloads;
     return {
-      name: library.name,
-      downloads: library.downloads,
+      ...library,
+      downloads,
       rules: this.normalizeLoaderRules(library.rules),
-      natives: library.natives,
-      extract: library.extract,
     };
   }
 

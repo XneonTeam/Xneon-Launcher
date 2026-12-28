@@ -1,5 +1,6 @@
 import type { OSInfo, VersionJson } from "../types/index.js";
 import { flattenVersionJsonArguments, getLaunchArgumentValues, hasLaunchArgument, countLaunchArgument } from "./primitives.js";
+import { liteLoaderSource } from "./liteloader.js";
 
 const JAVA16_UPGRADE_POINT = Date.parse("2021-05-12T11:19:15Z");
 
@@ -52,19 +53,19 @@ export function shouldRepairOptifineProfile(versionJson: VersionJson, osInfo: OS
 
 export function shouldRepairLiteLoaderProfile(versionJson: VersionJson): boolean {
   const liteloaderLibrary = versionJson.libraries.find((lib) => lib.name.startsWith("com.mumfrey:liteloader:"));
-  const artifact = liteloaderLibrary?.downloads?.artifact;
-  if (!liteloaderLibrary || !artifact?.url || !artifact.path) {
+  if (!liteloaderLibrary) {
     return false;
   }
 
   const [, , version = ""] = liteloaderLibrary.name.split(":");
-  if (!version.toUpperCase().includes("SNAPSHOT")) {
+  const source = liteLoaderSource(version);
+  // Для старых версий без проверенного зеркала оставляем метаданные как есть.
+  if (!source) {
     return false;
   }
 
-  const brokenPath = `com/mumfrey/liteloader/${version}/liteloader-${version}.jar`;
-  const hasMixinLibrary = versionJson.libraries.some((lib) => lib.name.startsWith("org.spongepowered:mixin:"));
-  return artifact.path === brokenPath
-    || artifact.url.endsWith(`/${brokenPath}`)
-    || !hasMixinLibrary;
+  const artifact = liteloaderLibrary.downloads?.artifact;
+  return !artifact?.url || !artifact.path || artifact.url !== source.url
+    || (liteloaderLibrary.xnlcArchiveEntry ?? undefined) !== source.archiveEntry
+    || versionJson.libraries.some((lib) => lib.url?.startsWith("http://repo.liteloader.com"));
 }

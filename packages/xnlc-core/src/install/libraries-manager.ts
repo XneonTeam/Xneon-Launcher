@@ -74,6 +74,8 @@ export class LibrariesManager {
             classifier,
             includeInClasspath: lib.includeInClasspath !== false,
             downloadOnly: lib.downloadOnly === true,
+            alwaysStale: lib["MMC-hint"] === "always-stale",
+            extractEntry: lib.xnlcArchiveEntry,
           });
         }
       }
@@ -117,6 +119,8 @@ export class LibrariesManager {
             isNative: false,
             includeInClasspath: lib.includeInClasspath !== false,
             downloadOnly: lib.downloadOnly === true,
+            alwaysStale: lib["MMC-hint"] === "always-stale",
+            extractEntry: lib.xnlcArchiveEntry,
           });
         }
       }
@@ -150,6 +154,8 @@ export class LibrariesManager {
       let dest = lib.path;
       let sha1 = lib.sha1;
       let size = lib.size;
+      const alwaysStale = lib.alwaysStale === true || lib["MMC-hint"] === "always-stale";
+      const extractEntry = lib.extractEntry ?? lib.xnlcArchiveEntry;
 
       if (isExtra) {
         const artifact = lib.downloads?.artifact;
@@ -169,6 +175,8 @@ export class LibrariesManager {
         sha1,
         size,
         onProgress,
+        skipIfExists: !alwaysStale,
+        extractEntry,
       });
     };
 

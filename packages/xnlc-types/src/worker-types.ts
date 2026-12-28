@@ -41,6 +41,7 @@ export type WorkerLaunchPayload = {
     javaPath?: string
     javaArgs?: string
     retroauthEnabled: boolean
+    retroauthTheme?: string
     /**
      * Authlib-Injector для аккаунта type === "authlib-injector".
      * Присутствует ⇒ воркер добавит -javaagent:authlib-injector.jar=<serverUrl>

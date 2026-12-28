@@ -6,7 +6,7 @@ import { zipSync } from "fflate"
 import { ArchiveContext } from "../../xnlc-parser/src/archive"
 import { analyzeServerJar } from "../../xnlc-servers/src/jar-analyzer"
 import { inspectExternalObject } from "../../xnlc-share/src/object-policy"
-import { extractArchive, packArchiveBuffer, packArchiveSync, packDirectory } from "../src/index"
+import { extractArchive, packArchiveBuffer, packArchiveSync, packDirectory, readArchiveEntry } from "../src/index"
 
 test("замена файла атомарна при отмене и ошибке CRC", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "xnlc-atomic-"))
@@ -127,4 +127,12 @@ test("Parser читает 64-битный локальный descriptor Python �
     expect(Buffer.from(await archive.read("mods/тест.json")).toString()).toBe('{"source":"python"}')
     expect(archive.get("empty/nested/")?.size).toBe(0)
   } finally { archive.close() }
+})
+
+test("ZIP после исполняемого префикса читается как самораспаковывающийся архив", async () => {
+  const zip = zipSync({ "liteloader-1.7.10.jar": new Uint8Array([80, 75, 3, 4, 1, 2, 3]) })
+  const prefixed = new Uint8Array(4096 + zip.length)
+  prefixed.set(zip, 4096)
+  const extracted = await readArchiveEntry(prefixed, "liteloader-1.7.10.jar")
+  expect(extracted && [...extracted]).toEqual([80, 75, 3, 4, 1, 2, 3])
 })

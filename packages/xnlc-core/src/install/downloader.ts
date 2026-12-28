@@ -6,6 +6,7 @@ import * as fsSync from "fs";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { rewriteMinecraftUrl } from "@xnlc/urls/minecraft";
+import { readArchiveEntry } from "@xnlc/archives";
 import { sha1Hash, ensureDirSync } from "../utils/index.js";
 import { DownloadProgressCallback } from "../types/index.js";
 
@@ -18,6 +19,8 @@ export interface DownloadOptions {
   onProgress?: DownloadProgressCallback;
   retries?: number;
   skipIfExists?: boolean;
+  /** Имя файла внутри скачанного архива-установщика, который кладётся вместо архива. */
+  extractEntry?: string;
 }
 
 export interface TaskStatus {
@@ -235,6 +238,12 @@ export class DownloadTask {
         writeStream.once("error", reject);
         writeStream.end();
       });
+
+      if (this.options.extractEntry) {
+        const extracted = await readArchiveEntry(tempPath, this.options.extractEntry);
+        if (!extracted) throw new Error(`Archive entry not found: ${this.options.extractEntry}`);
+        fsSync.writeFileSync(tempPath, extracted);
+      }
 
       publish();
     } finally {
