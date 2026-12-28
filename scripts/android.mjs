@@ -40,7 +40,7 @@ if (args[0] === "clone") {
     console.log(target)
     process.exit(0)
   }
-  const clone = spawnSync("git", ["clone", "--depth=1", "--branch", "merge/android-bun-1.5", "https://github.com/MAINER4IK/electrobun-extended.git", target], { stdio: "inherit" })
+  const clone = spawnSync("git", ["clone", "--depth=1", "--branch", "main", "https://github.com/Pocketboardsh-Technologies-inc/electrobun-extended.git", target], { stdio: "inherit" })
   process.exit(clone.status ?? 1)
 }
 

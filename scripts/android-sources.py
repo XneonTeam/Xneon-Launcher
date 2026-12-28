@@ -35,7 +35,7 @@ with ZipFile(temp, 'w', ZIP_DEFLATED, compresslevel=3) as archive:
         'android', 'assets', 'build/icon.png', 'build/icon.ico', 'components', 'electrobun', 'lib',
         'packages', 'public', 'scripts', 'src', 'tests', 'LICENSE', 'README.md', 'index.html',
         'bun.lock', 'bunfig.toml', 'package.json', 'tsconfig*.json', '*.config.*', '.gitignore',
-        '.github/workflows/android-release.yml', '.github/actions/setup/action.yml',
+        '.github/workflows/release.yml', '.github/workflows/pre-release.yml', '.github/actions/setup/action.yml',
     ])
     add_tree(archive, repo, 'electrobun-android', ['package', 'LICENSE*', 'README*', 'package.json', 'bun.lock*', 'tsconfig*.json'])
     digest = hashlib.sha256(apk.read_bytes()).hexdigest()

@@ -75,7 +75,7 @@ test('identity, каналы и имена публикаций согласов
 })
 
 test('release и pre-release: раздельные каналы, native targets, подпись и публикация', async () => {
-  assert.deepEqual((await fs.readdir(path.join(root, '.github/workflows'))).sort(), ['android-release.yml', 'changelog.yml', 'ci.yml', 'pre-release.yml', 'release.yml'])
+  assert.deepEqual((await fs.readdir(path.join(root, '.github/workflows'))).sort(), ['changelog.yml', 'ci.yml', 'pre-release.yml', 'release.yml'])
   const ci = await workflow('ci.yml')
   const release = await workflow('release.yml')
   const prerelease = await workflow('pre-release.yml')
@@ -95,9 +95,12 @@ test('release и pre-release: раздельные каналы, native targets,
   const { releaseTargets } = await import('../../scripts/release-targets.ts')
   for (const [doc, script] of [[release, 'ci-release.ts'], [prerelease, 'ci-pre-release.ts']]) {
     assert.deepEqual(Object.keys(doc.jobs), ['tests', 'build', 'build-linux', 'build-macos', 'build-android', 'release'])
-    assert.equal(doc.jobs['build-android'].uses, './.github/workflows/android-release.yml')
     assert.equal(doc.jobs['build-android'].needs, 'tests')
-    assert.equal(doc.jobs['build-android'].with.channel, doc.env.CHANNEL)
+    assert.equal(doc.jobs['build-android']['runs-on'], 'ubuntu-24.04')
+    assert.equal(doc.jobs['build-android'].environment, 'android-signing')
+    assert.equal(doc.jobs['build-android'].env.XNEON_ARTIFACT_CHANNEL, doc.env.CHANNEL)
+    assert.equal(doc.jobs['build-android'].env.ELECTROBUN_DEVKIT_PLATFORM, 'linux-x64')
+    assert.equal(doc.jobs['build-android'].uses, undefined)
     assert.ok(doc.jobs.release.steps.some(step => step.with?.name === 'android-release' && step.with?.path === 'release-candidates/android-release'))
     assert.ok(doc.jobs.tests.steps.some(step => step.run === `bun scripts/${script} channel`), 'Каждый пайплайн сначала проверяет свой канал')
     assert.ok(doc.jobs.tests.steps.some(step => step.run === `bun scripts/${script} guard-tag`), 'Check tag ancestry before entering the protected job')

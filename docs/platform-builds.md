@@ -1,6 +1,6 @@
 # Native production builds
 
-Инструменты разработки используют Bun **1.5.0**, Hutch **0.30.0**, единый форк Electrobun **2.0.9-beta.39** (`MAINER4IK/electrobun-extended`, `merge/android-bun-1.5`), React 19. Desktop runtime — Bun **1.5.0**; Android runtime — Bun **1.5.0**.
+Инструменты разработки используют Bun **1.5.0**, Hutch **0.30.0**, единый форк Electrobun **2.0.9-beta.54** (`Pocketboardsh-Technologies-inc/electrobun-extended`, `main`), React 19. Desktop runtime — Bun **1.5.0**; Android runtime — Bun **1.5.0**.
 Сборка выполняется на целевой ОС/архитектуре: renderer/typecheck не заменяют native build.
 
 | Цель | Предпосылки / статус конфигурации |
@@ -9,7 +9,7 @@
 | macOS arm64 | `macos-26` (arm64), Xcode CLI tools; vendored NFD arm64, WKWebView, SDK DMG |
 | macOS x64 | `macos-15-intel`, native Intel runner; vendored NFD x64, WKWebView, SDK DMG |
 | Linux x64 | glibc, GTK/WebKit/AppIndicator/libsecret, SDK CEF/native helpers; NFD x64, SDK Setup.tar.gz + deb/rpm/pacman/AppImage/tar.xz |
-| Android arm64 | единый форк `MAINER4IK/electrobun-extended` (`merge/android-bun-1.5`), Android SDK+NDK, JDK 17–23, Kotlin, Zig 0.17; APK + `-sources.zip` (встроенный `Android.updater` на `PackageInstaller`; форк также поддерживает отдельную x86_64-сборку) |
+| Android arm64 | единый форк `Pocketboardsh-Technologies-inc/electrobun-extended` (`main`), Android SDK+NDK, JDK 17–23, Kotlin, Zig 0.17; APK + `-sources.zip` (встроенный `Android.updater` на `PackageInstaller`; форк также поддерживает отдельную x86_64-сборку) |
 | Windows arm64 | **Не заявлена**: текущие Windows packaging/PE checks и набор NFD привязаны к x64 |
 | Linux arm64 | **Не заявлена**: отсутствует NFD arm64; нельзя считать наличие Bun backend поддержкой приложения |
 

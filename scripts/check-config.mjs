@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 
 const dir = '.github/workflows'
 const files = (await fs.readdir(dir)).filter(file => /\.ya?ml$/.test(file)).sort()
-assert.deepEqual(files, ['android-release.yml', 'changelog.yml', 'ci.yml', 'pre-release.yml', 'release.yml'])
+assert.deepEqual(files, ['changelog.yml', 'ci.yml', 'pre-release.yml', 'release.yml'])
 const load = async file => Bun.YAML.parse(await fs.readFile(dir + '/' + file, 'utf8'))
 const source = Object.fromEntries(await Promise.all(files.map(async file => [file, await fs.readFile(dir + '/' + file, 'utf8')])))
 // OAuth client_id/secret нужны сборочным job'ам: prepare:desktop пишет их в
@@ -18,12 +18,8 @@ for (const file of files) {
   assert.ok(workflow && typeof workflow === 'object' && workflow.jobs, 'Invalid workflow: ' + file)
   for (const [name, job] of Object.entries(workflow.jobs)) {
     assert.ok(job.uses || job['runs-on'], `Missing runner/reusable job: ${file}/${name}`)
-    if (job.uses) {
-      assert.ok(['release.yml', 'pre-release.yml'].includes(file) && name === 'build-android')
-      assert.equal(job.uses, './.github/workflows/android-release.yml')
-      assert.ok(!job.secrets, 'Android jobs use environment secrets, not inherited secrets')
-    }
-    const androidSigning = file === 'android-release.yml' && name === 'apk' && job.environment === 'android-signing'
+    assert.ok(!job.uses, `Unexpected reusable workflow job: ${file}/${name}`)
+    const androidSigning = name === 'build-android' && job.environment === 'android-signing'
     if (job.steps) assert.ok(Array.isArray(job.steps), `Invalid steps: ${file}/${name}`)
     for (const [, secret] of JSON.stringify(job).matchAll(/\bsecrets\.([A-Z0-9_]+)/g)) {
       // Ключ модели живёт только в защищённом release-job и в ручном предпросмотре
@@ -76,7 +72,10 @@ const pipeline = async (file, channel, tagPattern, label) => {
   assert.equal(workflow.jobs.build.needs, 'tests')
   const androidBuild = workflow.jobs['build-android']
   assert.equal(androidBuild.needs, 'tests')
-  assert.equal(androidBuild.with.channel, channel)
+  assert.equal(androidBuild['runs-on'], 'ubuntu-24.04')
+  assert.equal(androidBuild.environment, 'android-signing')
+  assert.equal(androidBuild.env.XNEON_ARTIFACT_CHANNEL, channel)
+  assert.equal(androidBuild.env.ELECTROBUN_DEVKIT_PLATFORM, 'linux-x64')
   assert.equal(androidBuild.if, "startsWith(github.ref, 'refs/tags/v')")
   assert.deepEqual(workflow.jobs.release.needs, ['tests', 'build', 'build-linux', 'build-macos', 'build-android'])
   assert.equal(workflow.jobs.release.environment, 'release-signing')
@@ -90,19 +89,18 @@ const pipeline = async (file, channel, tagPattern, label) => {
 const release = await pipeline('release.yml', 'stable', 'v*', 'Stable release')
 const prerelease = await pipeline('pre-release.yml', 'canary', 'v*-pre*', 'Prerelease')
 
-const android = await load('android-release.yml')
-assert.deepEqual(Object.keys(android.on), ['workflow_call'])
-assert.deepEqual(Object.keys(android.jobs), ['apk'])
-assert.equal(android.permissions.contents, 'read')
-assert.equal(android.jobs.apk.environment, 'android-signing')
-const apkSteps = android.jobs.apk.steps
-const apkSecretSteps = apkSteps.filter(step => JSON.stringify(step).includes('secrets.'))
-assert.equal(apkSecretSteps.length, 1)
-assert.match(apkSecretSteps[0].run, /apksigner sign/)
-const apkVerify = apkSteps.findIndex(step => step.run?.includes('apksigner verify'))
-const apkUpload = apkSteps.findIndex(step => step.with?.name === 'android-release')
-assert.ok(apkSteps.indexOf(apkSecretSteps[0]) < apkVerify && apkVerify < apkUpload)
-assert.match(apkSteps[apkVerify].run, /ANDROID_CERT_SHA256/)
+for (const android of [release, prerelease]) {
+  assert.equal(android.permissions.contents, 'read')
+  assert.equal(android.jobs['build-android'].environment, 'android-signing')
+  const apkSteps = android.jobs['build-android'].steps
+  const apkSecretSteps = apkSteps.filter(step => JSON.stringify(step).includes('secrets.'))
+  assert.equal(apkSecretSteps.length, 1)
+  assert.match(apkSecretSteps[0].run, /apksigner sign/)
+  const apkVerify = apkSteps.findIndex(step => step.run?.includes('apksigner verify'))
+  const apkUpload = apkSteps.findIndex(step => step.with?.name === 'android-release')
+  assert.ok(apkSteps.indexOf(apkSecretSteps[0]) < apkVerify && apkVerify < apkUpload)
+  assert.match(apkSteps[apkVerify].run, /ANDROID_CERT_SHA256/)
+}
 
 const preview = await load('changelog.yml')
 assert.ok(Object.hasOwn(preview.on, 'workflow_dispatch'), 'Changelog preview runs manually')

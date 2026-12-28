@@ -101,7 +101,6 @@
     "better-sqlite3": "^13.0.3",
     "clsx": "^2.1.1",
     "dotenv": "^17.4.2",
-    "electrobun": "2.0.9-beta.36",
     "esbuild": "^0.28.2",
     "postcss": "^8.5",
     "react": "19.2.8",

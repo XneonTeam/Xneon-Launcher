@@ -6,7 +6,7 @@
 
 ## Подготовка и проверка
 
-Нужны Bun **1.5.0** для разработки и сборки, Hutch **0.30.0** / Electrobun **2.0.9-beta.36**. Официальный devkit включает Bun **1.4.4**. Локальный форк **2.0.9-beta.39** для Windows x64 включает Bun **1.5.0**. Используйте
+Нужны Bun **1.5.0** для разработки и сборки, Hutch **0.30.0** / Electrobun **2.0.9-beta.54**. Единый devkit форка **2.0.9-beta.54** включает Bun **1.5.0**. Используйте
 `bun install --frozen-lockfile`. В монорепозитории пакеты связываются workspace,
 их `exports` указывают в `lib`, поэтому перед тестами нужна сборка зависимостей.
 
@@ -33,7 +33,7 @@
 
 Четыре workflow: `.github/workflows/ci.yml` (только проверки на PR/main/dispatch),
 `release.yml` (stable, тег `v1.2.3`), `pre-release.yml` (canary, тег `v1.2.3-pre1`) и
-`android-release.yml` (Android arm64 APK + sources). Каждый релизный пайплайн —
+включая Android arm64 APK + sources. Каждый релизный пайплайн —
 `tests → {build, build-linux, build-macos} → release` и собирает только свой канал.
 Публикация обоих каналов включает Windows x64 (NSIS + SDK + portable), Linux x64
 (Setup.tar.gz + deb/rpm/pacman/AppImage/tar.xz), macOS arm64 (DMG) и Android arm64
@@ -241,7 +241,7 @@ Share: домен — `packages/xnlc-share` (манифесты, ветки, с�
 
 ## Локальный Electrobun на Windows x64
 
-В каталоге package форка MAINER4IK/electrobun-extended запустите `bun build.ts --release` на Bun 1.5.0.
+В каталоге package форка Pocketboardsh-Technologies-inc/electrobun-extended запустите `bun build.ts --release` на Bun 1.5.0.
 Укажите абсолютный путь к его `package/dist` в `HUTCH_ELECTROBUN_DEVKIT_ROOT` или одной
 строкой в локальном файле `.hutch/xneon-devkit.local`. Переменная имеет приоритет.
 CI и Android не читают локальный файл. Для возврата к официальной версии уберите
