@@ -70,7 +70,9 @@ const devkitRoot = process.env.HUTCH_ELECTROBUN_DEVKIT_ROOT
 const devkitManifest = devkitRoot
   ? JSON.parse(await readFile(path.join(devkitRoot, "native-devkit.json"), "utf8")) as { product?: { version?: string }; toolchains?: { bun?: { defaultVersion?: string } } }
   : undefined
-assert.equal(build.electrobunVersion, devkitManifest?.product?.version ?? packageJson.devDependencies.electrobun)
+const expectedElectrobunVersion = devkitManifest?.product?.version
+assert.ok(expectedElectrobunVersion, "Portable verification requires HUTCH_ELECTROBUN_DEVKIT_ROOT with native-devkit.json")
+assert.equal(build.electrobunVersion, expectedElectrobunVersion)
 const runtimeBun = build.runtimeVersions?.bun
 assert.equal(typeof runtimeBun, "string", "Portable build.json is missing runtimeVersions.bun")
 assert.match(runtimeBun, /^\d+\.\d+\.\d+(?:[-+].+)?$/)

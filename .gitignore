@@ -188,6 +188,7 @@ __pycache__/
 /dist-workers/
 /build-electrobun/
 /release-electrobun/
+/android-release/
 /.migration-node-modules/
 /.cottontail-tmp/
 

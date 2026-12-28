@@ -61,7 +61,11 @@ ShowUninstDetails nevershow
   !define PRODUCT_NAME "Xneon Launcher"
 !endif
 !ifndef INSTALL_DIR
-  !define INSTALL_DIR "$LOCALAPPDATA\Programs\xneon-launcher"
+  !define DEFAULT_INSTALL_DIR "$LOCALAPPDATA\Programs\xneon-launcher"
+  !define INSTALL_DIR "${DEFAULT_INSTALL_DIR}"
+!endif
+!ifndef DEFAULT_INSTALL_DIR
+  !define DEFAULT_INSTALL_DIR "$LOCALAPPDATA\Programs\xneon-launcher"
 !endif
 !ifndef SCHEME_KEY
   !define SCHEME_KEY "Software\Classes\xneon"
@@ -73,6 +77,7 @@ ShowUninstDetails nevershow
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_ID}"
 !define MANAGED_CHANNEL_ROOT "$LOCALAPPDATA\${APP_ID}\${CHANNEL}"
 !define LAUNCH_EXE "$INSTDIR\app\bin\launcher.exe"
+Var OLD_INSTALL_DIR
 
 Name "${PRODUCT_NAME}"
 OutFile "${OUTFILE}"
@@ -87,6 +92,8 @@ InstallDir "${INSTALL_DIR}"
 !define MUI_FINISHPAGE_RUN_TEXT "Запустить ${PRODUCT_NAME}"
 !define MUI_FINISHPAGE_NOREBOOTSUPPORT
 
+!define MUI_PAGE_CUSTOMFUNCTION_LEAVE DirectoryLeave
+!insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -107,6 +114,48 @@ Function .onInit
   ; Per-user установка: ярлыки и «Установленные приложения» — в профиль
   ; текущего пользователя, без запроса UAC.
   SetShellVarContext current
+  StrCpy $OLD_INSTALL_DIR ""
+  ReadRegStr $0 HKCU "${UNINSTALL_KEY}" "InstallLocation"
+  ${If} $0 != ""
+    ${If} ${FileExists} "$0\app\bin\launcher.exe"
+      StrCpy $OLD_INSTALL_DIR $0
+      ; Тихая установка и обычное обновление сохраняют прежнюю папку,
+      ; в том числе выбранную пользователем на другом диске.
+      ${If} $INSTDIR == "${DEFAULT_INSTALL_DIR}"
+        StrCpy $INSTDIR $0
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
+
+; Проверяет выбранную папку до начала копирования: отсекает корень диска
+; и каталоги, недоступные текущему пользователю на запись.
+Function DirectoryLeave
+  StrLen $R6 $INSTDIR
+  ${If} $R6 == 0
+    MessageBox MB_OK|MB_ICONEXCLAMATION "Укажите папку установки."
+    Abort
+  ${EndIf}
+  ${If} $R6 <= 3
+    StrCpy $R8 $INSTDIR 1 -1
+    ${If} $R8 == ":"
+      MessageBox MB_OK|MB_ICONEXCLAMATION "Выберите папку, а не корень диска."
+      Abort
+    ${EndIf}
+    ${If} $R8 == "\"
+      MessageBox MB_OK|MB_ICONEXCLAMATION "Выберите папку, а не корень диска."
+      Abort
+    ${EndIf}
+  ${EndIf}
+  CreateDirectory "$INSTDIR"
+  ClearErrors
+  FileOpen $R7 "$INSTDIR\.xneon-write-test" w
+  ${If} ${Errors}
+    MessageBox MB_OK|MB_ICONEXCLAMATION "Не удалось записать в выбранную папку. Выберите папку, доступную для записи текущему пользователю (например, на диске D:)."
+    Abort
+  ${EndIf}
+  FileClose $R7
+  Delete "$INSTDIR\.xneon-write-test"
 FunctionEnd
 
 ; ---------------------------------------------------------------------------
@@ -379,6 +428,16 @@ Section "Install"
   Call CreateShortcuts
   Call WriteSchemeRegistry
   Call WriteUninstallRegistry
+  ; При переносе установки в новую папку убираем старые файлы приложения,
+  ; не трогая профиль пользователя и данные лаунчера.
+  ${If} $OLD_INSTALL_DIR != ""
+  ${AndIf} $OLD_INSTALL_DIR != $INSTDIR
+    ${If} ${FileExists} "$OLD_INSTALL_DIR\app\bin\launcher.exe"
+      RMDir /r "$OLD_INSTALL_DIR\app"
+      Delete "$OLD_INSTALL_DIR\${UNINSTALL_EXE}"
+      RMDir "$OLD_INSTALL_DIR"
+    ${EndIf}
+  ${EndIf}
   Call RunLauncherIfRequested
 SectionEnd
 

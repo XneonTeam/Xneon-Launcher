@@ -288,7 +288,7 @@ test('Windows packaging: системный bsdtar, NSIS и отдельный p
   assert.match(distribution, /Bundled update manager is missing/)
   assert.match(distribution, /findMakensis/)
   const installer = await read('build/installer.nsi')
-  for (const text of ['RequestExecutionLevel user', 'ClearLegacyInstallRoot', 'WriteSchemeRegistry', 'WebView2', 'RunLauncherIfRequested']) assert.ok(installer.includes(text), text)
+  for (const text of ['RequestExecutionLevel user', 'ClearLegacyInstallRoot', 'WriteSchemeRegistry', 'WebView2', 'RunLauncherIfRequested', 'MUI_PAGE_DIRECTORY', 'DirectoryLeave', 'InstallLocation']) assert.ok(installer.includes(text), text)
   assert.match(installer, /\$INSTDIR\\app\\bin\\launcher\.exe/)
   assert.doesNotMatch(installer, /mklink/)
 
