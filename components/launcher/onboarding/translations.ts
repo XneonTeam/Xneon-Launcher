@@ -3,6 +3,12 @@ export type LauncherSource = "gdlauncher" | "prism" | "multimc" | "polymc" | "xl
 
 export type OnboardingCopy = {
   steps: Array<{ title: string; description: string }>
+  layoutStep: { title: string; description: string }
+  layoutStandard: string
+  layoutStandardDescription: string
+  layoutLeftHanded: string
+  layoutLeftHandedDescription: string
+  layoutLoading: string
   skip: string
   back: string
   next: string
@@ -63,6 +69,12 @@ export const ONBOARDING_COPY: Record<OnboardingLanguage, OnboardingCopy> = {
       { title: "Konto", description: "Dodaj tutaj co najmniej jedno konto." },
       { title: "Pamięć", description: "Wybierz, ile pamięci RAM przydzielić grze." },
     ],
+    layoutStep: { title: "Układ", description: "Wybierz rozmieszczenie ekranowych przycisków sterowania grą." },
+    layoutStandard: "Standardowy",
+    layoutStandardDescription: "Joystick po lewej, przyciski po prawej",
+    layoutLeftHanded: "Dla leworęcznych",
+    layoutLeftHandedDescription: "Joystick po prawej, przyciski po lewej",
+    layoutLoading: "Wczytywanie układów…",
     skip: "Pomiń",
     back: "Wstecz",
     next: "Dalej",
@@ -127,6 +139,12 @@ export const ONBOARDING_COPY: Record<OnboardingLanguage, OnboardingCopy> = {
       { title: "Аккаунт", description: "Добавь хотя бы один аккаунт прямо здесь." },
       { title: "Память", description: "Укажи, сколько RAM выделять игре." },
     ],
+    layoutStep: { title: "Раскладка", description: "Выбери, как расположить экранные кнопки управления игрой." },
+    layoutStandard: "Стандартная",
+    layoutStandardDescription: "Джойстик слева, кнопки справа",
+    layoutLeftHanded: "Для левши",
+    layoutLeftHandedDescription: "Джойстик справа, кнопки слева",
+    layoutLoading: "Загрузка раскладок…",
     skip: "Пропустить",
     back: "Назад",
     next: "Далее",
@@ -191,6 +209,12 @@ export const ONBOARDING_COPY: Record<OnboardingLanguage, OnboardingCopy> = {
       { title: "Account", description: "Add at least one account right here." },
       { title: "Memory", description: "Choose how much RAM the game should use." },
     ],
+    layoutStep: { title: "Layout", description: "Choose how the on-screen game controls are arranged." },
+    layoutStandard: "Standard",
+    layoutStandardDescription: "Joystick on the left, buttons on the right",
+    layoutLeftHanded: "Left-handed",
+    layoutLeftHandedDescription: "Joystick on the right, buttons on the left",
+    layoutLoading: "Loading layouts…",
     skip: "Skip",
     back: "Back",
     next: "Next",
@@ -255,6 +279,12 @@ export const ONBOARDING_COPY: Record<OnboardingLanguage, OnboardingCopy> = {
       { title: "Акаунт", description: "Додай хоча б один акаунт прямо тут." },
       { title: "Пам'ять", description: "Вкажи, скільки RAM виділяти грі." },
     ],
+    layoutStep: { title: "Розкладка", description: "Обери, як розташувати екранні кнопки керування грою." },
+    layoutStandard: "Стандартна",
+    layoutStandardDescription: "Джойстик ліворуч, кнопки праворуч",
+    layoutLeftHanded: "Для лівші",
+    layoutLeftHandedDescription: "Джойстик праворуч, кнопки ліворуч",
+    layoutLoading: "Завантаження розкладок…",
     skip: "Пропустити",
     back: "Назад",
     next: "Далі",
@@ -319,6 +349,12 @@ export const ONBOARDING_COPY: Record<OnboardingLanguage, OnboardingCopy> = {
       { title: "Konto", description: "Füge direkt hier mindestens ein Konto hinzu." },
       { title: "Speicher", description: "Lege fest, wie viel RAM das Spiel nutzen soll." },
     ],
+    layoutStep: { title: "Steuerungslayout", description: "Wähle, wie die Steuerungselemente auf dem Bildschirm angeordnet sein sollen." },
+    layoutStandard: "Standard",
+    layoutStandardDescription: "Joystick links, Tasten rechts",
+    layoutLeftHanded: "Für Linkshänder",
+    layoutLeftHandedDescription: "Joystick rechts, Tasten links",
+    layoutLoading: "Layouts werden geladen…",
     skip: "Überspringen",
     back: "Zurück",
     next: "Weiter",
@@ -383,6 +419,12 @@ export const ONBOARDING_COPY: Record<OnboardingLanguage, OnboardingCopy> = {
       { title: "Cuenta", description: "Añade al menos una cuenta aquí mismo." },
       { title: "Memoria", description: "Define cuánta RAM debe usar el juego." },
     ],
+    layoutStep: { title: "Diseño", description: "Elige cómo se distribuyen los controles en pantalla." },
+    layoutStandard: "Estándar",
+    layoutStandardDescription: "Joystick a la izquierda, botones a la derecha",
+    layoutLeftHanded: "Para zurdos",
+    layoutLeftHandedDescription: "Joystick a la derecha, botones a la izquierda",
+    layoutLoading: "Cargando diseños…",
     skip: "Omitir",
     back: "Atrás",
     next: "Siguiente",

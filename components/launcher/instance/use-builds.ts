@@ -49,7 +49,6 @@ function modlistThemeSnapshot(): ModlistTheme | undefined {
 let buildsLightCache: Build[] | null = null
 
 /** Когда список последний раз читался из БД (мс, performance.now()). */
-let buildsLightCacheAt = 0
 
 /**
  * TTL кэша: как часто обновлять список в фоне. Данные показываются из кэша
@@ -57,7 +56,6 @@ let buildsLightCacheAt = 0
  * влияет только на то, когда запускать фоновое обновление. Прежние 3 секунды
  * означали, что почти каждый возврат во вкладку тянул список из БД заново.
  */
-const BUILDS_CACHE_TTL_MS = 5 * 60_000
 
 /**
  * Тяжёлый контент сборок (mods/resourcepacks/shaders/installedMods). У модпаков
@@ -91,7 +89,6 @@ function cachedSnapshots(builds: Build[]): Build[] {
 // Инструменты агента могут менять БД, пока раздел сборок размонтирован.
 if (typeof window !== "undefined") window.addEventListener("launcher:agent-updated", () => {
   buildsLightCache = null
-  buildsLightCacheAt = 0
   buildContentCache.clear()
 })
 
@@ -507,7 +504,6 @@ export function useBuilds(pageActive = true) {
       // Лёгкий список кэшируем на уровне модуля: следующий вход во вкладку
       // отрисуется мгновенно, без обращения к БД.
       buildsLightCache = processed.map(lightSnapshot)
-      buildsLightCacheAt = performance.now()
 
       // Устанавливаем сборки сразу — UI отрисовывается без ожидания сканирования
       setBuilds(prev => {
@@ -672,11 +668,9 @@ export function useBuilds(pageActive = true) {
       setBuilds(snapshots)
       setBuildsHydrated(true)
       window.dispatchEvent(new Event("app:hydrated"))
-      // Устаревшие данные обновляем в фоне — уже показанный список при этом
-      // остаётся на экране (stale-while-revalidate).
-      if (performance.now() - buildsLightCacheAt >= BUILDS_CACHE_TTL_MS) {
-        void reloadBuilds()
-      }
+      // Пока Activity скрыта, её слушатели отключены и импорт может пройти
+      // незаметно. При возвращении всегда сверяем кэш с БД в фоне.
+      void reloadBuilds()
       return
     }
     void reloadBuilds()
@@ -1056,6 +1050,9 @@ export function useBuilds(pageActive = true) {
     void (async () => {
       try {
         await buildWrites.write(id, fields)
+        if (["version", "modLoader", "loaderVersion"].some(key => key in fields)) {
+          window.dispatchEvent(new CustomEvent("content-updates-changed"))
+        }
         const buffered = pendingEditsRef.current.get(id)
         if (buffered) {
           const rest = acknowledgeBuildEdits(buffered, fields)

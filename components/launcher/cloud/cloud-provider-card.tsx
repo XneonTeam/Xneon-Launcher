@@ -7,16 +7,17 @@ type Props = {
   name: string
   onConnect: (id: string) => void
   connecting: boolean
+  disabled?: boolean
   isConnected?: boolean
 }
 
-export function CloudProviderCard({ id, name, onConnect, connecting, isConnected }: Props) {
+export function CloudProviderCard({ id, name, onConnect, connecting, disabled = false, isConnected }: Props) {
   const { t } = useTranslation()
 
   return (
     <button data-ui="cloud-cloud-provider-card-button-1" data-component="cloud-provider-card"
       onClick={() => onConnect(id)}
-      disabled={connecting}
+      disabled={connecting || disabled}
       className="group relative flex flex-col items-center gap-4 p-6 rounded-2xl bg-card/60 hover:bg-muted/40 border border-border hover:border-primary/40 transition-colors duration-200 text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60"
     >
       <div data-ui="cloud-cloud-provider-card-div-1"

@@ -56,11 +56,13 @@
 }
 
 /* При наведении на залитую кнопку иконка следует контрастному цвету подписи. */
+@media (hover: hover) {
 :where(#launcher-content, [data-component="addon-detail-modal"], [data-slot="modal-overlay"], [data-slot="dialog-content"]) :is([class~="hover:text-primary-foreground"]):hover :is(svg.icon-tabler, svg.tabler-icon):not([class*="text-"]) {
   color: var(--primary-foreground);
 }
 :where(#launcher-content, [data-component="addon-detail-modal"], [data-slot="modal-overlay"], [data-slot="dialog-content"]) :is([class~="hover:text-accent-foreground"]):hover :is(svg.icon-tabler, svg.tabler-icon):not([class*="text-"]) {
   color: var(--accent-foreground);
+}
 }
 
 /* Действия удаления сохраняют смысловой цвет кнопки, включая наведение. */
@@ -133,8 +135,10 @@ svg[data-icon] > :not(title) {
   background-color: color-mix(in srgb, var(--primary) 12%, color-mix(in srgb, var(--card) 55%, transparent));
 }
 
+@media (hover: hover) {
 .theme-blur-card [data-component="language-option"]:hover {
   background-color: color-mix(in srgb, var(--muted) 70%, transparent);
+}
 }
 @keyframes theme-halo-drift {
   from { transform: scale(1.1) rotate(-6deg); }
@@ -676,9 +680,11 @@ button[data-modal-close] {
   opacity: 1;
   transition: background-color 150ms, border-color 150ms;
 }
+@media (hover: hover) {
 button[data-modal-close]:hover:not(:disabled) {
   background-color: color-mix(in srgb, var(--primary) 10%, var(--muted));
   border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+}
 }
 button[data-modal-close] > svg {
   width: 1.25rem;

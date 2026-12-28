@@ -21,7 +21,7 @@ type BuildExportDialogProps = {
   /** Дерево файлов сборки: пути относительно её корня, в глубину. */
   entries: BuildExportEntry[]
   entriesLoading: boolean
-  /** Исключённые пути — та же модель, что `.packignore` в Prism Launcher. */
+  /** Исключённые пути сохраняются в `.packignore`. */
   blocked: ReadonlySet<string>
   onBlockedChange: (blocked: Set<string>) => void
   expanded: ReadonlySet<string>
@@ -70,7 +70,7 @@ function hasBlockedInside(path: string, blocked: ReadonlySet<string>): boolean {
 
 /**
  * Окно экспорта сборки: сверху две вкладки. Первая повторяет обычный выбор
- * категорий, вторая — дерево файлов сборки с галочками, как в Prism Launcher:
+ * категорий, вторая — дерево файлов сборки с галочками:
  * снятая галочка исключает папку или файл, а список исключений живёт в
  * `.packignore` и переживает перезапуск.
  */
@@ -101,7 +101,7 @@ export function BuildExportDialog({
   }
 
   /**
-   * Переключение как в Prism: снятие галочки исключает узел целиком, а
+   * Снятие галочки исключает узел целиком, а
    * возврат галочки внутри исключённой ветки оставляет включёнными только путь
    * к узлу и его содержимое, остальных соседей — снова без галочки.
    */

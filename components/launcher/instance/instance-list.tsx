@@ -39,7 +39,7 @@ interface InstanceListProps {
   onUndoTrash: () => Promise<Build | null>
   onDuplicate: (id: string) => Promise<Build | null>
   onExportTree: (id: string) => Promise<BuildExportTree>
-  /** Сохранение `.packignore` при закрытии окна — как в Prism Launcher. */
+  /** Сохранение `.packignore` при закрытии окна. */
   onSaveExportIgnore: (id: string, blocked: string[]) => Promise<void>
   onExportPack: (id: string, format: BuildExportFormat, categories?: BuildExportCategory[], blocked?: string[]) => Promise<{ success: boolean; path?: string; error?: string }>
   onExportModlist: (id: string, format: "html" | "markdown" | "json" | "csv" | "plaintext") => Promise<{ success: boolean; path?: string; error?: string }>
@@ -121,7 +121,7 @@ export const InstanceList = memo(function InstanceList({
   const [exportCategories, setExportCategories] = useState<Set<BuildExportCategory>>(() => new Set(DEFAULT_EXPORT_CATEGORIES))
   const [exportEntries, setExportEntries] = useState<BuildExportEntry[]>([])
   const [exportEntriesLoading, setExportEntriesLoading] = useState(false)
-  // Список исключённых путей — он же содержимое `.packignore`, как в Prism.
+  // Список исключённых путей — содержимое `.packignore`.
   const [exportBlocked, setExportBlocked] = useState<Set<string>>(() => new Set())
   const [exportExpanded, setExportExpanded] = useState<Set<string>>(() => new Set())
   // Ответ на дерево приходит асинхронно: закрытие/смена сборки не должны
@@ -143,9 +143,19 @@ export const InstanceList = memo(function InstanceList({
   const [dragOverGroup, setDragOverGroup] = useState<string | null>(null)
   const [draggingBuildId, setDraggingBuildId] = useState<string | null>(null)
   const draggingBuildIdRef = useRef<string | null>(null)
+  const [pressedBuildId, setPressedBuildId] = useState<string | null>(null)
   // Категория, для которой сейчас выбирают иконку (null — пикер закрыт).
   const [iconPickerFor, setIconPickerFor] = useState<string | null>(null)
   const [layoutMode, changeLayout] = usePersistentLayout("xneon-launcher:buildsLayout")
+  // На Android/тач-экранах HTML5 drag по долгому нажатию конфликтует с
+  // контекстным меню: dragstart успевает включить «перетаскивание», а dragend
+  // не приходит, и карточка навсегда остаётся полупрозрачной. Перетаскивание —
+  // только для устройств с мышью; на тач-устройствах категория меняется из меню.
+  const dragEnabled = useMemo(
+    () => typeof window !== "undefined" && typeof window.matchMedia === "function"
+      && window.matchMedia("(hover: hover) and (pointer: fine)").matches,
+    [],
+  )
 
   /**
    * Play на карточке сборки: открываем главную с уже выбранным загрузчиком
@@ -219,18 +229,27 @@ export const InstanceList = memo(function InstanceList({
   }, [sortedGroupKeys, draggingBuildId])
 
   const handleBuildDragStart = useCallback((event: React.DragEvent, build: Build) => {
+    if (!dragEnabled) {
+      event.preventDefault()
+      return
+    }
     draggingBuildIdRef.current = build.id
     setDraggingBuildId(build.id)
     event.dataTransfer.effectAllowed = "move"
     event.dataTransfer.setData(BUILD_DND_MIME, build.id)
     event.dataTransfer.setData("text/plain", build.name)
-  }, [])
+  }, [dragEnabled])
 
-  const handleBuildDragEnd = useCallback(() => {
+  const clearDragState = useCallback(() => {
     draggingBuildIdRef.current = null
     setDraggingBuildId(null)
     setDragOverGroup(null)
+    setPressedBuildId(null)
   }, [])
+
+  const handleBuildDragEnd = useCallback(() => {
+    clearDragState()
+  }, [clearDragState])
 
   const handleGroupDragOver = useCallback((event: React.DragEvent, groupKey: string) => {
     const id = draggingBuildIdRef.current ?? event.dataTransfer.getData(BUILD_DND_MIME)
@@ -279,7 +298,7 @@ export const InstanceList = memo(function InstanceList({
   /**
    * Окно экспорта: формат выбран в меню, вкладка «Категории» повторяет обычный
    * набор, вкладка «Выборочно» подгружает дерево файлов сборки и сохранённые
-   * исключения из `.packignore` — та же логика, что в Prism Launcher.
+   * исключения из `.packignore`.
    */
   const openExportDialog = useCallback((id: string, format: BuildExportFormat) => {
     const request = ++exportEntriesRequestRef.current
@@ -297,7 +316,7 @@ export const InstanceList = memo(function InstanceList({
       exportLoadedRef.current = true
       setExportEntries(tree.entries)
       setExportBlocked(new Set(tree.blocked))
-      // Как в Prism: ветки со снятыми галочками сразу раскрыты, чтобы было
+      // Ветки со снятыми галочками сразу раскрыты, чтобы было
       // видно, что именно не попадёт в архив.
       setExportExpanded(new Set(tree.blocked.flatMap(path => exportPathAncestors(path))))
     }).catch(() => {
@@ -373,7 +392,7 @@ export const InstanceList = memo(function InstanceList({
   }, [renameGroupFor, renameGroupDraft, onRenameGroup])
 
   return (
-    <div data-ui="instance-instance-list-div-1" data-component="instance-list" data-layout={layoutMode} className="flex-1 overflow-y-auto relative" onClick={() => { setGroupContextMenu(null); setBuildContextMenu(null); setModlistMenuFor(null) }}>
+    <div data-ui="instance-instance-list-div-1" data-component="instance-list" data-layout={layoutMode} className="flex-1 overflow-y-auto relative" onClick={() => { setGroupContextMenu(null); setBuildContextMenu(null); setModlistMenuFor(null); clearDragState() }}>
       {totalBuilds === 0 ? (
         <div data-ui="instance-instance-list-div-2" className="flex h-full flex-col items-center justify-center rounded-xl border border-border bg-card px-4 text-center">
           <div data-ui="instance-instance-list-div-3" className="w-20 h-20 rounded-3xl bg-primary/10 text-primary border border-primary/20 flex items-center justify-center mb-5">
@@ -491,13 +510,18 @@ export const InstanceList = memo(function InstanceList({
                             "group relative rounded-2xl border border-border bg-card overflow-hidden hover:border-primary/50 hover:shadow-[0_0_20px_var(--glow-primary)] transition-colors flex flex-col",
                             isTrashing ? "pointer-events-none opacity-60" : "cursor-pointer",
                             draggingBuildId === build.id && "opacity-40",
+                            !dragEnabled && (buildContextMenu?.id === build.id || pressedBuildId === build.id) && "opacity-40",
                           )}
-                          draggable={!isTrashing}
+                          draggable={dragEnabled && !isTrashing}
                           data-build-card={build.id}
                           onDragStart={e => handleBuildDragStart(e, build)}
                           onDragEnd={handleBuildDragEnd}
+                          onPointerDown={e => { if (!isTrashing && e.button === 0) setPressedBuildId(build.id) }}
+                          onPointerUp={() => setPressedBuildId(current => current === build.id ? null : current)}
+                          onPointerCancel={() => setPressedBuildId(current => current === build.id ? null : current)}
+                          onPointerLeave={() => setPressedBuildId(current => current === build.id ? null : current)}
                           onClick={() => { if (!isTrashing) onOpen(build.id) }}
-                          onContextMenu={e => { e.preventDefault(); e.stopPropagation(); setBuildContextMenu({ id: build.id, x: e.clientX, y: e.clientY }); setModlistMenuFor(null); setExportMenuFor(null) }}
+                          onContextMenu={e => { e.preventDefault(); e.stopPropagation(); clearDragState(); setBuildContextMenu({ id: build.id, x: e.clientX, y: e.clientY }); setModlistMenuFor(null); setExportMenuFor(null) }}
                         >
                           <div data-ui="instance-instance-list-div-14" className="relative w-full" style={{ paddingBottom: "100%" }}>
                             <div data-ui="instance-instance-list-div-15" className="absolute inset-0">
@@ -590,13 +614,18 @@ export const InstanceList = memo(function InstanceList({
                             "group flex items-center gap-3 rounded-xl border border-border bg-card px-3 py-2.5 hover:border-primary/50 hover:bg-muted/30 transition-colors",
                             isTrashing ? "pointer-events-none opacity-60" : "cursor-pointer",
                             draggingBuildId === build.id && "opacity-40",
+                            !dragEnabled && (buildContextMenu?.id === build.id || pressedBuildId === build.id) && "opacity-40",
                           )}
-                          draggable={!isTrashing}
+                          draggable={dragEnabled && !isTrashing}
                           data-build-card={build.id}
                           onDragStart={e => handleBuildDragStart(e, build)}
                           onDragEnd={handleBuildDragEnd}
+                          onPointerDown={e => { if (!isTrashing && e.button === 0) setPressedBuildId(build.id) }}
+                          onPointerUp={() => setPressedBuildId(current => current === build.id ? null : current)}
+                          onPointerCancel={() => setPressedBuildId(current => current === build.id ? null : current)}
+                          onPointerLeave={() => setPressedBuildId(current => current === build.id ? null : current)}
                           onClick={() => { if (!isTrashing) onOpen(build.id) }}
-                          onContextMenu={e => { e.preventDefault(); e.stopPropagation(); setBuildContextMenu({ id: build.id, x: e.clientX, y: e.clientY }); setModlistMenuFor(null); setExportMenuFor(null) }}
+                          onContextMenu={e => { e.preventDefault(); e.stopPropagation(); clearDragState(); setBuildContextMenu({ id: build.id, x: e.clientX, y: e.clientY }); setModlistMenuFor(null); setExportMenuFor(null) }}
                         >
                           <div data-ui="instance-instance-list-div-26" className="w-10 h-10 rounded-xl overflow-hidden flex-shrink-0">
                             {hasImage ? (

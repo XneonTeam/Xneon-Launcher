@@ -29,7 +29,6 @@ export function EntityIcon({ src, className, imgClassName, alt = "", onImgError 
       <span data-ui="instance-entity-icon-span-1" data-component="entity-icon"
         className={cn(
           "flex items-center justify-center [&>svg]:w-full [&>svg]:h-full",
-          "group-focus/item:text-accent-foreground",
           className,
         )}
         dangerouslySetInnerHTML={{ __html: inheritSvgColor(logo.svg) }}

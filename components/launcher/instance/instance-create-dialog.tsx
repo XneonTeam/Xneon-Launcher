@@ -4,7 +4,7 @@ import { mergeImportProgress } from "./import-progress-model"
 import { useEffect, useMemo, useRef, useState, useCallback } from "react"
 import { useTranslation } from "react-i18next"
 import { IconArrowLeft, IconCamera, IconCheck, IconColorSwatch, IconDownload, IconFolder, IconKey, IconLoader2, IconPlus, IconRefresh, IconSettings, IconTrash } from "@tabler/icons-react"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogClose, DialogTrigger } from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogClose } from "@/components/ui/dialog"
 import { ModalTitleIcon } from "@/components/ui/modal-title-icon"
 import { DeleteButton } from "@/components/ui/delete-button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -31,6 +31,8 @@ interface InstanceCreateDialogProps {
 
 type ImportSource = "gdlauncher" | "prism" | "multimc" | "polymc" | "xlauncher" | "modrinthapp" | "millida"
 
+const IMPORT_SOURCES: ImportSource[] = ["gdlauncher", "prism", "multimc", "polymc", "xlauncher", "modrinthapp", "millida"]
+
 const SOURCE_ICON_SRC: Record<ImportSource, string> = {
   gdlauncher: "./launcher-icons/gdlauncher.png",
   prism: "./launcher-icons/prism.png",
@@ -53,6 +55,7 @@ export function InstanceCreateDialog({ open, setOpen, onCreate, onImported, onIm
   const [selectedImportSource, setSelectedImportSource] = useState<ImportSource | null>(null)
   const [selectedImportIds, setSelectedImportIds] = useState<string[]>([])
   const [importing, setImporting] = useState(false)
+  const [importError, setImportError] = useState<string | null>(null)
   /** Ждём файл для импорта: диалог закроется с первым событием прогресса. */
   const fileImportPendingRef = useRef(false)
   const [importProgress, setImportProgress] = useState<ImportProgress | null>(null)
@@ -71,6 +74,7 @@ export function InstanceCreateDialog({ open, setOpen, onCreate, onImported, onIm
       setModLoader(BUILD_MOD_LOADERS[0].id)
       setLoaderVersion("")
       setImportProgress(null)
+      setImportError(null)
       void window.electrobunAPI?.discoverImportableInstances?.().then((instances) => {
         const next = instances ?? []
       setImportableInstances(next)
@@ -121,12 +125,12 @@ export function InstanceCreateDialog({ open, setOpen, onCreate, onImported, onIm
   const iconHasImage = !!icon
   const requiresLoaderVersion = modLoader !== "vanilla" && modLoader !== "instance"
   const createDisabled = !name.trim() || (requiresLoaderVersion && (!loaderVersionsLoaded || !loaderVersion))
-  const groupedSources = useMemo(() => {
+  const sourceCounts = useMemo(() => {
     const counts = new Map<ImportSource, number>()
     for (const item of importableInstances) {
       counts.set(item.source, (counts.get(item.source) ?? 0) + 1)
     }
-    return Array.from(counts.entries())
+    return counts
   }, [importableInstances])
 
   const sourceNames: Record<ImportSource, string> = {
@@ -153,11 +157,34 @@ export function InstanceCreateDialog({ open, setOpen, onCreate, onImported, onIm
   const handleImport = async () => {
     if (!selectedImportIds.length) return
     setImporting(true)
+    setImportError(null)
+    const selectedNames = filteredImportableInstances.filter(item => selectedImportIds.includes(item.id)).map(item => item.name)
+    setImportProgress({
+      current: 0,
+      total: selectedImportIds.length,
+      message: t("import.preparing"),
+      phase: "preparing",
+      operation: "launcher",
+      source: "local",
+      title: selectedNames[0],
+    })
     try {
-      await window.electrobunAPI?.importLauncherInstances(selectedImportIds)
+      const result = await window.electrobunAPI?.importLauncherInstances(selectedImportIds)
+      if (!result || !result.success || result.imported === 0) {
+        setImportError(result?.error || t("import.error"))
+        return
+      }
+      if (result.error) setImportError(result.error)
       await onImported()
+      if (result.error) {
+        setSelectedImportIds([])
+        setImportProgress(null)
+        return
+      }
       setOpen(false)
       reset()
+    } catch (error) {
+      setImportError(error instanceof Error ? error.message : t("import.error"))
     } finally {
       setImporting(false)
     }
@@ -180,6 +207,7 @@ export function InstanceCreateDialog({ open, setOpen, onCreate, onImported, onIm
   const handlePickCustomPath = useCallback(async (source: ImportSource) => {
     const pickedPath = await window.electrobunAPI?.pickFolder(t("builds.pickFolderTitle", { source: sourceNames[source] }))
     if (!pickedPath) return
+    setImportError(null)
     setCustomPaths((prev) => ({ ...prev, [source]: pickedPath }))
     const instances = await window.electrobunAPI?.discoverFromPath(source, pickedPath)
     if (instances) {
@@ -192,13 +220,12 @@ export function InstanceCreateDialog({ open, setOpen, onCreate, onImported, onIm
   }, [])
 
   return (
-    <Dialog open={open} onOpenChange={v => { setOpen(v); if (!v) reset() }}>
-      <DialogTrigger asChild>
-        <button data-ui="instance-instance-create-dialog-button-1" data-component="instance-create-dialog" type="button" onClick={() => { setOpen(true); reset() }} className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium bg-primary text-primary-foreground hover:bg-primary/90">
-          <IconPlus className="w-4 h-4" strokeWidth={1.75} />
-          {t("builds.createBuild")}
-        </button>
-      </DialogTrigger>
+    <>
+      <button data-ui="instance-instance-create-dialog-button-1" data-component="instance-create-dialog" type="button" onClick={() => { setOpen(true); reset() }} className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium bg-primary text-primary-foreground hover:bg-primary/90">
+        <IconPlus className="w-4 h-4" strokeWidth={1.75} />
+        {t("builds.createBuild")}
+      </button>
+      {open && <Dialog open onOpenChange={v => { setOpen(v); if (!v) reset() }}>
       <DialogContent data-window="instance-instance-create-dialog-window-1" className="!w-[580px] !max-w-[90vw] sm:!max-w-[580px] max-h-[82vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
@@ -245,11 +272,13 @@ export function InstanceCreateDialog({ open, setOpen, onCreate, onImported, onIm
           </div>
 
           {mode === "invitation" ? (
-            <InvitationInstall onClose={() => setOpen(false)} onInstalled={() => {
-              setOpen(false)
-              reset()
-              void onImported()
-            }} />
+            <div data-ui="instance-instance-create-dialog-div-invitation" className="rounded-2xl border border-border bg-card p-4">
+              <InvitationInstall onClose={() => setOpen(false)} onInstalled={() => {
+                setOpen(false)
+                reset()
+                void onImported()
+              }} />
+            </div>
           ) : mode === "create" ? (
             <div data-ui="instance-instance-create-dialog-div-3" className="grid gap-4 rounded-2xl border border-border bg-card p-4">
               <div data-ui="instance-instance-create-dialog-div-4" className="flex items-center justify-center gap-4">
@@ -368,6 +397,12 @@ export function InstanceCreateDialog({ open, setOpen, onCreate, onImported, onIm
                     <ImportProgressPanel progress={{ ...importProgress, operation: "launcher" }} compact />
                   )}
 
+                  {importError && (
+                    <div role="alert" className="rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                      {importError}
+                    </div>
+                  )}
+
                   <div data-ui="instance-instance-create-dialog-div-23" className="max-h-[360px] space-y-2 overflow-y-auto pr-1">
                     {filteredImportableInstances.length === 0 && (
                       <div data-ui="instance-instance-create-dialog-div-24" className="rounded-xl border border-dashed border-border px-4 py-6 text-sm text-center text-muted-foreground">
@@ -469,13 +504,20 @@ export function InstanceCreateDialog({ open, setOpen, onCreate, onImported, onIm
                         </div>
                       </button>
 
-                      {groupedSources.map(([source]) => (
+                      {IMPORT_SOURCES.map((source) => {
+                        const foundCount = sourceCounts.get(source) ?? 0
+                        return (
                         <button data-ui="instance-instance-create-dialog-button-12"
                           key={source}
                           type="button"
                           onClick={() => setSelectedImportSource(source)}
-                          className="flex min-h-[112px] w-full items-center justify-center rounded-2xl border border-border bg-muted/20 p-2.5 text-center transition-colors hover:border-primary/40 hover:bg-muted/30"
+                          className="relative flex min-h-[112px] w-full items-center justify-center rounded-2xl border border-border bg-muted/20 p-2.5 text-center transition-colors hover:border-primary/40 hover:bg-muted/30"
                         >
+                          {foundCount > 0 && (
+                            <span className="absolute right-2.5 top-2.5 rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-primary">
+                              {foundCount}
+                            </span>
+                          )}
                           <div data-ui="instance-instance-create-dialog-div-44" className="flex flex-col items-center justify-center gap-2.5">
                             <div data-ui="instance-instance-create-dialog-div-45" className="flex h-14 w-14 items-center justify-center rounded-xl border border-border bg-background">
                               <img data-ui="instance-instance-create-dialog-img-3" src={SOURCE_ICON_SRC[source]} alt="" className="h-8 w-8 object-contain" />
@@ -483,14 +525,9 @@ export function InstanceCreateDialog({ open, setOpen, onCreate, onImported, onIm
                             <div data-ui="instance-instance-create-dialog-div-46" className="text-sm font-medium leading-tight text-foreground">{sourceNames[source]}</div>
                           </div>
                         </button>
-                      ))}
+                        )
+                      })}
                     </div>
-
-                    {groupedSources.length === 0 && (
-                      <div data-ui="instance-instance-create-dialog-div-47" className="mt-3 text-xs text-muted-foreground">
-                        {t("builds.noOtherLaunchers")}
-                      </div>
-                    )}
                   </div>
                 </>
               )}
@@ -512,7 +549,8 @@ export function InstanceCreateDialog({ open, setOpen, onCreate, onImported, onIm
       </DialogContent>
 
       <IconPickerModal open={showIconPicker} onOpenChange={setShowIconPicker} value={icon} onChange={setIcon} />
-    </Dialog>
+      </Dialog>}
+    </>
   )
 }
 

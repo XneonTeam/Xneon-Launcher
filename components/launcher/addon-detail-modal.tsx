@@ -141,6 +141,14 @@ export function AddonDetailModal({
   const [cfChangelogs, setCfChangelogs] = useState<Record<string, string>>({})
   const [loadingChangelog, setLoadingChangelog] = useState(false)
   const [dependencyDetails, setDependencyDetails] = useState<Record<string, ModDependency>>({})
+  useEffect(() => {
+    if (!selectedDetails) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) onClose()
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [selectedDetails, onClose])
   const dependencySource = selectedDetails?.source
   const visibleDependencies = useMemo(() => {
     const unique = new Map<string, ModDependency>()

@@ -1,4 +1,5 @@
 import { IconArrowLeft, IconUser, IconX } from "@tabler/icons-react"
+import { useEffect } from "react"
 import { Checkbox } from "@/components/ui/checkbox"
 import type { OnboardingCopy } from "./translations"
 
@@ -25,6 +26,16 @@ export function OfflineModal({
 }: OfflineModalProps) {
   const isValidUsername = OFFLINE_USERNAME_REGEX.test(offlineUsername.trim())
   const canAdd = Boolean(offlineUsername.trim()) && (isValidUsername || allowInvalidUsername)
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      onClose()
+    }
+    window.addEventListener("keydown", onKey, true)
+    return () => window.removeEventListener("keydown", onKey, true)
+  }, [onClose])
   return (
     <div data-ui="onboarding-offline-modal-div-1" data-component="offline-modal" className="absolute inset-0 z-10 flex items-center justify-center bg-black/50 px-4 backdrop-blur-sm">
       <div data-ui="onboarding-offline-modal-div-2" className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl">

@@ -67,7 +67,9 @@ function BuildStorageRow({ entry, onClean, cleaning }: {
 }) {
   const { t } = useTranslation()
   const [expanded, setExpanded] = useState(false)
+  const [iconFailed, setIconFailed] = useState(false)
   const cleanable = entry.logs + entry.crashReports + entry.cache
+  useEffect(() => { setIconFailed(false) }, [entry.icon])
 
   const parts = [
     { size: entry.mods, className: "storage-part-mods" },
@@ -101,7 +103,7 @@ function BuildStorageRow({ entry, onClean, cleaning }: {
             : <IconChevronRight className="h-4 w-4" strokeWidth={1.75} />}
         </button>
         <div data-ui="settings-settings-storage-div-6" className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border bg-background">
-          {entry.icon ? (
+          {entry.icon && !iconFailed ? (
             // Встроенные логотипы Xneon Launcher лежат в public как SVG с захардкоженным
             // оранжевым — EntityIcon подменяет их на инлайн-SVG с currentColor,
             // поэтому иконка красится в цвет темы, как на карточках сборок.
@@ -109,6 +111,7 @@ function BuildStorageRow({ entry, onClean, cleaning }: {
               src={entry.icon}
               className="h-full w-full p-1.5 text-primary"
               imgClassName="h-full w-full object-cover"
+              onImgError={() => setIconFailed(true)}
             />
           ) : (
             <LoaderIcon loaderId={entry.modLoader} className="h-5 w-5 text-primary/40" />
@@ -175,6 +178,8 @@ function BuildStorageRow({ entry, onClean, cleaning }: {
 function ServerStorageRow({ entry }: { entry: ServerStorageEntry }) {
   const { t } = useTranslation()
   const [expanded, setExpanded] = useState(false)
+  const [iconFailed, setIconFailed] = useState(false)
+  useEffect(() => { setIconFailed(false) }, [entry.icon])
 
   const parts = [
     { size: entry.world, className: "storage-part-worlds" },
@@ -207,13 +212,14 @@ function ServerStorageRow({ entry }: { entry: ServerStorageEntry }) {
             : <IconChevronRight className="h-4 w-4" strokeWidth={1.75} />}
         </button>
         <div data-ui="settings-settings-storage-div-16" className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border bg-background">
-          {entry.icon ? (
+          {entry.icon && !iconFailed ? (
             // См. BuildStorageRow: EntityIcon подменяет встроенный логотип на
             // инлайн-SVG с currentColor, чтобы иконка красилась в тему.
             <EntityIcon
               src={entry.icon}
               className="h-full w-full p-1.5 text-primary"
               imgClassName="h-full w-full object-cover"
+              onImgError={() => setIconFailed(true)}
             />
           ) : (
             <LoaderIcon loaderId={entry.modLoader} className="h-5 w-5 text-primary/40" />
@@ -424,7 +430,10 @@ export function SettingsStorage() {
             )}
 
             <section data-ui="settings-settings-storage-section-2" className="space-y-2">
-              <h4 data-ui="settings-settings-storage-h4-1" className="text-sm font-medium text-foreground">{t("storage.buildsSection")}</h4>
+              <h4 data-ui="settings-settings-storage-h4-1" className="text-sm font-medium text-foreground flex items-center gap-1.5">
+                <IconColorSwatch className="h-4 w-4 text-primary" strokeWidth={1.75} />
+                {t("storage.buildsSection")}
+              </h4>
               {scan.builds.length === 0 ? (
                 <p data-ui="settings-settings-storage-p-1" className="text-sm text-muted-foreground">{t("storage.noBuilds")}</p>
               ) : (

@@ -84,6 +84,8 @@ export function CloudPage({ rootResetToken, pendingThemeId, onPendingThemeHandle
       if (result.success) {
         setConnectedIds(prev => new Set(prev).add(providerId))
         setConnected({ id: providerId, name: providers.find(p => p.id === providerId)?.name || providerId })
+      } else {
+        showAlert(result.error === "Timeout" ? t("cloud.timeout") : result.error || t("cloud.connectionError"))
       }
     } catch (e) {
       showAlert(t("cloud.error", { message: e instanceof Error ? e.message : String(e) }))
@@ -207,6 +209,7 @@ export function CloudPage({ rootResetToken, pendingThemeId, onPendingThemeHandle
                   name={p.name}
                   onConnect={handleConnect}
                   connecting={connecting === p.id}
+                  disabled={connecting !== null}
                   isConnected={connectedIds.has(p.id)}
                 />
               ))}

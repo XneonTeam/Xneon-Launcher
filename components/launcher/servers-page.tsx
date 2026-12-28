@@ -63,6 +63,16 @@ export function ServersPage({ onSelectServer, rootResetToken }: ServersPageProps
   const [draggingServerId, setDraggingServerId] = useState<string | null>(null)
   const draggingServerIdRef = useRef<string | null>(null)
   const [dragOverGroup, setDragOverGroup] = useState<string | null>(null)
+  const [pressedServerId, setPressedServerId] = useState<string | null>(null)
+  const [menuServerId, setMenuServerId] = useState<string | null>(null)
+  // На Android/тач-экранах HTML5 drag по долгому нажатию конфликтует с
+  // контекстным меню: dragstart успевает включить «перетаскивание», а dragend
+  // не приходит. Перетаскивание — только для устройств с мышью.
+  const dragEnabled = useMemo(
+    () => typeof window !== "undefined" && typeof window.matchMedia === "function"
+      && window.matchMedia("(hover: hover) and (pointer: fine)").matches,
+    [],
+  )
   const [assignMenu, setAssignMenu] = useState<{ serverId: string } | null>(null)
   // Категория, для которой сейчас выбирают иконку (null — пикер закрыт).
   const [iconPickerFor, setIconPickerFor] = useState<string | null>(null)
@@ -331,7 +341,18 @@ export function ServersPage({ onSelectServer, rootResetToken }: ServersPageProps
   const dropTargetKeys = draggingServerId && !sortedGroupKeys.includes("")
     ? [...sortedGroupKeys, ""] : sortedGroupKeys
 
+  const clearServerDragState = useCallback(() => {
+    draggingServerIdRef.current = null
+    setDraggingServerId(null)
+    setDragOverGroup(null)
+    setPressedServerId(null)
+  }, [])
+
   const handleServerDragStart = (event: React.DragEvent, server: McServerInfo) => {
+    if (!dragEnabled) {
+      event.preventDefault()
+      return
+    }
     draggingServerIdRef.current = server.id
     setDraggingServerId(server.id)
     event.dataTransfer.effectAllowed = "move"
@@ -340,10 +361,17 @@ export function ServersPage({ onSelectServer, rootResetToken }: ServersPageProps
   }
 
   const handleServerDragEnd = () => {
-    draggingServerIdRef.current = null
-    setDraggingServerId(null)
-    setDragOverGroup(null)
+    clearServerDragState()
   }
+
+  const handleServerMenuOpenChange = useCallback((serverId: string, open: boolean) => {
+    if (open) {
+      clearServerDragState()
+      setMenuServerId(serverId)
+    } else {
+      setMenuServerId(current => current === serverId ? null : current)
+    }
+  }, [clearServerDragState])
 
   const handleGroupDragOver = (event: React.DragEvent, group: string) => {
     if (!draggingServerIdRef.current) return
@@ -398,7 +426,7 @@ export function ServersPage({ onSelectServer, rootResetToken }: ServersPageProps
   }, [groupMenu])
 
   return (
-    <div data-ui="servers-page-div-1" data-component="servers-page" id="servers-page" data-view={view} className="flex flex-col h-full gap-4">
+    <div data-ui="servers-page-div-1" data-component="servers-page" id="servers-page" data-view={view} className="flex flex-col h-full gap-4" onClick={() => clearServerDragState()}>
       {/* Header */}
       <div data-ui="servers-page-div-2" className={`launcher-page-header flex items-center justify-between gap-4 mb-6 ${CONTENT_ENTER_DELAYED}`}>
         <div data-ui="servers-page-div-3" className="flex items-center gap-3">
@@ -633,10 +661,14 @@ export function ServersPage({ onSelectServer, rootResetToken }: ServersPageProps
                       layoutMode === "grid" ? (
                         <div data-ui="servers-page-div-23" className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,148px),1fr))] gap-3 items-start">
                           {groupServers.map(server => (
-                            <div key={server.id} data-server-id={server.id} draggable
-                              className={cn("min-w-0", draggingServerId === server.id && "opacity-40")}
+                            <div key={server.id} data-server-id={server.id} draggable={dragEnabled}
+                              className={cn("min-w-0", (draggingServerId === server.id || (!dragEnabled && (pressedServerId === server.id || menuServerId === server.id))) && "opacity-40")}
                               onDragStart={event => handleServerDragStart(event, server)}
                               onDragEnd={handleServerDragEnd}
+                              onPointerDown={event => { if (event.button === 0) setPressedServerId(server.id) }}
+                              onPointerUp={() => setPressedServerId(current => current === server.id ? null : current)}
+                              onPointerCancel={() => setPressedServerId(current => current === server.id ? null : current)}
+                              onPointerLeave={() => setPressedServerId(current => current === server.id ? null : current)}
                             >
                             <ServerTileWrapper
                               server={server}
@@ -644,6 +676,7 @@ export function ServersPage({ onSelectServer, rootResetToken }: ServersPageProps
                               onDelete={() => deleteServer(server.id)}
                               onDuplicate={() => void duplicateServer(server.id)}
                               onAssignGroup={() => setAssignMenu({ serverId: server.id })}
+                              onMenuOpenChange={open => handleServerMenuOpenChange(server.id, open)}
                             />
                             </div>
                           ))}
@@ -651,10 +684,14 @@ export function ServersPage({ onSelectServer, rootResetToken }: ServersPageProps
                       ) : (
                         <div data-ui="servers-page-div-24" className="flex flex-col gap-1">
                           {groupServers.map(server => (
-                            <div key={server.id} data-server-id={server.id} draggable
-                              className={cn("min-w-0", draggingServerId === server.id && "opacity-40")}
+                            <div key={server.id} data-server-id={server.id} draggable={dragEnabled}
+                              className={cn("min-w-0", (draggingServerId === server.id || (!dragEnabled && (pressedServerId === server.id || menuServerId === server.id))) && "opacity-40")}
                               onDragStart={event => handleServerDragStart(event, server)}
                               onDragEnd={handleServerDragEnd}
+                              onPointerDown={event => { if (event.button === 0) setPressedServerId(server.id) }}
+                              onPointerUp={() => setPressedServerId(current => current === server.id ? null : current)}
+                              onPointerCancel={() => setPressedServerId(current => current === server.id ? null : current)}
+                              onPointerLeave={() => setPressedServerId(current => current === server.id ? null : current)}
                             >
                             <ServerListRow
                               server={server}
@@ -662,6 +699,7 @@ export function ServersPage({ onSelectServer, rootResetToken }: ServersPageProps
                               onDelete={() => deleteServer(server.id)}
                               onDuplicate={() => void duplicateServer(server.id)}
                               onAssignGroup={() => setAssignMenu({ serverId: server.id })}
+                              onMenuOpenChange={open => handleServerMenuOpenChange(server.id, open)}
                             />
                             </div>
                           ))}
@@ -777,7 +815,7 @@ export function ServersPage({ onSelectServer, rootResetToken }: ServersPageProps
   )
 }
 
-function ServerTileWrapper({ server, onClick, onDelete, onDuplicate, onAssignGroup }: { server: McServerInfo; onClick: () => void; onDelete: () => void; onDuplicate: () => void; onAssignGroup: (x: number, y: number) => void }) {  const { state, start, stop } = useMcServerState(server.id)
+function ServerTileWrapper({ server, onClick, onDelete, onDuplicate, onAssignGroup, onMenuOpenChange }: { server: McServerInfo; onClick: () => void; onDelete: () => void; onDuplicate: () => void; onAssignGroup: (x: number, y: number) => void; onMenuOpenChange?: (open: boolean) => void }) {  const { state, start, stop } = useMcServerState(server.id)
 
   return (
     <ServerTile
@@ -789,11 +827,12 @@ function ServerTileWrapper({ server, onClick, onDelete, onDuplicate, onAssignGro
       onDelete={onDelete}
       onDuplicate={onDuplicate}
       onOpenAssignGroup={onAssignGroup}
+      onMenuOpenChange={onMenuOpenChange}
     />
   )
 }
 
-function ServerListRow({ server, onClick, onDelete, onDuplicate, onAssignGroup }: { server: McServerInfo; onClick: () => void; onDelete: () => void; onDuplicate: () => void; onAssignGroup: (x: number, y: number) => void }) {
+function ServerListRow({ server, onClick, onDelete, onDuplicate, onAssignGroup, onMenuOpenChange }: { server: McServerInfo; onClick: () => void; onDelete: () => void; onDuplicate: () => void; onAssignGroup: (x: number, y: number) => void; onMenuOpenChange?: (open: boolean) => void }) {
   const { t } = useTranslation()
   const { state, start, stop } = useMcServerState(server.id)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -824,6 +863,7 @@ function ServerListRow({ server, onClick, onDelete, onDuplicate, onAssignGroup }
     e.stopPropagation()
     setMenuPos({ x: e.clientX, y: e.clientY })
     setMenuOpen(true)
+    onMenuOpenChange?.(true)
   }
 
   return (
@@ -888,7 +928,7 @@ function ServerListRow({ server, onClick, onDelete, onDuplicate, onAssignGroup }
           onToggleRun={() => { if (canStop) stop(); else start() }}
           onDelete={onDelete}
           onDuplicate={onDuplicate}
-          onClose={() => setMenuOpen(false)}
+          onClose={() => { setMenuOpen(false); onMenuOpenChange?.(false) }}
           onOpenAssignGroup={onAssignGroup}
         />
       )}

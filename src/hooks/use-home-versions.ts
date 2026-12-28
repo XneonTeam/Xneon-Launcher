@@ -41,12 +41,15 @@ export function useHomeVersions(selectedModLoader: string, initialVersion?: stri
 
   useEffect(() => {
     if (selectedModLoader === "instance") {
-      // Load builds as versions
+      let cancelled = false
+      let request = 0
       const loadBuilds = async () => {
+        const currentRequest = ++request
         try {
           // Лёгкий список: главной нужны только имена и иконки, тяжёлый контент
           // сборок (десятки мегабайт) здесь ни к чему.
           const builds = (await window.electrobunAPI?.loadBuildsLight()) ?? []
+          if (cancelled || currentRequest !== request) return
           const buildNames = builds.map(b => b.name)
           const icons: Record<string, string> = {}
           for (const b of builds) { if (b.icon) icons[b.name] = b.icon }
@@ -56,14 +59,22 @@ export function useHomeVersions(selectedModLoader: string, initialVersion?: stri
           setVersionsLoaded(true)
           setSelectedVersion(prev => buildNames.includes(prev) ? prev : buildNames[0] ?? "")
         } catch (error) {
+          if (cancelled || currentRequest !== request) return
           console.error("Failed to load builds", error)
           setVersions([])
           setBuildMinecraftVersions({})
           setVersionsLoaded(true)
         }
       }
+      const handleImport = (event: Event) => {
+        if ((event as CustomEvent<{ type?: string }>).detail?.type === "build") void loadBuilds()
+      }
+      window.addEventListener("cloud:imported", handleImport)
       void loadBuilds()
-      return
+      return () => {
+        cancelled = true
+        window.removeEventListener("cloud:imported", handleImport)
+      }
     }
 
     setBuildIcons(prev => Object.keys(prev).length === 0 ? prev : {})

@@ -3,12 +3,15 @@ import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { IconKey, IconEye, IconDownload, IconPuzzle, IconPhoto, IconSparkles, IconFile, IconColorSwatch } from "@tabler/icons-react"
 import type { ShareResponse } from "@xnlc/types"
-import { ShareButton, shareInput } from "./share-ui"
+import { ShareButton } from "./share-ui"
 import { ShareAuthor } from "./share-author"
 import { LoaderIcon, loaderLabel } from "../loader-icon"
 import { EntityIcon } from "../entity-icon"
 import type { ShareController } from "./use-share"
 import { startShareInstallation } from "./share-install-progress"
+
+const fieldInput = "h-11 w-full rounded-xl border border-border bg-background px-3.5 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/50 focus:border-primary focus:ring-2 focus:ring-ring/20 disabled:opacity-50"
+const actionButton = "min-h-11 rounded-xl px-4 py-2.5 text-sm"
 
 export function ShareInstallDialog({ controller, onInstalled, onCancel }: {
   controller: ShareController
@@ -29,18 +32,37 @@ export function ShareInstallDialog({ controller, onInstalled, onCancel }: {
   return (
     <div className="space-y-4">
       {!preview ? <>
-        <label className="block space-y-1.5">
-          <span className="flex items-center gap-2 text-xs text-muted-foreground"><IconKey className="size-3.5 text-primary" aria-hidden="true" />{t("share.flow.inviteLink")}</span>
-          <input className={shareInput + " font-mono text-xs tracking-wide"} value={invitation} onChange={event => setInvitation(event.target.value)} placeholder="XNLC-ABCD-EFGH-JKLM-NPQR-STUV" autoCapitalize="characters" autoCorrect="off" spellCheck={false} />
-        </label>
-        <div className="flex justify-end gap-2">
-          {onCancel && <ShareButton secondary disabled={controller.busy} onClick={onCancel}>{<span className="inline-flex items-center justify-center gap-2"><LauncherCancelIcon className="h-4 w-4 shrink-0 text-primary" strokeWidth={1.75} aria-hidden="true" />{t("share.flow.cancel")}</span>}</ShareButton>}
-          <ShareButton disabled={controller.busy || !invitation.trim()} busy={controller.busy} onClick={() => void show(invitation)}><IconEye className="size-4" strokeWidth={1.75} aria-hidden="true" />{t("share.flow.viewInstance")}</ShareButton>
+        <div className="rounded-2xl border border-border bg-muted/10 p-4">
+          <div className="flex items-start gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-background text-primary">
+              <IconKey className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+            </div>
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="text-sm font-medium text-foreground">{t("builds.installInvitation")}</div>
+              <p className="text-xs leading-relaxed text-muted-foreground">{t("share.flow.pasteInvitation")}</p>
+            </div>
+          </div>
+          <label className="mt-4 block space-y-1.5">
+            <span className="text-xs font-medium text-muted-foreground">{t("share.flow.inviteLink")}</span>
+            <input
+              className={fieldInput + " text-center font-mono tracking-[0.12em]"}
+              value={invitation}
+              onChange={event => setInvitation(event.target.value)}
+              placeholder="XNLC-ABCD-EFGH-JKLM-NPQR-STUV"
+              autoCapitalize="characters"
+              autoCorrect="off"
+              spellCheck={false}
+            />
+          </label>
+        </div>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {onCancel && <ShareButton secondary className={actionButton} disabled={controller.busy} onClick={onCancel}>{<span className="inline-flex items-center justify-center gap-2"><LauncherCancelIcon className="h-4 w-4 shrink-0 text-primary" strokeWidth={1.75} aria-hidden="true" />{t("share.flow.cancel")}</span>}</ShareButton>}
+          <ShareButton className={actionButton} disabled={controller.busy || !invitation.trim()} busy={controller.busy} onClick={() => void show(invitation)}><IconEye className="size-4" strokeWidth={1.75} aria-hidden="true" />{t("share.flow.viewInstance")}</ShareButton>
         </div>
       </> : <>
-        <div className="space-y-4 rounded-2xl border border-border bg-card p-4">
+        <div className="space-y-4 rounded-2xl border border-border bg-muted/10 p-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-border bg-muted/50 text-primary">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-border bg-background text-primary">
               {preview.manifest.instance.icon || preview.manifest.instance.coverImage
                 ? <EntityIcon src={preview.manifest.instance.icon || preview.manifest.instance.coverImage} className="h-full w-full p-2 text-primary" imgClassName="h-full w-full rounded-xl object-cover" />
                 : <IconColorSwatch className="h-6 w-6 text-primary" strokeWidth={1.5} />}
@@ -69,17 +91,17 @@ export function ShareInstallDialog({ controller, onInstalled, onCancel }: {
           </div>
         </div>
         <label className="block space-y-1.5">
-          <span className="text-xs text-muted-foreground">{t("share.flow.instanceName")}</span>
-          <input className={shareInput} value={name} onChange={event => setName(event.target.value)} maxLength={100} />
+          <span className="text-xs font-medium text-muted-foreground">{t("share.flow.instanceName")}</span>
+          <input className={fieldInput} value={name} onChange={event => setName(event.target.value)} maxLength={100} />
         </label>
-        <div className="flex justify-end gap-2 border-t border-border/50 pt-4">
-          {onCancel && <ShareButton secondary disabled={controller.busy} onClick={onCancel}>{<span className="inline-flex items-center justify-center gap-2"><LauncherCancelIcon className="h-4 w-4 shrink-0 text-primary" strokeWidth={1.75} aria-hidden="true" />{t("share.flow.cancel")}</span>}</ShareButton>}
-          <ShareButton disabled={controller.busy || !name.trim()} onClick={() => {
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border/50 pt-4">
+          {onCancel && <ShareButton secondary className={actionButton} disabled={controller.busy} onClick={onCancel}>{<span className="inline-flex items-center justify-center gap-2"><LauncherCancelIcon className="h-4 w-4 shrink-0 text-primary" strokeWidth={1.75} aria-hidden="true" />{t("share.flow.cancel")}</span>}</ShareButton>}
+          <ShareButton className={actionButton} disabled={controller.busy || !name.trim()} onClick={() => {
             startShareInstallation({ previewId: id, name, iconUrl: preview.manifest.instance.icon || preview.manifest.instance.coverImage, onStarted: onCancel, onInstalled })
-          }}><IconDownload className="h-3.5 w-3.5" />{t("share.flow.installInstance")}</ShareButton>
+          }}><IconDownload className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />{t("share.flow.installInstance")}</ShareButton>
         </div>
       </>}
-      {controller.error && <p role="alert" className="text-xs text-destructive">{controller.error}</p>}
+      {controller.error && <p role="alert" className="rounded-xl border border-destructive/20 bg-destructive/10 px-3 py-2 text-xs text-destructive">{controller.error}</p>}
     </div>
   )
 }

@@ -704,12 +704,12 @@ export function FilesTab({ serverId, canWrite = true, canWriteProperties = true 
       {/* Context menu overlay */}
       {contextMenu && createPortal(
         <>
-          <div data-ui="server-files-tab-div-27"
+          <div data-ui="server-files-tab-div-27" data-slot="context-menu-overlay"
             className="fixed inset-0 z-50"
             onClick={() => setContextMenu(null)}
             onContextMenu={event => { event.preventDefault(); setContextMenu(null) }}
           />
-          <div data-ui="server-files-tab-div-28"
+          <div data-ui="server-files-tab-div-28" data-slot="context-menu"
             ref={contextMenuRef}
             className="fixed z-50 bg-card border border-border rounded-xl shadow-lg py-1 min-w-[160px]"
             style={{ left: contextMenu.x, top: contextMenu.y }}

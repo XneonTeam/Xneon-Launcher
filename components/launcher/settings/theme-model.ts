@@ -450,7 +450,22 @@ function persistStartupTheme(root: HTMLElement) {
   if (typeof window === "undefined" || typeof getComputedStyle !== "function" || !window.electrobunAPI?.setSetting) return
   const styles = getComputedStyle(root)
   const colors = Object.fromEntries(["--background", "--foreground", "--primary", "--accent", "--border", "--muted-foreground", "--glow-primary", "--glow-accent"].map(key => [key, styles.getPropertyValue(key).trim()]))
-  const snapshot = JSON.stringify({ mode: root.classList.contains("dark") ? "dark" : "light", colors })
+  let retroauth: string | undefined
+  try {
+    const ctx = document.createElement("canvas").getContext("2d")
+    if (ctx) {
+      const values = ["background", "card", "foreground", "muted-foreground", "border", "primary", "accent"].map(key => {
+        const color = styles.getPropertyValue("--" + key).trim()
+        if (!color || !CSS.supports("color", color)) throw new Error("Missing theme color")
+        ctx.clearRect(0, 0, 1, 1)
+        ctx.fillStyle = color
+        ctx.fillRect(0, 0, 1, 1)
+        return Array.from(ctx.getImageData(0, 0, 1, 1).data.slice(0, 3), n => n.toString(16).padStart(2, "0")).join("")
+      })
+      retroauth = ["v1", ...values].join(":")
+    }
+  } catch { /* При недоступном canvas используем обычный снимок темы. */ }
+  const snapshot = JSON.stringify({ mode: root.classList.contains("dark") ? "dark" : "light", colors, retroauth })
   void window.electrobunAPI.setSetting("_startupThemeSnapshot", snapshot).catch(() => {})
 }
 

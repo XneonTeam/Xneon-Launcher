@@ -18,9 +18,10 @@ interface ServerTileProps {
   onDelete: () => void
   onDuplicate: () => void
   onOpenAssignGroup?: (x: number, y: number) => void
+  onMenuOpenChange?: (open: boolean) => void
 }
 
-export function ServerTile({ server, state, onClick, onStart, onStop, onDelete, onDuplicate, onOpenAssignGroup }: ServerTileProps) {
+export function ServerTile({ server, state, onClick, onStart, onStop, onDelete, onDuplicate, onOpenAssignGroup, onMenuOpenChange }: ServerTileProps) {
   const { t } = useTranslation()
   const [menuOpen, setMenuOpen] = useState(false)
   const [menuPos, setMenuPos] = useState({ x: 0, y: 0 })
@@ -49,6 +50,7 @@ export function ServerTile({ server, state, onClick, onStart, onStop, onDelete, 
     e.stopPropagation()
     setMenuPos({ x: e.clientX, y: e.clientY })
     setMenuOpen(true)
+    onMenuOpenChange?.(true)
   }
 
   const loaderName = loaderLabel(server.modloader)
@@ -131,7 +133,7 @@ export function ServerTile({ server, state, onClick, onStart, onStop, onDelete, 
           onToggleRun={() => { if (canStop) onStop(); else onStart() }}
           onDelete={onDelete}
           onDuplicate={onDuplicate}
-          onClose={() => setMenuOpen(false)}
+          onClose={() => { setMenuOpen(false); onMenuOpenChange?.(false) }}
           onOpenAssignGroup={onOpenAssignGroup}
         />
       )}

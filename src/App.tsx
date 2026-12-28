@@ -6,6 +6,7 @@ import { Launcher } from '@/components/launcher/launcher'
 import { LaunchLogsProvider } from "./LaunchLogsContext"
 import { AccountsProvider } from './AccountsContext'
 import { TitleBar } from './TitleBar'
+import { AndroidBackCloseDialog } from '@/components/launcher/android-back-close-dialog'
 import { isAndroidRenderer } from '@/lib/app-platform'
 import i18n from './i18n'
 import { ShareEntryHandler } from '@/components/launcher/instance/shared/share-entry-handler'
@@ -26,6 +27,7 @@ export function App() {
                   <Launcher onReady={notifyReady} />
                   <ShareEntryHandler />
                   <ShareInstallProgress />
+                  <AndroidBackCloseDialog />
                 </div>
               </div>
             </LaunchLogsProvider>

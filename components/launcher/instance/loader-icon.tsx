@@ -24,7 +24,7 @@ export function LoaderIcon({ loaderId, className = "w-4 h-4" }: LoaderIconProps)
   if (key === "instance") {
     return <IconColorSwatch strokeWidth={1.75} className={cn(
       "shrink-0",
-      !/(^|\s)text-/.test(className) && "text-primary group-focus/item:text-accent-foreground",
+      !/(^|\s)text-/.test(className) && "text-primary",
       className,
     )} />
   }
@@ -37,7 +37,7 @@ export function LoaderIcon({ loaderId, className = "w-4 h-4" }: LoaderIconProps)
     <span data-ui="instance-loader-icon-span-1" data-component="loader-icon"
       className={cn(
         "inline-flex items-center justify-center [&>svg]:w-full [&>svg]:h-full",
-        !hasOwnColor && "text-primary group-focus/item:text-accent-foreground",
+        !hasOwnColor && "text-primary",
         className,
       )}
       dangerouslySetInnerHTML={{ __html: inheritSvgColor(svg) }}

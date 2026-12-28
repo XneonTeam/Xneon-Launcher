@@ -58,6 +58,7 @@
 :where([class~="bg-warning/10"]):not([data-slot="checkbox"]):not(.launcher-modal-overlay):not([data-slot="dialog-overlay"]) { background-color: color-mix(in srgb, var(--warning) 10%, var(--card)); }
 :where([class~="bg-warning/15"]):not([data-slot="checkbox"]):not(.launcher-modal-overlay):not([data-slot="dialog-overlay"]) { background-color: color-mix(in srgb, var(--warning) 15%, var(--card)); }
 :where([class~="bg-warning/5"]):not([data-slot="checkbox"]):not(.launcher-modal-overlay):not([data-slot="dialog-overlay"]) { background-color: color-mix(in srgb, var(--warning) 5%, var(--card)); }
+@media (hover: hover) {
 :where([class~="hover:bg-accent/5"]:hover):not([data-slot="checkbox"]):not(.launcher-modal-overlay):not([data-slot="dialog-overlay"]) { background-color: color-mix(in srgb, var(--accent) 5%, var(--card)); }
 :where([class~="hover:bg-card/85"]:hover):not([data-slot="checkbox"]):not(.launcher-modal-overlay):not([data-slot="dialog-overlay"]) { background-color: var(--card); }
 :where([class~="hover:bg-destructive/10"]:hover):not([data-slot="checkbox"]):not(.launcher-modal-overlay):not([data-slot="dialog-overlay"]) { background-color: color-mix(in srgb, var(--destructive) 10%, var(--card)); }
@@ -84,3 +85,4 @@
 :where([class~="hover:bg-success/15"]:hover):not([data-slot="checkbox"]):not(.launcher-modal-overlay):not([data-slot="dialog-overlay"]) { background-color: color-mix(in srgb, var(--success) 15%, var(--card)); }
 :where([class~="hover:bg-warning/15"]:hover):not([data-slot="checkbox"]):not(.launcher-modal-overlay):not([data-slot="dialog-overlay"]) { background-color: color-mix(in srgb, var(--warning) 15%, var(--card)); }
 :where([class~="hover:bg-warning/25"]:hover):not([data-slot="checkbox"]):not(.launcher-modal-overlay):not([data-slot="dialog-overlay"]) { background-color: color-mix(in srgb, var(--warning) 25%, var(--card)); }
+}

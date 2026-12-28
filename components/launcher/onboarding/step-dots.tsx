@@ -1,9 +1,10 @@
 import { cn } from "@/lib/utils"
 import { IconCheck } from "@tabler/icons-react"
-import { IconLanguage, IconPalette, IconDownload, IconUser, IconCpu, IconShieldCheck, IconPlayerPlay } from "@tabler/icons-react"
+import { IconLanguage, IconLayoutGrid, IconPalette, IconDownload, IconUser, IconCpu, IconShieldCheck, IconPlayerPlay } from "@tabler/icons-react"
 import type { OnboardingCopy } from "./translations"
 
 const STEP_ICONS = [IconLanguage, IconPalette, IconDownload, IconUser, IconCpu, IconShieldCheck]
+const ANDROID_STEP_ICONS = [IconLanguage, IconPalette, IconLayoutGrid, IconUser, IconCpu, IconShieldCheck]
 
 function getStepState(index: number, currentIndex: number) {
   if (index < currentIndex) return "done"
@@ -14,14 +15,16 @@ function getStepState(index: number, currentIndex: number) {
 type StepDotsProps = {
   steps: OnboardingCopy["steps"]
   stepIndex: number
+  android?: boolean
   onSelectStep: (index: number) => void
 }
 
-export function StepDots({ steps, stepIndex, onSelectStep }: StepDotsProps) {
+export function StepDots({ steps, stepIndex, android, onSelectStep }: StepDotsProps) {
+  const icons = android ? ANDROID_STEP_ICONS : STEP_ICONS
   return (
     <div data-ui="onboarding-step-dots-div-1" data-component="step-dots" className="flex gap-2">
       {steps.map((step, index) => {
-        const StepIcon = STEP_ICONS[index] ?? IconPlayerPlay
+        const StepIcon = icons[index] ?? IconPlayerPlay
         const state = getStepState(index, stepIndex)
 
         return (

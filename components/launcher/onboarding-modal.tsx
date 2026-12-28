@@ -8,11 +8,14 @@ import { useAccounts } from "@/src/AccountsContext"
 import { changeLanguage } from "@/src/i18n"
 import type { Theme } from "./settings/types"
 import { ONBOARDING_COPY, type OnboardingLanguage } from "./onboarding/translations"
-import { memoryToMb } from "@/lib/memory"
+import { mbToMemory, memoryToMb } from "@/lib/memory"
+import { isAndroidRenderer } from "@/lib/app-platform"
+import { androidProfile, androidProfileKey } from "@/lib/android-game-settings"
 import { StepDots } from "./onboarding/step-dots"
 import { StepLanguage } from "./onboarding/step-language"
 import { StepTheme } from "./onboarding/step-theme"
 import { StepImport } from "./onboarding/step-import"
+import { StepLayout } from "./onboarding/step-layout"
 import { StepAccount } from "./onboarding/step-account"
 import { StepMemory } from "./onboarding/step-memory"
 import { OfflineModal } from "./onboarding/offline-modal"
@@ -48,6 +51,7 @@ function getAvatarUrl(account: { uuid?: string; type?: string; skinUrl?: string 
 export function OnboardingModal({ selectedTheme, themes, onSelectTheme, onFinish, onSkip }: OnboardingModalProps) {
   const { accounts, addAccount, activeAccount, setActiveAccount } = useAccounts()
   const { t } = useTranslation()
+  const isAndroid = isAndroidRenderer()
   const [mounted, setMounted] = useState(false)
   const [stepIndex, setStepIndex] = useState(0)
   const [selectedLanguage, setSelectedLanguage] = useState<OnboardingLanguage>(() => {
@@ -89,14 +93,23 @@ export function OnboardingModal({ selectedTheme, themes, onSelectTheme, onFinish
     const loadSettings = async () => {
       const api = window.electrobunAPI
       if (!api) return
-      const [min, max, discoveredInstances] = await Promise.all([
+      const [min, max, discoveredInstances, androidRaw] = await Promise.all([
         api.getSetting("memoryMin"),
         api.getSetting("memoryMax"),
-        api.discoverImportableInstances?.() ?? Promise.resolve([]),
+        isAndroid ? Promise.resolve([]) : (api.discoverImportableInstances?.() ?? Promise.resolve([])),
+        isAndroid ? api.getSetting(androidProfileKey("default")) : Promise.resolve(null),
       ])
       if (cancelled) return
-      setMemoryMin(normalizeMemoryValue(min, "512M"))
-      setMemoryMax(normalizeMemoryValue(max, "4G"))
+      if (isAndroid) {
+        const profile = androidProfile(androidRaw)
+        setMemoryMin(normalizeMemoryValue(profile.memoryMin, "512M"))
+        setMemoryMax(profile.memoryMode === "manual"
+          ? normalizeMemoryValue(profile.memoryMax, "4G")
+          : mbToMemory(profile.memory))
+      } else {
+        setMemoryMin(normalizeMemoryValue(min, "512M"))
+        setMemoryMax(normalizeMemoryValue(max, "4G"))
+      }
       setImportableInstances(discoveredInstances)
       setSelectedImportIds(discoveredInstances.map((i: ImportableLauncherInstance) => i.id))
     }
@@ -105,7 +118,12 @@ export function OnboardingModal({ selectedTheme, themes, onSelectTheme, onFinish
   }, [])
 
   const copy = ONBOARDING_COPY[selectedLanguage] ?? ONBOARDING_COPY.en
-  const steps = copy.steps
+  const steps = useMemo(
+    () => isAndroid
+      ? copy.steps.map((step, index) => index === 2 ? copy.layoutStep : step)
+      : copy.steps,
+    [copy, isAndroid]
+  )
   const anyLoginLoading = elyByLoading || xnSkinsLoading || microsoftLoading
   const isLastStep = stepIndex === steps.length - 1
   const currentStep = steps[stepIndex]
@@ -195,10 +213,30 @@ export function OnboardingModal({ selectedTheme, themes, onSelectTheme, onFinish
   const persistLauncherSettings = async () => {
     const api = window.electrobunAPI
     if (!api) return
-    await Promise.all([
-      api.setSetting("memoryMin", normalizeMemoryValue(memoryMin, "512M")),
-      api.setSetting("memoryMax", normalizeMemoryValue(memoryMax, "4G")),
-    ])
+    const memoryMinValue = normalizeMemoryValue(memoryMin, "512M")
+    const memoryMaxValue = normalizeMemoryValue(memoryMax, "4G")
+    const writes: Promise<unknown>[] = [
+      api.setSetting("language", selectedLanguage),
+      api.setSetting("memoryMin", memoryMinValue),
+      api.setSetting("memoryMax", memoryMaxValue),
+    ]
+    if (isAndroidRenderer()) {
+      // На Android игра берёт память из android.game.default, а не из глобальных
+      // memoryMin/memoryMax — сохраняем выбранный максимум в оба места.
+      writes.push((async () => {
+        let stored: Record<string, unknown> = {}
+        try {
+          const raw = JSON.parse(await api.getSetting(androidProfileKey("default")) || "{}")
+          if (raw && typeof raw === "object" && !Array.isArray(raw)) stored = raw
+        } catch {}
+        stored.memoryMode = "slider"
+        stored.memory = memoryToMb(memoryMaxValue)
+        stored.memoryMin = memoryMinValue
+        stored.memoryMax = memoryMaxValue
+        await api.setSetting(androidProfileKey("default"), JSON.stringify(stored))
+      })())
+    }
+    await Promise.all(writes)
   }
 
   const handleContinue = async () => {
@@ -211,13 +249,34 @@ export function OnboardingModal({ selectedTheme, themes, onSelectTheme, onFinish
     finally { setSaving(false) }
   }
 
+  const handleSkip = () => {
+    // Язык уже применён через changeLanguage (localStorage); синхронизируем его
+    // с настройками main, чтобы после пропуска онбординга не терялся при смене профиля.
+    void window.electrobunAPI?.setSetting("language", selectedLanguage).catch(() => {})
+    onSkip()
+  }
+
   const handleBack = () => { if (stepIndex > 0) { setError(""); setStepIndex((c) => c - 1) } }
+
+  useEffect(() => {
+    if (!mounted) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || showOfflineAccountModal) return
+      event.preventDefault()
+      void window.electrobunAPI?.setSetting("language", selectedLanguage).catch(() => {})
+      onSkip()
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [mounted, onSkip, selectedLanguage, showOfflineAccountModal])
 
   const renderStepContent = () => {
     switch (stepIndex) {
       case 0: return <StepLanguage selectedLanguage={selectedLanguage} copy={copy} onSelect={persistLanguage} />
       case 1: return <StepTheme themes={themes} selectedTheme={selectedTheme} onSelect={persistTheme} />
-      case 2: return <StepImport copy={copy} importableInstances={importableInstances} selectedImportIds={selectedImportIds} activeFilter={activeFilter} importingInstances={importingInstances} importedCount={importedCount} onToggle={toggleImportSelection} onFilterSource={filterSource} onImport={importSelectedInstances} />
+      case 2: return isAndroid
+        ? <StepLayout copy={copy} />
+        : <StepImport copy={copy} importableInstances={importableInstances} selectedImportIds={selectedImportIds} activeFilter={activeFilter} importingInstances={importingInstances} importedCount={importedCount} onToggle={toggleImportSelection} onFilterSource={filterSource} onImport={importSelectedInstances} />
       case 3: return <StepAccount copy={copy} accounts={accounts as any} anyLoginLoading={anyLoginLoading} getAvatarUrl={getAvatarUrl} setActiveAccount={setActiveAccount} onProviderLogin={handleProviderLogin} onOpenOffline={() => setShowOfflineAccountModal(true)} />
       case 4: return <StepMemory copy={copy} memoryMin={memoryMin} memoryMax={memoryMax} onChange={(min, max) => { setMemoryMin(min); setMemoryMax(max) }} onError={setError} />
       default: return null
@@ -240,7 +299,7 @@ export function OnboardingModal({ selectedTheme, themes, onSelectTheme, onFinish
                 <p data-ui="onboarding-modal-p-1" className="mt-1 text-sm text-muted-foreground">{currentStep.description}</p>
               </div>
             </div>
-            <ModalCloseButton onClick={onSkip} title={copy.skip} />
+            <ModalCloseButton onClick={handleSkip} title={copy.skip} />
           </div>
           <div data-ui="onboarding-modal-div-8" className="mt-4 h-2 overflow-hidden rounded-full bg-muted">
             <div data-ui="onboarding-modal-div-9" className="h-full rounded-full bg-primary transition-all duration-300"
@@ -252,7 +311,7 @@ export function OnboardingModal({ selectedTheme, themes, onSelectTheme, onFinish
             </div>
           </div>
           <div data-ui="onboarding-modal-div-12" className="mt-4">
-            <StepDots steps={steps} stepIndex={stepIndex} onSelectStep={(i) => { setError(""); setStepIndex(i) }} />
+            <StepDots steps={steps} stepIndex={stepIndex} android={isAndroid} onSelectStep={(i) => { setError(""); setStepIndex(i) }} />
           </div>
         </div>
 
