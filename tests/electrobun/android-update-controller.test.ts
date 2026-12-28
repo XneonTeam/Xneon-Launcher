@@ -43,6 +43,15 @@ function controllerFixture() {
   }
 }
 
+test("асинхронная проверка Android-сессии блокирует установку APK", async () => {
+  const { controller, ports, events, setPending } = controllerFixture()
+  setPending(true)
+  ports.activeLaunch = async () => true
+  await controller.install()
+  expect(events).toContain("status:error:minecraft-running")
+  expect(events).not.toContain("install")
+})
+
 test("выбор канала сохраняется и не запускает сеть или установку", async () => {
   const { controller, events } = controllerFixture()
   expect(await controller.getChannel()).toBe("stable")

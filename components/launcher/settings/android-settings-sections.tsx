@@ -35,6 +35,7 @@ import {
   graphicsKey,
   readControlAssignments,
   readControlLayouts,
+  defaultControlLayoutId,
   rendererComponentState,
   rendererMatchesGpu,
   supportedRenderers,
@@ -838,7 +839,7 @@ export function AndroidLayoutAssignment({ buildId }: { buildId: string }) {
       <SelectTrigger className="w-full rounded-xl border-border bg-input text-foreground"><SelectValue /></SelectTrigger>
       <SelectContent>
         <SelectItem value="default">{t("settings.androidLayouts.useDefault")}</SelectItem>
-        {layouts.map(layout => <SelectItem key={layout.id} value={layout.id}>{layout.builtin && layout.id === 'xneon-left-handed' ? t('settings.androidLayouts.leftHanded') : layout.builtin && layout.id === 'xneon-compact' ? t('settings.androidLayouts.compact') : layout.name}</SelectItem>)}
+        {layouts.map(layout => <SelectItem key={layout.id} value={layout.id}>{layout.id === defaultControlLayoutId ? t('settings.androidLayouts.standard') : layout.id === 'xneon-left-handed' ? t('settings.androidLayouts.leftHanded') : layout.name}</SelectItem>)}
       </SelectContent>
     </Select>
   </Panel>

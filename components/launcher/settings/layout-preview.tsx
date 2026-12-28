@@ -1,10 +1,11 @@
 import { templateButtonStyle, type AndroidControlLayout } from "@/lib/android-game-settings"
+import { cn } from "@/lib/utils"
 
-export function LayoutPreview({ layout }: { layout: AndroidControlLayout }) {
+export function LayoutPreview({ layout, className }: { layout: AndroidControlLayout; className?: string }) {
   const scale = 1.8 * layout.buttonScale / 100
   const stick = layout.joystick
   const radius = stick.size * scale / 2
-  return <svg aria-hidden viewBox="0 0 360 180" className="mb-3 w-full rounded-xl border border-border bg-background text-foreground">
+  return <svg aria-hidden viewBox="0 0 360 180" className={cn("rounded-xl border border-border bg-background text-foreground", className ?? "mb-3 w-full")}>
     <path d="M174 90h12 M180 84v12" stroke="currentColor" opacity=".45" />
     <g opacity={layout.controlsOpacity / 100}>
       {stick.visible && <g className="text-primary" opacity={stick.opacity / 100}

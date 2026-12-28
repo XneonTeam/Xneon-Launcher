@@ -4,13 +4,13 @@ import { layoutSnapshot } from '../../components/launcher/settings/layout-store'
 import { gameControls, selectedControls } from '../../lib/android-controls'
 import { androidProfile } from '../../lib/android-game-settings'
 
-test('три встроенные раскладки можно выбрать, а пользовательские сохраняются отдельно', async () => {
+test('две встроенные раскладки можно выбрать, а пользовательские сохраняются отдельно', async () => {
   const builtins = readControlLayouts()
-  expect(builtins).toHaveLength(3)
-  expect(new Set(builtins.map(item => item.id)).size).toBe(3)
+  expect(builtins).toHaveLength(2)
+  expect(new Set(builtins.map(item => item.id)).size).toBe(2)
   expect(builtins.every(item => item.builtin && item.buttons.length > 0)).toBe(true)
   expect(builtins[1].joystick.x).not.toBe(builtins[0].joystick.x)
-  expect(builtins[2].buttonScale).not.toBe(builtins[0].buttonScale)
+  expect(builtins.some(item => item.id === 'xneon-compact')).toBe(false)
   const custom = { ...defaultControlLayout(), id: 'my-layout', builtin: false }
   expect(layoutSnapshot(JSON.stringify([custom])).entries.map(item => item.id)).toEqual(['my-layout'])
   const controls = await selectedControls(async key => key === controlDefaultLayoutKey ? builtins[1].id : null, undefined, androidProfileDefault)

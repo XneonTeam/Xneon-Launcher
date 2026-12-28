@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next"
 import { IconCheck, IconCopy, IconDeviceGamepad2, IconDownload, IconLayoutGrid, IconPalette, IconPencil, IconPlus, IconSparkles, IconTrash, IconUpload } from "@tabler/icons-react"
 import { cn } from "@/lib/utils"
 import { ActionConfirmDialog } from "@/components/launcher/instance/action-confirm-dialog"
-import { androidProfileKey, defaultControlLayout, type AndroidControlLayout } from "@/lib/android-game-settings"
+import { androidProfileKey, defaultControlLayout, defaultControlLayoutId, type AndroidControlLayout } from "@/lib/android-game-settings"
 import { Panel, useAndroidProfile } from "./android-settings-sections"
 import { LayoutEditor } from "./layout-editor"
 import { LayoutPreview } from "./layout-preview"
@@ -23,8 +23,8 @@ export function SettingsAndroidLayouts() {
   const { layouts, defaultId, error, busy, run, commit, select, clearError } = useLayoutRegistry()
   const [draft, setDraft] = useState<AndroidControlLayout | null>(null)
   const [pending, setPending] = useState<AndroidControlLayout | null>(null)
-  const layoutName = (layout: AndroidControlLayout) => layout.builtin && layout.id === 'xneon-left-handed' ? label('leftHanded')
-    : layout.builtin && layout.id === 'xneon-compact' ? label('compact') : layout.name
+  const layoutName = (layout: AndroidControlLayout) => layout.id === defaultControlLayoutId ? label('standard')
+    : layout.id === 'xneon-left-handed' ? label('leftHanded') : layout.name
 
   function copy(source: AndroidControlLayout, name = layoutName(source)) {
     let candidate = name.slice(0, 48)

@@ -6,7 +6,7 @@ import { androidOptions } from './android-launch-settings'
 import { isAndroidPlatform } from '../platform/android'
 import { getBuildIntentPath } from './builds/helpers'
 import { prepareInstanceStorageSync, resolveMinecraftResourcePath } from './shared-game-cache'
-import { getGameDir, loadXnlcModule, type runLaunchWorker } from './minecraft-core'
+import { getGameDir, loadXnlcModule, setAndroidActiveGameDirectory, type runLaunchWorker } from './minecraft-core'
 import { logRuntimeDebug, sendToRenderer } from './runtime'
 import { androidCloseInfo, openGameOutput } from './android-game-output'
 import { readStartupTheme } from './startup-theme'
@@ -145,7 +145,7 @@ async function observe(controller: AbortController, output: Awaited<ReturnType<t
     sendToRenderer('minecraft:data', String(error))
     sendToRenderer('minecraft:close', { code: 1, crashed: true })
   } finally {
-    if (session === controller) session = undefined
+    if (session === controller) { session = undefined; setAndroidActiveGameDirectory() }
   }
 }
 
@@ -175,6 +175,7 @@ export async function launchAndroidGame(account: Parameters<typeof runLaunchWork
     if (await invoke<boolean>('running')) throw new Error('Game already running')
     const { Xnlc, createLaunchAuth, OutputRelay, ensureRetroAuthInjector, cleanEnvForGame } = await loadXnlcModule()
     const gameDir = request.gameDir || (request.buildName ? getBuildIntentPath(request.buildName) : await getGameDir())
+    setAndroidActiveGameDirectory(gameDir)
     const resourceDir = prepareInstanceStorageSync(gameDir)
     const { androidProfileKey, androidInstanceProfile, validateGraphics, androidRendererIds } = await import('../../lib/android-game-settings')
     const { dbHelpers } = await import('../db/index.js')
@@ -364,7 +365,7 @@ export async function launchAndroidGame(account: Parameters<typeof runLaunchWork
     void observe(controller, output, revision, readControls, finishSession, runPostLaunch)
     return { success: true }
   } catch (error) {
-    session = undefined
+    if (session === controller) { session = undefined; setAndroidActiveGameDirectory() }
     throw error
   }
 }

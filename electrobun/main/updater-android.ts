@@ -17,7 +17,7 @@ import { androidUpdateStateStore } from "./android-update-context"
 import { readAndroidUpdateIdentity } from "./android-update-identity"
 import { resolveVerifiedAndroidUpdate } from "./android-update-feed"
 import { downloadAndroidUpdateFile } from "./android-update-download"
-import { isLaunchActive } from "./minecraft-core"
+import { isAnyGameActive } from "./minecraft-core"
 import { sendToRenderer } from "./runtime"
 
 type AndroidHost = {
@@ -96,7 +96,7 @@ export function registerAndroidUpdater(): void {
         throw new Error(KNOWN_ERRORS.has(message) ? message : "update-unavailable")
       }
     },
-    activeLaunch: isLaunchActive,
+    activeLaunch: isAnyGameActive,
     send: (status, version, error) => sendToRenderer("update:status", { status, version, error }),
   })
 

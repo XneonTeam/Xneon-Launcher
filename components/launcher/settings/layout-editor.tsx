@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react"
 import { useTranslation } from "react-i18next"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { ModalLayer } from "@/components/ui/modal-layer"
-import { templateButtonStyle, type AndroidControlButton, type AndroidControlLayout, type ControlAction } from "@/lib/android-game-settings"
+import { defaultControlLayoutId, templateButtonStyle, type AndroidControlButton, type AndroidControlLayout, type ControlAction } from "@/lib/android-game-settings"
 import { previewButtonVisible, previewJoystickVisible, type ControlPreviewScenario } from "@/lib/android-layout-preview"
 
 type ButtonPreset = { action: ControlAction, label: string, key?: number, slot?: number }
@@ -61,8 +61,8 @@ export function LayoutEditor({ initial, layouts, themed, saving, error, closeEdi
       ? initial.id
       : layouts.find(layout => layoutContentKey(layout) === layoutContentKey(initial))?.id ?? layouts[0]?.id ?? ""
   )
-  const layoutLabel = (layout: AndroidControlLayout) => layout.builtin && layout.id === "xneon-left-handed" ? t("settings.androidLayouts.leftHanded")
-    : layout.builtin && layout.id === "xneon-compact" ? t("settings.androidLayouts.compact") : layout.name
+  const layoutLabel = (layout: AndroidControlLayout) => layout.id === defaultControlLayoutId ? t("settings.androidLayouts.standard")
+    : layout.id === "xneon-left-handed" ? t("settings.androidLayouts.leftHanded") : layout.name
   const [testing,setTesting] = useState(false)
   const [scenario,setScenario] = useState<ControlPreviewScenario>("game")
   const [snap,setSnap] = useState(false)

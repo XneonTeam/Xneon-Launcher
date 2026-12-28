@@ -50,9 +50,23 @@ internal class GameSession(private val activity: Activity, private val plan: JSO
         val cp = strings("classpath")
         CallbackBridge.nativeSetUseInputStackQueue(plan.optBoolean("inputQueue", true))
         val game = strings("gameArgs").toMutableList()
-        for ((key, value) in listOf("--width" to screenSize.width, "--height" to screenSize.height)) {
-            val index = game.indexOf(key)
-            if (index >= 0 && index+1 < game.size) game[index+1] = value.toString()
+        if (plan.optString("mainClass") == "org.xnlc.legacy.XnlcLegacyLauncher" && game.size >= 5) {
+            game[3] = screenSize.width.toString()
+            game[4] = screenSize.height.toString()
+        } else {
+            for ((key, value) in listOf("--width" to screenSize.width, "--height" to screenSize.height)) {
+                val inline = game.indexOfFirst { it.startsWith("$key=") }
+                if (inline >= 0) {
+                    game[inline] = "$key=$value"
+                    continue
+                }
+                val index = game.indexOf(key)
+                if (index >= 0 && index + 1 < game.size) game[index + 1] = value.toString()
+                else {
+                    game.add(key)
+                    game.add(value.toString())
+                }
+            }
         }
         val args = getCacioJavaArgs(screenSize, runtime.javaVersion == 8) + listOf(
             "-Dorg.lwjgl.opengl.libname=${if (sfpew) wrapper else library}", "-cp", (jars + cp).joinToString(":"), plan.getString("mainClass")

@@ -590,7 +590,7 @@ export function defaultControlLayout(): AndroidControlLayout {
   const keys: Record<string, number> = { GLFW_KEY_F3: 292, GLFW_KEY_F5: 294, GLFW_KEY_TAB: 258, GLFW_KEY_LEFT_ALT: 342 }
   const stick = templateLayout.layers.flatMap(layer => layer.joystickButtons ?? [])[0]
   return {
-    id: defaultControlLayoutId, name: "Xneon Launcher", builtin: true, template: true,
+    id: defaultControlLayoutId, name: "Standard", builtin: true, template: true,
     lookSensitivity: 100, buttonScale: 100, controlsOpacity: 100,
     joystick: { x: stick.position.x / 100, y: stick.position.y / 100, size: stick.sizePercentage / 100, opacity: 100, visible: true },
     buttons: templateLayout.layers.flatMap(layer => (layer.normalButtons ?? []).map(button => {
@@ -609,14 +609,11 @@ export function defaultControlLayout(): AndroidControlLayout {
 export function builtinControlLayouts(): AndroidControlLayout[] {
   const standard = defaultControlLayout()
   const leftHanded: AndroidControlLayout = {
-    ...standard, id: 'xneon-left-handed', name: 'Xneon Left-handed',
+    ...standard, id: 'xneon-left-handed', name: 'Left-handed',
     joystick: { ...standard.joystick, x: 100 - standard.joystick.x },
     buttons: standard.buttons.map(button => ({ ...button, x: 100 - button.x })),
   }
-  const compact: AndroidControlLayout = {
-    ...defaultControlLayout(), id: 'xneon-compact', name: 'Xneon Compact', buttonScale: 75,
-  }
-  return [standard, leftHanded, compact]
+  return [standard, leftHanded]
 }
 
 export function templateButtonStyle(id: string) {

@@ -104,7 +104,7 @@ test("Раскладки управления валидируются и наз
   expect(custom).toMatchObject({ id: "custom", buttons: [{ x: 120, y: -20, size: 40 }] })
   const stored = JSON.stringify([custom])
   const layouts = readControlLayouts(stored)
-  expect(layouts.map(item => item.id)).toEqual([defaultControlLayoutId, "xneon-left-handed", "xneon-compact", "custom"])
+  expect(layouts.map(item => item.id)).toEqual([defaultControlLayoutId, "xneon-left-handed", "custom"])
   expect(resolveControlLayout(layouts, { build: "custom" }, "build", defaultControlLayoutId).id).toBe("custom")
   expect(resolveControlLayout(layouts, { build: "missing" }, "build", defaultControlLayoutId).id).toBe(defaultControlLayoutId)
   expect(readControlAssignments(JSON.stringify({ a: "custom", b: 1 }))).toEqual({ a: "custom" })
