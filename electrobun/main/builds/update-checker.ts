@@ -162,9 +162,15 @@ function isMatchingInstalledVersion(
   return false
 }
 
+function versionMatchesBuild(version: ModVersion, build: BuildJson, contentType: ContentListKey): boolean {
+  return matchesGameAndLoader(version, build, contentType === "mods")
+}
+
 /**
- * Picks the newest compatible version and decides whether it is actually
- * newer than the installed one.
+ * Picks the newest compatible version. Если установленный файл совместим с
+ * текущей сборкой, предлагаем только более новую версию; если после смены
+ * версии Minecraft/загрузчика он несовместим — предлагаем подходящую замену,
+ * даже если она старше установленной (откат на версию под нужную игру).
  * NEVER compares arbitrary release names/titles.
  */
 function findUpdateForItem(
@@ -178,39 +184,45 @@ function findUpdateForItem(
   const channelAllowed = versions.filter((v) => isChannelAllowed(v.versionType, channel))
   if (channelAllowed.length === 0) return null
 
-  const requireLoader = contentType === "mods"
-  const compatible = channelAllowed.filter((v) => matchesGameAndLoader(v, build, requireLoader))
+  const compatible = channelAllowed.filter((v) => versionMatchesBuild(v, build, contentType))
   const candidates = compatible.sort(byDateDesc)
   if (candidates.length === 0) return null
 
   const latest = candidates[0]!
 
-  // Если самая свежая версия совпадает с установленным модом — обновления НЕТ!
+  // Если самая свежая совместимая версия уже установлена — менять нечего.
   if (isMatchingInstalledVersion(latest, item, resource)) {
     return null
   }
 
-  // Ищем установленную версию в списке доступных версий
-  const installedEntry = candidates.find((v) => isMatchingInstalledVersion(v, item, resource))
-    ?? channelAllowed.find((v) => isMatchingInstalledVersion(v, item, resource))
-    ?? versions.find((v) => isMatchingInstalledVersion(v, item, resource))
-
+  const installedEntry = versions.find((v) => isMatchingInstalledVersion(v, item, resource))
   if (installedEntry) {
     if (installedEntry.id === latest.id) return null
+
+    if (!versionMatchesBuild(installedEntry, build, contentType)) {
+      // Сборка переведена на другую версию Minecraft/загрузчик: установленный
+      // файл не подходит, поэтому возвращаем лучшую совместимую замену.
+      return latest
+    }
+
     const latestTime = toTimestamp(latest.datePublished)
     const installedTime = toTimestamp(installedEntry.datePublished)
     if (latestTime > 0 && installedTime > 0) {
       return latestTime > installedTime ? latest : null
     }
+    const cmp = compareSemver(
+      latest.versionNumber || latest.fileName || "",
+      installedEntry.versionNumber || item.version || "",
+    )
+    return cmp > 0 ? latest : null
   }
 
-  // Если точная запись не найдена, сравниваем семантические номера версий:
-  // Обновлением считается ТОЛЬКО если версия у latest СТРОГО выше текущей!
+  // Если точная запись не найдена (например, неполный список версий),
+  // сравниваем семантические номера: обновлением считаем только версию выше.
   const latestVerStr = latest.versionNumber || latest.fileName || ""
   if (item.version && item.version !== "local") {
     const cmp = compareSemver(latestVerStr, item.version)
     if (cmp <= 0) {
-      // Версии равны или текущая новее — никакого обновления нет!
       return null
     }
     return latest
@@ -335,6 +347,18 @@ async function writeUpdatesCache(cache: Record<string, BuildContentUpdates>): Pr
   await dbHelpers.setSetting(CACHE_SETTINGS_KEY, JSON.stringify(compacted))
 }
 
+/** Сбрасывает кэш проверки обновлений сборки после смены версии Minecraft/загрузчика. */
+export async function invalidateBuildUpdatesCache(buildId: string): Promise<void> {
+  try {
+    const cache = await readUpdatesCache()
+    if (!(buildId in cache)) return
+    delete cache[buildId]
+    await writeUpdatesCache(cache)
+  } catch (error) {
+    console.warn("[Updates] Failed to invalidate updates cache:", error)
+  }
+}
+
 export async function checkContentUpdates(buildId: string, channel: UpdateChannel = "release"): Promise<BuildContentUpdates> {
   const token = Symbol(buildId)
   activeChecks.set(buildId, token)
@@ -367,20 +391,54 @@ async function performContentUpdateCheck(buildId: string, channel: UpdateChannel
   const mods = await loadModsModule()
   const tasks: Array<() => Promise<void>> = []
 
-  // CurseForge: один пакетный запрос на всю сборку вместо `/mods/{id}/files`
-  // по каждому моду (каждый со своей пагинацией истории файлов).
+  // CurseForge: пакетный запрос даёт только latestFiles и не содержит старых
+  // версий под другую версию Minecraft. Берём полный список файлов мода,
+  // кэшируя его на время одной проверки; batch остаётся запасным вариантом.
   const cfModIds = CONTENT_LIST_KEYS.flatMap((key) =>
     ((build[key] ?? []) as CheckableItem[])
       .filter((item) => item.source === "curseforge" && item.modId)
       .map((item) => item.modId!),
   )
+  const cfVersionsByMod = new Map<number, Promise<ModVersion[]>>()
   let cfVersionsById: Record<number, ModVersion[]> = {}
-  if (cfModIds.length > 0) {
+  if (cfModIds.length > 0 && typeof mods.curseforgeGetLatestVersionsByIds === "function") {
     try {
       cfVersionsById = await mods.curseforgeGetLatestVersionsByIds(cfModIds)
     } catch (err) {
       console.warn("[Updates] CurseForge batch check failed, falling back to individual checks:", err)
     }
+  }
+  const getCurseforgeVersions = (modId: number): Promise<ModVersion[]> => {
+    let pending = cfVersionsByMod.get(modId)
+    if (!pending) {
+      pending = (async () => {
+        if (typeof mods.curseforgeGetDetails !== "function") return []
+        try {
+          const details = await mods.curseforgeGetDetails(modId)
+          return details?.versions ?? []
+        } catch (error) {
+          console.warn(`[Updates] Failed to load CurseForge files for ${modId}:`, error)
+          return []
+        }
+      })()
+      cfVersionsByMod.set(modId, pending)
+    }
+    return pending
+  }
+  const mrVersionsByProject = new Map<string, Promise<ModVersion[]>>()
+  const getModrinthVersions = (projectId: string): Promise<ModVersion[]> => {
+    let pending = mrVersionsByProject.get(projectId)
+    if (!pending) {
+      pending = (async () => {
+        try { return await mods.modrinthGetVersions(projectId) }
+        catch (error) {
+          console.warn(`[Updates] Failed to load Modrinth versions for ${projectId}:`, error)
+          return []
+        }
+      })()
+      mrVersionsByProject.set(projectId, pending)
+    }
+    return pending
   }
 
   for (const contentType of CONTENT_LIST_KEYS) {
@@ -421,12 +479,18 @@ async function performContentUpdateCheck(buildId: string, channel: UpdateChannel
         try {
           const resource = resourceMap.get(item.id)
 
-          // Если Modrinth пакетный API уже дал результат для этого хэша
+          // Быстрый путь: пакетный API Modrinth уже вернул установленную версию.
+          let batchLatest: ModVersion | undefined
           if (item.source === "modrinth" && mrUpdatesMap[item.id]) {
-            const batchLatest = mrUpdatesMap[item.id]!
+            batchLatest = mrUpdatesMap[item.id]!
             if (isMatchingInstalledVersion(batchLatest, item, resource)) return
-            // Проверяем, действительно ли эта версия отличается от установленной
-            if (findUpdateForItem([batchLatest], item, build, contentType, channel, resource)) {
+            // Если batch сразу даёт более новую версию, не тратим запрос на полный список.
+            if (
+              isChannelAllowed(batchLatest.versionType, channel)
+              && versionMatchesBuild(batchLatest, build, contentType)
+              && item.version && item.version !== "local"
+              && compareSemver(batchLatest.versionNumber || batchLatest.fileName || "", item.version) > 0
+            ) {
               result.updates.push({
                 itemId: item.id,
                 contentType,
@@ -443,16 +507,15 @@ async function performContentUpdateCheck(buildId: string, channel: UpdateChannel
 
           let versions: ModVersion[] = []
           if (item.source === "modrinth" && item.projectId) {
-            // Если в batch не вернулся (например другой лоадер/версия), делаем единичный фоллбек
-            versions = await mods.modrinthGetVersions(item.projectId)
-          } else if (item.source === "curseforge" && item.modId) {
-            const batch = cfVersionsById[item.modId]
-            if (batch && batch.length > 0) {
-              versions = batch
-            } else {
-              const details = await mods.curseforgeGetDetails(item.modId)
-              versions = details?.versions ?? []
+            versions = await getModrinthVersions(item.projectId)
+            // Полный список мог не отдать версию, известную batch-запросу;
+            // сохраняем её как дополнительного кандидата.
+            if (batchLatest && !versions.some((version) => version.id === batchLatest!.id)) {
+              versions = [...versions, batchLatest]
             }
+          } else if (item.source === "curseforge" && item.modId) {
+            versions = await getCurseforgeVersions(item.modId)
+            if (versions.length === 0) versions = cfVersionsById[item.modId] ?? []
           } else {
             return
           }

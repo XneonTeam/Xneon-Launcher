@@ -176,8 +176,19 @@ export async function countFilesInDirs(dirs: string[]): Promise<number> {
   return entries.size
 }
 
-export async function copyEntryRecursive(srcPath: string, destPath: string, onCopy?: (copied: number) => void): Promise<number> {
+export type CopyDirOptions = {
+  /** Имена верхнего уровня, которые не нужно переносить (например общие каталоги XMCL). */
+  skipTopLevelNames?: ReadonlySet<string>
+  /** Не следовать по символическим ссылкам (shared libraries/versions XMCL). */
+  skipSymlinks?: boolean
+}
+
+export async function copyEntryRecursive(srcPath: string, destPath: string, onCopy?: (copied: number) => void, options: CopyDirOptions = {}): Promise<number> {
   try {
+    if (options.skipSymlinks) {
+      const linkInfo = await fs.lstat(srcPath)
+      if (linkInfo.isSymbolicLink()) return 0
+    }
     const stat = await fs.stat(srcPath)
     if (stat.isDirectory()) {
       await fs.mkdir(destPath, { recursive: true }).catch(() => {})
@@ -185,7 +196,7 @@ export async function copyEntryRecursive(srcPath: string, destPath: string, onCo
       let entries
       try { entries = await fs.readdir(srcPath) } catch { return copied }
       for (const entry of entries) {
-        copied += await copyEntryRecursive(path.join(srcPath, entry), path.join(destPath, entry), onCopy)
+        copied += await copyEntryRecursive(path.join(srcPath, entry), path.join(destPath, entry), onCopy, options)
       }
       return copied
     }
@@ -200,7 +211,7 @@ export async function copyEntryRecursive(srcPath: string, destPath: string, onCo
   }
 }
 
-export async function copyDirContents(srcDirs: string[], destDir: string, onCopy?: (copied: number, total: number) => void): Promise<number> {
+export async function copyDirContents(srcDirs: string[], destDir: string, onCopy?: (copied: number, total: number) => void, options: CopyDirOptions = {}): Promise<number> {
   if (!srcDirs.length) return 0
   await fs.mkdir(destDir, { recursive: true }).catch(() => {})
   let total = 0
@@ -213,10 +224,11 @@ export async function copyDirContents(srcDirs: string[], destDir: string, onCopy
     let entries
     try { entries = await fs.readdir(srcDir) } catch { continue }
     for (const entry of entries) {
+      if (options.skipTopLevelNames?.has(entry.toLowerCase())) continue
       await copyEntryRecursive(path.join(srcDir, entry), path.join(destDir, entry), () => {
         copied++
         try { onCopy?.(copied, total) } catch {}
-      })
+      }, options)
     }
   }
   return copied

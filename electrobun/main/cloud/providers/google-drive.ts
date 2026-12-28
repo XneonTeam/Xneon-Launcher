@@ -153,10 +153,11 @@ export class GoogleDriveProvider implements CloudProvider {
       providerLabel: "Google Drive",
       providerId: "google-drive",
       port: GOOGLE_REDIRECT_PORT,
-      buildAuthUrl: ({ challenge }) => {
+      buildAuthUrl: ({ challenge, state }) => {
         const authUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth")
         authUrl.searchParams.set("client_id", GOOGLE_CLIENT_ID)
         authUrl.searchParams.set("redirect_uri", GOOGLE_REDIRECT_URI)
+        authUrl.searchParams.set("state", state)
         authUrl.searchParams.set("response_type", "code")
         authUrl.searchParams.set("scope", GOOGLE_SCOPES)
         authUrl.searchParams.set("access_type", "offline")

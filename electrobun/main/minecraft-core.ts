@@ -9,6 +9,8 @@ import { logRuntime, logRuntimeDebug } from "./runtime"
 import { prepareInstanceStorageSync, getMinecraftResourceRoot } from "./shared-game-cache"
 import { LaunchOrchestrator, getLaunchOrchestrator } from "./launch-orchestrator"
 import { dbHelpers, type DbAccount } from "../db"
+import { isAndroidPlatform } from "../platform/android"
+import { createGameActivity } from "./game-activity"
 
 type LaunchAccountPayload = {
   type: "elyby" | "xnskins" | "microsoft" | "offline" | "authlib-injector"
@@ -99,6 +101,19 @@ export function isLaunchActive(): boolean {
 export function isGameDirActive(gameDir: string): boolean {
   return getLaunchOrchestrator().isGameDirActive(gameDir)
 }
+
+const gameActivity = createGameActivity({
+  android: isAndroidPlatform,
+  desktopActive: isLaunchActive,
+  desktopDirectoryActive: isGameDirActive,
+  androidActive: async () => (await import("./android-game")).androidRunning(),
+  androidDirectory: () => androidDirectory,
+})
+let androidDirectory: string | undefined
+/** Каталог устанавливается синхронно вместе с Android-сессией. */
+export function setAndroidActiveGameDirectory(directory?: string): void { androidDirectory = directory }
+export const isAnyGameActive = gameActivity.active
+export const isActiveGameDirectory = gameActivity.directoryActive
 
 export async function resolveLaunchAccount(requestAccount?: LaunchAccountPayload): Promise<DbAccount | undefined> {
   return getLaunchOrchestrator().resolveLaunchAccount(requestAccount)

@@ -69,7 +69,7 @@ function compareEntries(a: Dirent, b: Dirent): number {
 }
 
 /**
- * Дерево файлов сборки для вкладки «Выборочно» — как в Prism Launcher: все
+ * Дерево файлов сборки для вкладки «Выборочно»: все
  * папки и файлы рекурсивно, а служебные каталоги (`logs`, `crash-reports`,
  * кэши загрузчиков) и мусор ОС в дерево вообще не попадают. Junction'ы на
  * общий кэш игры пропускаем: они не принадлежат сборке.
@@ -91,7 +91,7 @@ export async function listBuildExportTree(intentPath: string): Promise<BuildExpo
   return result
 }
 
-/** Файл со списком исключений — тот же `.packignore`, что у Prism Launcher. */
+/** Файл со списком исключений `.packignore`. */
 const PACK_IGNORE_FILE = ".packignore"
 
 /**

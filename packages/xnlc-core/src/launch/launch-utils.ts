@@ -291,13 +291,47 @@ export async function ensureAuthlibInjector(rootPath: string, signal?: AbortSign
   );
 }
 
+const RETROAUTH_REPO = "MAINER4IK/RetroAuth-injector";
+
+async function retroAuthRelease(signal?: AbortSignal) {
+  const pinned = { version: RETROAUTH_INJECTOR_VERSION, sha256: RETROAUTH_INJECTOR_SHA256 };
+  try {
+    const response = await fetchWithTimeout(
+      `https://api.github.com/repos/${RETROAUTH_REPO}/releases/latest`,
+      { redirect: "error", headers: { "User-Agent": XNLC_USER_AGENT } },
+      VERSION_LOOKUP_TIMEOUT_MS, signal,
+    );
+    if (!response.ok) return pinned;
+    const release = await response.json() as {
+      tag_name?: string; draft?: boolean; prerelease?: boolean;
+      assets?: Array<{ name?: string; digest?: string }>;
+    };
+    const version = release.tag_name;
+    if (release.draft || release.prerelease || typeof version !== "string"
+      || !/^\d{1,8}\.\d{1,8}\.\d{1,8}$/.test(version)) return pinned;
+    const base = pinned.version.split(".").map(Number);
+    const difference = version.split(".").map((n, i) => Number(n) - base[i]).find(n => n !== 0);
+    // Для встроенной версии доверяем только закреплённой контрольной сумме.
+    if (!difference || difference < 0) return pinned;
+    const asset = release.assets?.find(a => a.name === `retroauth-injector-${version}.jar`);
+    const digest = asset?.digest;
+    if (typeof digest !== "string" || !/^sha256:[a-f0-9]{64}$/.test(digest)) return pinned;
+    return { version, sha256: digest.slice(7) };
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    return pinned;
+  }
+}
+
 export async function ensureRetroAuthInjector(rootPath: string, signal?: AbortSignal): Promise<string> {
+  const { version, sha256 } = await retroAuthRelease(signal);
+  signal?.throwIfAborted();
   return ensureDownloadedFile(
     path.join(rootPath, "retroauth-injector.jar"),
-    `https://github.com/MAINER4IK/RetroAuth-injector/releases/download/${RETROAUTH_INJECTOR_VERSION}/retroauth-injector-${RETROAUTH_INJECTOR_VERSION}.jar`,
+    `https://github.com/${RETROAUTH_REPO}/releases/download/${version}/retroauth-injector-${version}.jar`,
     "retroauth-injector",
     signal,
-    RETROAUTH_INJECTOR_SHA256,
+    sha256,
   );
 }
 

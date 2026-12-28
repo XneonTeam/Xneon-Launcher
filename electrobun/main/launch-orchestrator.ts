@@ -1,3 +1,5 @@
+import { retroTheme } from "./retro-theme"
+import { readStartupTheme } from "./startup-theme"
 import type { IpcEventMap, WorkerMessage } from "@xnlc/types"
 import { getMinecraftResourceRoot } from "./shared-game-cache"
 import { bundledWorker } from "../platform/resources"
@@ -516,6 +518,7 @@ export class LaunchOrchestrator {
             options: {
               ...request,
               retroauthEnabled,
+              retroauthTheme: retroauthEnabled ? retroTheme(readStartupTheme()) : undefined,
               useBmclapi,
               ...(authlibInjectorPayload ? { authlibInjector: authlibInjectorPayload } : {}),
             },

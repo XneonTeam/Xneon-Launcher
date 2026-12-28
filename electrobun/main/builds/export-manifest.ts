@@ -76,12 +76,11 @@ export function isExcludedExportName(name: string): boolean {
 }
 
 /**
- * Служебные каталоги, которые окно экспорта вообще не показывает — ровно тот
- * же список, что скрывает Prism Launcher (относительно корня сборки).
+ * Служебные каталоги относительно корня сборки, которые окно экспорта не показывает.
  */
 const HIDDEN_EXPORT_PATHS = new Set(["logs", "crash-reports", ".cache", ".fabric", ".quilt"])
 
-/** Мусор ОС скрывается по имени на любой глубине, как в Prism. */
+/** Мусор ОС скрывается по имени на любой глубине. */
 const HIDDEN_EXPORT_FILES = new Set([".ds_store", "thumbs.db"])
 
 /** Путь в дереве/`.packignore`: POSIX-разделители, без `./` и хвостового `/`. */
@@ -173,7 +172,7 @@ export function modrinthDependencies(meta: PackManifestMeta | null | undefined):
 
 /**
  * Идентификатор загрузчика в формате CurseForge. У NeoForge для 1.20.1
- * исторически двойной префикс версии — так делают и Prism, и сам CurseForge.
+ * исторически двойной префикс версии в формате CurseForge.
  */
 export function curseForgeLoaderId(meta: PackManifestMeta | null | undefined): string | null {
   const loader = (meta?.modLoader ?? "").toLowerCase()

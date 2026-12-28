@@ -25,6 +25,11 @@ export async function importInstanceVersions(
     return { copiedFiles: 0 }
   }
 
-  const copiedFiles = await copyDirContents([sourceVersionDir], path.join(intentPath, "versions", selection.id))
+  const copiedFiles = await copyDirContents(
+    [sourceVersionDir],
+    path.join(intentPath, "versions", selection.id),
+    undefined,
+    instance.source === "xlauncher" ? { skipSymlinks: true } : {},
+  )
   return { versionId: copiedFiles > 0 ? selection.id : undefined, copiedFiles }
 }

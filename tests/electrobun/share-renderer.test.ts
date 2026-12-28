@@ -280,7 +280,7 @@ import { createRequire } from "node:module"
       assert.ok(dialog.includes('data-tab="categories"'), "build-export-dialog.tsx")
       assert.ok(dialog.includes('data-tab="folders"'), "build-export-dialog.tsx")
       assert.ok(dialog.includes('data-slot="export-tree"'), "build-export-dialog.tsx")
-      // Модель выбора — как в Prism: исключённые пути и `.packignore`.
+      // Модель выбора: исключённые пути и `.packignore`.
       assert.ok(dialog.includes("coverOf") && dialog.includes("hasBlockedInside"), "build-export-dialog.tsx")
       assert.ok(instance.includes("onSaveExportIgnore"), "instance-list.tsx")
     })

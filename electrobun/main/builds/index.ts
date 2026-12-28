@@ -5,7 +5,7 @@ import { getMainTranslator } from "../i18n"
 import { getLauncherDataRoot, getDefaultLauncherDataRoot, launcherLocationConfig } from "../paths"
 import { isPortable } from "../profile-path"
 import { readDataLocation, scheduleInstancesMove } from "../data-location"
-import { isLaunchActive } from "../minecraft-core"
+import { isAnyGameActive } from "../minecraft-core"
 import { serverManager } from "@xnlc/servers"
 import { cancelContentDownload, runContentDownload, hasActiveContentDownloads } from "../content-downloads"
 import { describeModrinthImportFiles, describeCurseforgeImportFiles, describeFtbImportFiles, withImportFileProgress } from "./import-file-progress"
@@ -30,7 +30,7 @@ import type {
 } from "@xnlc/mods" with { "resolution-mode": "import" }
 import type { BuildExportCategory, BuildExportTree, BuildContentUpdates, ModlistTheme, UpdateChannel, ModpackImportConflict, ModpackImportResult } from "@xnlc/types" with { "resolution-mode": "import" }
 import { getMainWindow, logRuntime, sendToRenderer } from "../runtime"
-import { getGameDir, isGameDirActive } from "../minecraft-core"
+import { getGameDir, isActiveGameDirectory } from "../minecraft-core"
 import { dbHelpers } from "../../db"
 import { notifyStatsUpdated } from "../stats"
 import { readContentMetadataFromPath, type ModMetadata } from "./metadata"
@@ -443,7 +443,7 @@ export function registerBuildHandlers() {
 
   let dataMoveRestartPending = false
   const storageBusy = async () => {
-    if (isLaunchActive() || isImportInProgress() || hasActiveContentDownloads()) return true
+    if (await isAnyGameActive() || isImportInProgress() || hasActiveContentDownloads()) return true
     const { hasPendingMcServerOperation } = await import("../mc-server-handlers.js")
     return (await dbHelpers.listMcServers()).some(server => serverManager.isRunning(server.id) || hasPendingMcServerOperation(server.id))
   }
@@ -552,7 +552,7 @@ export function registerBuildHandlers() {
       if (isImportInProgress()) {
         return { success: false, error: t("runtime.build.busy") }
       }
-      if (isGameDirActive(oldIntentPath)) {
+      if (await isActiveGameDirectory(oldIntentPath)) {
         return { success: false, error: t("runtime.build.busy") }
       }
       // Nothing to rename if the source dir doesn't exist yet (not launched).
@@ -576,7 +576,7 @@ export function registerBuildHandlers() {
       if (isImportInProgress()) {
         return { success: false, error: t("runtime.build.busy") }
       }
-      if (isGameDirActive(intentPath)) {
+      if (await isActiveGameDirectory(intentPath)) {
         return { success: false, error: t("runtime.build.busy") }
       }
       await fs.rm(intentPath, { recursive: true, force: true, maxRetries: 3 })
@@ -600,7 +600,7 @@ export function registerBuildHandlers() {
       if (isImportInProgress()) {
         return { success: false, error: t("runtime.build.busy") }
       }
-      if (isGameDirActive(intentPath)) {
+      if (await isActiveGameDirectory(intentPath)) {
         return { success: false, error: t("runtime.build.busy") }
       }
       await fs.access(intentPath)
@@ -965,7 +965,7 @@ function registerBuildImportHandlers() {
     const signal = startImportSession()
     let installation: Awaited<ReturnType<typeof stageModpackInstall>> | undefined
     try {
-      const activeFailure = activeBuildImportFailure(buildName, t)
+      const activeFailure = await activeBuildImportFailure(buildName, t)
       if (activeFailure) return activeFailure
       const conflict = await guardAgainstOverwrite(buildName, { source: "modrinth", projectSlug }, targetBuildId)
       if (conflict) return conflict
@@ -1068,7 +1068,7 @@ function registerBuildImportHandlers() {
     const signal = startImportSession()
     let installation: Awaited<ReturnType<typeof stageModpackInstall>> | undefined
     try {
-      const activeFailure = activeBuildImportFailure(buildName, t)
+      const activeFailure = await activeBuildImportFailure(buildName, t)
       if (activeFailure) return activeFailure
       const conflict = await guardAgainstOverwrite(buildName, { source: "curseforge", modId }, targetBuildId)
       if (conflict) return conflict
@@ -1175,7 +1175,7 @@ function registerBuildImportHandlers() {
     const signal = startImportSession()
     let installation: Awaited<ReturnType<typeof stageModpackInstall>> | undefined
     try {
-      const activeFailure = activeBuildImportFailure(buildName, t)
+      const activeFailure = await activeBuildImportFailure(buildName, t)
       if (activeFailure) return activeFailure
       const conflict = await guardAgainstOverwrite(buildName, { source: "ftb", modId: modpackId }, targetBuildId)
       if (conflict) return conflict
@@ -1311,7 +1311,7 @@ function registerBuildImportHandlers() {
           || str(manifest.name).trim()
           || path.basename(selectedFile, path.extname(selectedFile))
 
-        const activeFailure = activeBuildImportFailure(buildName, t)
+        const activeFailure = await activeBuildImportFailure(buildName, t)
         if (activeFailure) return { ...activeFailure, name: buildName, source: "local" }
 
         const conflict = await guardAgainstOverwrite(buildName, { source: "local" })
@@ -1387,7 +1387,7 @@ function registerBuildImportHandlers() {
         if (!projectId && typeof index.versionId === "string") {
           projectId = await mods.modrinthGetProjectIdByVersion(index.versionId) ?? ""
         }
-        const activeFailure = activeBuildImportFailure(buildName, t)
+        const activeFailure = await activeBuildImportFailure(buildName, t)
         if (activeFailure) return { ...activeFailure, name: buildName }
         const conflict = await guardAgainstOverwrite(buildName, { source: "modrinth", projectSlug: projectId || undefined })
         if (conflict) {
@@ -1475,7 +1475,7 @@ function registerBuildImportHandlers() {
       if (manifestEntry) {
         const manifest = JSON.parse(manifestEntry)
         const buildName = nameOverride ?? manifest.name ?? path.basename(selectedFile, path.extname(selectedFile))
-        const activeFailure = activeBuildImportFailure(buildName, t)
+        const activeFailure = await activeBuildImportFailure(buildName, t)
         if (activeFailure) return { ...activeFailure, name: buildName }
         const conflict = await guardAgainstOverwrite(buildName, { source: "curseforge", modId: manifest.projectID })
         if (conflict) {

@@ -1,6 +1,6 @@
 import { ArchiveContext } from "@xnlc/parser"
 import type { ModpackImportResult } from "@xnlc/types"
-import { isGameDirActive } from "../minecraft-core"
+import { isActiveGameDirectory } from "../minecraft-core"
 import { logRuntime } from "../runtime"
 import { getBuildIntentPath, loadModsModule, sendImportProgress } from "./helpers"
 import { collectMissingFiles, downloadMissingModFiles, readMissingModsConfig } from "./missing-mods"
@@ -35,17 +35,17 @@ export async function readPackIndexes(input: string | Uint8Array, signal: AbortS
   } finally { archive.close() }
 }
 
-export function activeBuildImportFailure(buildName: string, t: RuntimeTranslator): ModpackImportResult | null {
-  return isGameDirActive(getBuildIntentPath(buildName))
+export async function activeBuildImportFailure(buildName: string, t: RuntimeTranslator): Promise<ModpackImportResult | null> {
+  return await isActiveGameDirectory(getBuildIntentPath(buildName))
     ? { success: false, error: t("runtime.import.running") } : null
 }
 
 export async function prepareModpackInstall(intentPath: string, signal: AbortSignal) {
   const t = await getMainTranslator()
-  const assertIdle = () => {
-    if (isGameDirActive(intentPath)) throw new Error(t("runtime.import.running"))
+  const assertIdle = async () => {
+    if (await isActiveGameDirectory(intentPath)) throw new Error(t("runtime.import.running"))
   }
-  assertIdle()
+  await assertIdle()
   return stageModpackInstall(intentPath, signal, assertIdle)
 }
 

@@ -15,7 +15,8 @@ export function validateStartupTheme(raw: string): string {
     if (!keys.has(key) || typeof value !== "string" || value.length > 512) throw new Error("Invalid startup color")
     colors[key] = value
   }
-  return JSON.stringify({ mode: input.mode, colors })
+  const retroauth = typeof input.retroauth === "string" && /^v1(:[a-f0-9]{6}){7}$/i.test(input.retroauth) ? input.retroauth : undefined
+  return JSON.stringify({ mode: input.mode, colors, retroauth })
 }
 
 export function readStartupTheme(): string | null {

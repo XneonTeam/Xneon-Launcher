@@ -480,12 +480,34 @@ import { renderToStaticMarkup } from "react-dom/server"
     return { root, file, calls, download, ensureRetroAuthInjector: module.exports.ensureRetroAuthInjector }
   }
   describe("retroauth-injector", () => {
+    test("RetroAuth: новый релиз проверяется по digest и повторно используется", async t => {
+      const f = fixture(t, url => url.startsWith("https://api.github.com/") ? Response.json({
+        tag_name: "1.0.10", assets: [{ name: "retroauth-injector-1.0.10.jar", digest: "sha256:" + hash,
+          browser_download_url: "https://example.invalid/agent.jar" }],
+      }) : new Response(jar))
+      fs.writeFileSync(f.file, oldJar)
+      await f.ensureRetroAuthInjector(f.root)
+      await f.ensureRetroAuthInjector(f.root)
+      assert.equal(f.calls[1].url, releaseUrl.replaceAll("1.0.4", "1.0.10"))
+      assert.equal(f.calls.length, 3)
+      assert.deepEqual(fs.readFileSync(f.file), jar)
+    })
+
+    test("RetroAuth: неверный digest нового релиза не заменяет JAR", async t => {
+      const f = fixture(t, url => url.startsWith("https://api.github.com/") ? Response.json({
+        tag_name: "1.1.0", assets: [{ name: "retroauth-injector-1.1.0.jar", digest: "sha256:" + "0".repeat(64) }],
+      }) : new Response(jar))
+      fs.writeFileSync(f.file, oldJar)
+      await assert.rejects(f.ensureRetroAuthInjector(f.root), /SHA-256/)
+      assert.deepEqual(fs.readFileSync(f.file), oldJar)
+    })
+
     test("RetroAuth: старый кэш не мешает переходу на релиз 1.0.4", async t => {
       const f = fixture(t)
       fs.writeFileSync(f.file, oldJar)
       // Контрольная сумма синтетического JAR отличается: ожидаем отказ, но не запуск старого агента.
       await assert.rejects(f.ensureRetroAuthInjector(f.root), /SHA-256/)
-      assert.equal(f.calls[0].url, releaseUrl)
+      assert.equal(f.calls[1].url, releaseUrl)
       assert.deepEqual(fs.readFileSync(f.file), oldJar)
       assert.ok(source.includes(releaseHash), "Должен быть закреплён SHA-256 опубликованного JAR")
     })

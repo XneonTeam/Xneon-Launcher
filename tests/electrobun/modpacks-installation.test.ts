@@ -362,7 +362,7 @@ import { excluded } from "../../packages/xnlc-share/src/manifest.ts"
   mock.module("./electrobun/platform/desktop.ts", () => ({ app: new EventEmitter(), rpcRegistry: { handle: (name, run) => handlers.set(name, run) }, dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: [path.join(root, "pack.zip")] }) }, nativeImage: {} }))
   mock.module("./electrobun/main/paths.ts", () => ({ getLauncherDataRoot: () => root, getDefaultLauncherDataRoot: () => root, launcherLocationConfig: path.join(root, "location.json") }))
   mock.module("./electrobun/main/runtime.ts", () => ({ getMainWindow: () => local ? {} : null, logRuntime: () => {}, logRuntimeDebug: () => {}, sendToRenderer: () => {} }))
-  mock.module("./electrobun/main/minecraft-core.ts", () => ({ isLaunchActive: () => false, isGameDirActive: () => false, getGameDir: async () => directory }))
+  mock.module("./electrobun/main/minecraft-core.ts", () => ({ isLaunchActive: () => false, isGameDirActive: () => false, isAnyGameActive: async () => false, isActiveGameDirectory: async () => false, getGameDir: async () => directory }))
   mock.module("./electrobun/main/shared-game-cache.ts", () => ({ prepareInstanceStorageSync: directory => directory }))
   mock.module("./electrobun/main/stats.ts", () => ({ notifyStatsUpdated: () => {} }))
   mock.module("./electrobun/db/index.ts", () => ({ dbHelpers: { loadBuildsLight: async () => local ? [] : [{ id: "build", name: "Pack", source: provider, projectSlug: "pack", modId: 1, intentPath: directory }], findBuildByName: async () => ({ id: "build" }), findBuildById: async () => ({ id: "build", name: "Pack", intentPath: directory }), getSetting: async () => undefined } }))

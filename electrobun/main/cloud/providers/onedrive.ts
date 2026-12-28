@@ -109,11 +109,12 @@ export class OneDriveProvider implements CloudProvider {
       providerLabel: "OneDrive",
       providerId: "onedrive",
       port: REDIRECT_PORT,
-      buildAuthUrl: ({ challenge }) => {
+      buildAuthUrl: ({ challenge, state }) => {
         const authUrl = new URL(AUTH_ENDPOINT)
         authUrl.searchParams.set("client_id", clientId)
         authUrl.searchParams.set("response_type", "code")
         authUrl.searchParams.set("redirect_uri", REDIRECT_URI)
+        authUrl.searchParams.set("state", state)
         authUrl.searchParams.set("scope", SCOPES)
         authUrl.searchParams.set("code_challenge", challenge)
         authUrl.searchParams.set("code_challenge_method", "S256")

@@ -7,7 +7,7 @@ import { ShareSystem, ShareApiClient, ModrinthSource, CurseForgeSource, ShareErr
 import type { ShareRequest, ShareResponse, ShareLink, ShareContentPresentation } from "@xnlc/types"
 import { dbHelpers } from "../../db"
 import { getBuildIntentPath } from "../builds/helpers"
-import { isGameDirActive } from "../minecraft-core"
+import { isActiveGameDirectory } from "../minecraft-core"
 import { ShareWorktree } from "./worktree"
 import { shareConfiguration as config, shareRequest as request, shareSession } from "./auth"
 import { getShareBinding, saveShareBinding, finishShareInstall, removeSharePublicationBindings } from "../../db/share"
@@ -112,13 +112,13 @@ export async function executeShare(input: ShareRequest, progress: (event: { stag
     }
     const c = await config(), me = await request("/auth/me") as { id: string }
     const directory = build.intentPath || getBuildIntentPath(build.name)
-    if (input.action !== "status" && isGameDirActive(directory)) throw new ShareError("RUNNING", "Stop Minecraft before modifying shared content")
+    if (input.action !== "status" && await isActiveGameDirectory(directory)) throw new ShareError("RUNNING", "Stop Minecraft before modifying shared content")
     const files = new ShareWorktree(directory)
     if (link && link.userId !== me.id) {
       if (input.action === "status" || input.action === "checkLaunch") return { ...session, link, wrongAccount: true }
       throw new ShareError("WRONG_ACCOUNT", "Sign in using the linked Share account")
     }
-    if (!isGameDirActive(directory)) await files.recover()
+    if (!await isActiveGameDirectory(directory)) await files.recover()
     let system = systems.get(build.id)?.directory === directory ? systems.get(build.id)!.system : undefined
     if (!system) {
       system = new ShareSystem({ files, hash, remote: new ShareApiClient(c.url, async () => (await config()).token, fetch), sources: [new ModrinthSource(fetch), new CurseForgeSource(fetch, curseforgeApiKey(), hash)], now: () => new Date().toISOString(), progress,

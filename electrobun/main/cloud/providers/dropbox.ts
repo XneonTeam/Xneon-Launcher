@@ -89,10 +89,11 @@ export class DropboxProvider implements CloudProvider {
       providerLabel: "Dropbox",
       providerId: "dropbox",
       port: REDIRECT_PORT,
-      buildAuthUrl: ({ challenge }) => {
+      buildAuthUrl: ({ challenge, state }) => {
         const authUrl = new URL("https://www.dropbox.com/oauth2/authorize")
         authUrl.searchParams.set("client_id", DBX_CLIENT_ID)
         authUrl.searchParams.set("redirect_uri", REDIRECT_URI)
+        authUrl.searchParams.set("state", state)
         authUrl.searchParams.set("response_type", "code")
         // offline — иначе Dropbox не выдаст refresh_token.
         authUrl.searchParams.set("token_access_type", "offline")

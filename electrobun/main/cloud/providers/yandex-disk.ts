@@ -84,10 +84,11 @@ export class YandexDiskProvider implements CloudProvider {
       providerLabel: "Яндекс Диск",
       providerId: "yandex-disk",
       port: REDIRECT_PORT,
-      buildAuthUrl: ({ challenge }) => {
+      buildAuthUrl: ({ challenge, state }) => {
         const authUrl = new URL("https://oauth.yandex.ru/authorize")
         authUrl.searchParams.set("client_id", YANDEX_CLIENT_ID)
         authUrl.searchParams.set("redirect_uri", REDIRECT_URI)
+        authUrl.searchParams.set("state", state)
         authUrl.searchParams.set("response_type", "code")
         authUrl.searchParams.set("force_confirm", "yes")
         authUrl.searchParams.set("code_challenge", challenge)

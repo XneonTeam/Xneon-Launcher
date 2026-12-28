@@ -13,13 +13,14 @@
 // обмена. Заодно централизованы таймер ожидания (снимается при завершении) и
 // обработка ошибок.
 //
-// На Android локальный HTTP-сервер недоступен внешнему браузеру, поэтому
-// callback перехватывает нативный AuthBrowser поверх окна лаунчера.
+// На Android используется тот же loopback-сервер и системный браузер через
+// shell.openExternal (Intent.ACTION_VIEW). Нативный AuthBrowser остаётся только
+// для входа Microsoft/Ely.by/XN Skins в auth.ts.
 
 import http from "http"
+import { randomBytes } from "node:crypto"
 import { URL } from "url"
 import { shell } from "../../platform/desktop"
-import { detectAppPlatform } from "../../platform/android"
 import { callbackSuccessPage, callbackErrorPage, callbackTheme } from "./callback-page"
 import { generatePkcePair } from "./pkce"
 import { toErrorMessage } from "../errors"
@@ -27,6 +28,8 @@ import type { CloudAuthResult, CloudProviderId } from "./provider"
 
 /** Сколько ждём колбэк от браузера, мс. */
 const CALLBACK_TIMEOUT_MS = 120_000
+const LOOPBACK_HOST = "127.0.0.1"
+const activeLoopbacks = new Map<number, () => void>()
 
 export type OAuthLoopbackConfig = {
   /** Как называть провайдера на странице, которую увидит пользователь. */
@@ -35,8 +38,10 @@ export type OAuthLoopbackConfig = {
   providerId: CloudProviderId
   /** Порт локального сервера; он же в redirect_uri. */
   port: number
-  /** Собирает URL авторизации по PKCE-challenge. */
-  buildAuthUrl: (params: { challenge: string }) => string
+  /** Таймаут ожидания callback, мс. */
+  timeoutMs?: number
+  /** Собирает URL авторизации по PKCE-challenge и state. */
+  buildAuthUrl: (params: { challenge: string; state: string }) => string
   /**
    * Обменивает код на токен и сохраняет его. Бросить исключение = показать
    * пользователю страницу ошибки.
@@ -50,32 +55,73 @@ export type OAuthLoopbackConfig = {
  */
 export function runOAuthLoopback(config: OAuthLoopbackConfig): Promise<CloudAuthResult> {
   const { verifier, challenge } = generatePkcePair()
-  const authUrl = config.buildAuthUrl({ challenge })
-  if (detectAppPlatform() === "android") return runAndroidOAuth(config, authUrl, verifier)
+  const state = randomBytes(16).toString("hex")
+  const authUrl = config.buildAuthUrl({ challenge, state })
+  const redirectUri = new URL(authUrl).searchParams.get("redirect_uri")
+  const redirectPath = redirectUri ? new URL(redirectUri).pathname || "/" : "/"
 
   return new Promise((resolve) => {
     let timeoutTimer: NodeJS.Timeout | null = null
     let settled = false
+    let server!: http.Server
+
+    const cleanup = (): void => {
+      if (timeoutTimer) clearTimeout(timeoutTimer)
+      timeoutTimer = null
+      if (activeLoopbacks.get(config.port) === cancel) activeLoopbacks.delete(config.port)
+      if (!server) return
+      try { server.close() } catch { /* сервер мог уже закрыться */ }
+      try { server.closeIdleConnections?.() } catch { /* best effort */ }
+      try { server.closeAllConnections?.() } catch { /* best effort */ }
+    }
 
     /** Завершение: снимаем таймер, закрываем сервер, резолвим один раз. */
     const finish = (result: CloudAuthResult): void => {
       if (settled) return
       settled = true
-      if (timeoutTimer) clearTimeout(timeoutTimer)
-      try { server.close() } catch { /* сервер мог уже закрыться */ }
+      cleanup()
       resolve(result)
     }
 
-    const server = http.createServer(async (req, res) => {
-      const url = new URL(req.url || "/", `http://localhost:${config.port}`)
-      const code = url.searchParams.get("code")
-      if (!code) {
-        res.writeHead(400)
-        res.end("No code")
+    const cancel = (): void => {
+      finish({ success: false, error: "Cancelled" })
+    }
+
+    activeLoopbacks.get(config.port)?.()
+    activeLoopbacks.set(config.port, cancel)
+
+    server = http.createServer(async (req, res) => {
+      const url = new URL(req.url || "/", `http://${LOOPBACK_HOST}:${config.port}`)
+      if (req.method !== "GET" || url.pathname !== redirectPath) {
+        res.writeHead(404)
+        res.end()
         return
       }
 
       const theme = await callbackTheme()
+      if (url.searchParams.get("state") !== state) {
+        res.writeHead(400, { "Content-Type": "text/html; charset=utf-8" })
+        res.end(callbackErrorPage(config.providerLabel, "Invalid OAuth state", theme))
+        finish({ success: false, error: "Invalid OAuth state" })
+        return
+      }
+
+      const oauthError = url.searchParams.get("error_description") || url.searchParams.get("error")
+      if (oauthError) {
+        res.writeHead(400, { "Content-Type": "text/html; charset=utf-8" })
+        res.end(callbackErrorPage(config.providerLabel, oauthError, theme))
+        finish({ success: false, error: oauthError })
+        return
+      }
+
+      const code = url.searchParams.get("code")
+      if (!code) {
+        res.writeHead(400, { "Content-Type": "text/html; charset=utf-8" })
+        res.end(callbackErrorPage(config.providerLabel, "No authorization code received", theme))
+        finish({ success: false, error: "No code" })
+        return
+      }
+
       try {
         await config.exchange(code, verifier)
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" })
@@ -94,45 +140,14 @@ export function runOAuthLoopback(config: OAuthLoopbackConfig): Promise<CloudAuth
       finish({ success: false, error: toErrorMessage(error) })
     })
 
+    // Не привязываемся только к IPv4: браузер на Windows может открыть
+    // redirect_uri `http://localhost:...` через ::1, и тогда callback не дойдёт.
     server.listen(config.port, () => {
-      shell.openExternal(authUrl.toString())
+      void shell.openExternal(authUrl.toString()).catch((error) => {
+        finish({ success: false, error: toErrorMessage(error) })
+      })
     })
 
-    timeoutTimer = setTimeout(() => finish({ success: false, error: "Timeout" }), CALLBACK_TIMEOUT_MS)
+    timeoutTimer = setTimeout(() => finish({ success: false, error: "Timeout" }), config.timeoutMs ?? CALLBACK_TIMEOUT_MS)
   })
-}
-
-/**
- * OAuth через нативный AuthBrowser на Android: он перехватывает redirect
- * (в том числе `http://localhost`, который система не откроет в браузере) и
- * возвращает URL callback либо пустую строку при отмене.
- */
-async function runAndroidOAuth(
-  config: OAuthLoopbackConfig,
-  authUrl: string,
-  verifier: string,
-): Promise<CloudAuthResult> {
-  try {
-    const redirectUri = new URL(authUrl).searchParams.get("redirect_uri")
-    if (!redirectUri) return { success: false, error: "Invalid OAuth configuration" }
-
-    const { openAndroidAuthBrowser } = await import("../android-game")
-    const callback = await openAndroidAuthBrowser(authUrl, redirectUri)
-    if (!callback?.trim()) return { success: false, error: "Authorization cancelled" }
-
-    const callbackUrl = new URL(callback)
-    const error = callbackUrl.searchParams.get("error_description") || callbackUrl.searchParams.get("error")
-    if (error) return { success: false, error }
-    const code = callbackUrl.searchParams.get("code")
-    if (!code) return { success: false, error: "No code" }
-
-    try {
-      await config.exchange(code, verifier)
-    } catch (exchangeError) {
-      return { success: false, error: toErrorMessage(exchangeError) }
-    }
-    return { success: true, provider: config.providerId }
-  } catch (error) {
-    return { success: false, error: toErrorMessage(error) }
-  }
 }

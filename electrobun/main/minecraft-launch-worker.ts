@@ -461,6 +461,8 @@ async function launchMinecraft(payload: WorkerLaunchPayload): Promise<void> {
     try {
       const { ensureRetroAuthInjector } = await import("@xnlc/core")
       const retroauthPath = await ensureRetroAuthInjector(payload.gameDir)
+      const palette = payload.options.retroauthTheme
+      if (palette && /^v1(:[a-f0-9]{6}){7}$/i.test(palette)) defaultJvmArgs.push("-Dretroauth.theme=" + palette)
       const retroauthServer = resolveRetroAuthServer(payload.account?.type)
       if ((requiredJavaVersion ?? 8) >= 9) {
         defaultJvmArgs.push(

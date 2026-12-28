@@ -3,7 +3,7 @@ import { prepareInstanceStorageSync } from "../shared-game-cache"
 import { randomUUID } from "crypto"
 import path from "path"
 import { dbHelpers } from "../../db"
-import { ensureBuildIntentDir, scanIntentDir } from "../builds"
+import { ensureBuildIntentDir, getBuildIntentPath, scanIntentDir } from "../builds"
 import { publicContentIcons } from "../builds/content-icon-assets"
 import { sendImportProgress } from "../builds/helpers"
 import { discoverGdLauncherInstances } from "./gdlauncher"
@@ -14,6 +14,23 @@ import { discoverMillidaInstances } from "./millida"
 import { importInstanceVersions } from "./version-files"
 import type { LauncherInstance } from "./helpers"
 import { fileExists, copyDirContents, readIconAsDataUrl, resolveMcDir } from "./helpers"
+
+const XLAUNCHER_SHARED_DIRS = new Set([
+  "instance.json",
+  "modpack-metadata.json",
+  "libraries",
+  "versions",
+  "assets",
+  "runtime",
+  "jre",
+  "temp",
+])
+
+function samePath(left: string, right: string): boolean {
+  const a = path.resolve(left)
+  const b = path.resolve(right)
+  return process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b
+}
 
 export type { LauncherInstance }
 export { discoverGdLauncherInstances }
@@ -96,19 +113,26 @@ export async function getDiscoveredInstancesByIds(selectedIds: Set<string>): Pro
 }
 
 export async function importLauncherInstance(instance: LauncherInstance) {
+  let intentPath = getBuildIntentPath(instance.name)
+  const hadIntentBefore = await fs.access(intentPath).then(() => true).catch(() => false)
   try {
-    const intentPath = await ensureBuildIntentDir(instance.name)
+    intentPath = await ensureBuildIntentDir(instance.name).catch(error => {
+      throw new Error(`Не удалось создать папку сборки «${instance.name}»: ${error instanceof Error ? error.message : String(error)}`)
+    })
 
     // При повторном импорте старой сборки снимаем только управляемые ссылки.
     if (process.env.XNLC_RESOURCE_DIR) prepareInstanceStorageSync(intentPath)
     const srcRoot = await resolveMcDir(instance.path)
-    if (path.normalize(srcRoot) !== path.normalize(intentPath)) {
+    if (!samePath(srcRoot, intentPath)) {
       // Copy the entire minecraft directory contents into the intent (like Ctrl+C / Ctrl+V).
       sendImportProgress(0, 100, "import.phase.copying", instance.name, { operation: "launcher", source: "local", title: instance.name, phase: "copying" })
+      const copyOptions = instance.source === "xlauncher"
+        ? { skipTopLevelNames: XLAUNCHER_SHARED_DIRS, skipSymlinks: true }
+        : {}
       await copyDirContents([srcRoot], intentPath, (copied, total) => {
         const percent = total > 0 ? Math.round((copied / total) * 85) : 90
         sendImportProgress(percent, 100, "import.phase.copying", instance.name)
-      })
+      }, copyOptions)
     }
     const importedVersion = await importInstanceVersions(instance, srcRoot, intentPath)
     if (importedVersion.versionId) {
@@ -155,7 +179,8 @@ export async function importLauncherInstance(instance: LauncherInstance) {
       installedMods: scanned.installedMods,
       playtime: 0,
     }
-  } catch {
-    return null
+  } catch (error) {
+    if (!hadIntentBefore) await fs.rm(intentPath, { recursive: true, force: true }).catch(() => {})
+    throw error instanceof Error ? error : new Error(String(error))
   }
 }

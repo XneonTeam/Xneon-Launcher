@@ -27,9 +27,52 @@ import { SERVICE_URLS } from "@xnlc/urls"
 import { isAndroidPlatform, androidLimitations } from "../platform/android"
 import { listLauncherFolder } from "./launcher-folder"
 import { getLauncherDataRoot } from "./paths"
+import { invalidateBuildUpdatesCache } from "./builds/update-checker"
 import { randomUUID } from "crypto"
 
 const MOJANG_BASE = SERVICE_URLS.minecraftNews
+
+function uniqueImportedName(rawName: string, usedNames: Set<string>): string {
+  const base = rawName.trim() || "Build"
+  if (!usedNames.has(base.toLowerCase())) return base
+  let index = 2
+  while (usedNames.has(`${base} (${index})`.toLowerCase())) index++
+  return `${base} (${index})`
+}
+
+async function runLauncherImport(sourceInstances: Awaited<ReturnType<typeof discoverAllInstances>>) {
+  if (sourceInstances.length === 0) {
+    return { success: false, imported: 0, error: "Сборки для импорта не найдены. Укажите папку лаунчера вручную." }
+  }
+  const existingBuilds = await dbHelpers.loadBuildsLight()
+  const usedNames = new Set(existingBuilds.map((build) => build.name.trim().toLowerCase()))
+  const importedBuilds: NonNullable<Awaited<ReturnType<typeof importLauncherInstance>>>[] = []
+  const errors: string[] = []
+  let current = 0
+  for (const entry of sourceInstances) {
+    current++
+    const importName = uniqueImportedName(entry.name, usedNames)
+    usedNames.add(importName.toLowerCase())
+    const adjusted = importName === entry.name ? entry : { ...entry, name: importName }
+    sendImportProgress(current, sourceInstances.length, "import.phase.preparing", adjusted.name)
+    try {
+      const result = await importLauncherInstance(adjusted)
+      if (result) importedBuilds.push(result)
+      else errors.push(`${entry.name}: не удалось импортировать`)
+    } catch (error) {
+      errors.push(`${entry.name}: ${error instanceof Error ? error.message : String(error)}`)
+      sendImportProgress(current, sourceInstances.length, "import.phase.preparing", adjusted.name)
+    }
+  }
+  if (importedBuilds.length > 0) {
+    const storedBuilds = await Promise.all(importedBuilds.map(async build => (await storedContentIcons(build))!))
+    await dbHelpers.saveAllBuilds(storedBuilds)
+  }
+  if (importedBuilds.length === 0) {
+    return { success: false, imported: 0, error: errors.join("; ") || "Не удалось импортировать выбранные сборки" }
+  }
+  return { success: true, imported: importedBuilds.length, ...(errors.length ? { error: errors.join("; ") } : {}) }
+}
 
 /** Адрес ленты новостей лаунчера по умолчанию, переопределяется XNLC_NEWS_URL. */
 const DEFAULT_LAUNCHER_NEWS_URL = SERVICE_URLS.launcherNews
@@ -247,6 +290,7 @@ export function registerSystemHandlers() {
     }
     assertBuildMetadataIdle(buildId, fields)
     await dbHelpers.updateBuildFields(buildId, fields as Parameters<typeof dbHelpers.updateBuildFields>[1])
+    if (previous) await invalidateBuildUpdatesCache(buildId)
 
     if (previous) {
       await cleanupReplacedLoaderArtifacts({
@@ -277,55 +321,12 @@ export function registerSystemHandlers() {
   rpcRegistry.handle("launcher:import-gdlauncher-instances", async (_event, ids: string[]) => {
     const selectedIds = Array.isArray(ids) ? new Set(ids) : new Set<string>()
     const sourceInstances = (await discoverGdLauncherInstances()).filter((entry) => selectedIds.has(entry.id))
-    if (sourceInstances.length === 0) return { success: true, imported: 0 }
-
-    // Снимок используется только для проверки имён, обратно записываются
-    // исключительно новые сборки, без устаревших полей соседних строк.
-    const existingBuilds = await dbHelpers.loadBuildsLight()
-    const existingNames = new Set(existingBuilds.map((build) => build.name.trim().toLowerCase()))
-
-    const importedBuilds: NonNullable<Awaited<ReturnType<typeof importLauncherInstance>>>[] = []
-    for (const entry of sourceInstances) {
-      if (existingNames.has(entry.name.trim().toLowerCase())) continue
-      sendImportProgress(0, 100, "import.phase.preparing", entry.name)
-      const result = await importLauncherInstance(entry)
-      if (result) importedBuilds.push(result)
-    }
-
-    if (importedBuilds.length === 0) {
-      return { success: true, imported: 0 }
-    }
-
-    const storedBuilds = await Promise.all(importedBuilds.map(async build => (await storedContentIcons(build))!))
-    await dbHelpers.saveAllBuilds(storedBuilds)
-    return { success: true, imported: importedBuilds.length }
+    return runLauncherImport(sourceInstances)
   })
   rpcRegistry.handle("launcher:import-instances", async (_event, ids: string[]) => {
     const selectedIds = Array.isArray(ids) ? new Set(ids) : new Set<string>()
-    const allInstances = await getDiscoveredInstancesByIds(selectedIds)
-    if (allInstances.length === 0) return { success: true, imported: 0 }
-
-    const existingBuilds = await dbHelpers.loadBuildsLight()
-    const existingNames = new Set(existingBuilds.map((build) => build.name.trim().toLowerCase()))
-
-    const importedBuilds: NonNullable<Awaited<ReturnType<typeof importLauncherInstance>>>[] = []
-    let current = 0
-    for (const entry of allInstances) {
-      current++
-      if (existingNames.has(entry.name.trim().toLowerCase())) continue
-      sendImportProgress(current, allInstances.length, "import.phase.preparing", entry.name)
-      const result = await importLauncherInstance(entry)
-      if (result) importedBuilds.push(result)
-      sendImportProgress(current, allInstances.length, "import.phase.preparing", entry.name)
-    }
-
-    if (importedBuilds.length === 0) {
-      return { success: true, imported: 0 }
-    }
-
-    const storedBuilds = await Promise.all(importedBuilds.map(async build => (await storedContentIcons(build))!))
-    await dbHelpers.saveAllBuilds(storedBuilds)
-    return { success: true, imported: importedBuilds.length }
+    const allInstances = (await getDiscoveredInstancesByIds(selectedIds)).filter((entry) => selectedIds.has(entry.id))
+    return runLauncherImport(allInstances)
   })
   registerSettingsHandlers()
 

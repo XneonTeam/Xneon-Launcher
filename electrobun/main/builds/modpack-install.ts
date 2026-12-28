@@ -196,7 +196,7 @@ export async function writeModpackDownload(file: string, bytes: Buffer, hashes: 
   await fs.writeFile(file, bytes, { flag: "wx" })
 }
 
-export async function stageModpackInstall(directory: string, signal?: AbortSignal, beforeApply?: () => void) {
+export async function stageModpackInstall(directory: string, signal?: AbortSignal, beforeApply?: () => void | Promise<void>) {
   await fs.mkdir(directory, { recursive: true })
   const root = await rootPath(directory)
   if (active.has(key(root)) || active.has(key(directory))) throw new Error("Modpack installation is already running")
@@ -370,7 +370,7 @@ export async function stageModpackInstall(directory: string, signal?: AbortSigna
       await fs.writeFile(nextManifest, JSON.stringify(next), { flag: "wx" })
       changes.push({ path: MANIFEST, before: await digest(await safe(root, MANIFEST, true)), after: await digest(nextManifest), source: undefined })
       const journal: Journal = { version: 1, committed: false, changes }
-      beforeApply?.()
+      await beforeApply?.()
       signal?.throwIfAborted()
       if (metadata) {
         if (!persistence) throw new Error("Modpack metadata persistence is unavailable")
