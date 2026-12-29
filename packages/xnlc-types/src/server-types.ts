@@ -17,6 +17,7 @@ export type McServerInfo = {
   javaPath?: string
   autoRestart: boolean
   icon?: string
+  relayNodeId?: string
   relayEnabled: boolean
   onlineMode: boolean
   maxPlayers: number

@@ -70,7 +70,7 @@ export function useMcServers() {
     return () => { off?.(); window.removeEventListener("launcher:agent-updated", imported); window.removeEventListener("cloud:imported", imported) }
   }, [reload, setServers])
 
-  const createServer = useCallback(async (data: { name: string; description?: string; gameVersion: string; modloader?: string; modloaderVersion?: string; port?: number; javaPath?: string; relayEnabled?: boolean; xmx?: number; xms?: number; onlineMode?: boolean; maxPlayers?: number; customJarPath?: string; icon?: string }) => {
+  const createServer = useCallback(async (data: import("@xnlc/types").IpcInvokeMap["mc-server:create"]["args"][0]) => {
     const server = await window.electrobunAPI?.mcServerCreate(data)
     if (server) setServers(prev => [server, ...prev])
     return server

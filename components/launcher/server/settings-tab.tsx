@@ -1,9 +1,12 @@
+import { XnConnectGroup } from "./xn-connect-group"
+import { SettingGroup, serverActionClass } from "./setting-group"
+import { RelayNodeSelect } from "./relay-node-select"
 import { IconX as LauncherCancelIcon } from "@tabler/icons-react"
 import { SERVICE_URLS } from "@xnlc/urls"
 import { CONTENT_ENTER_DELAYED } from "../content-motion"
 import { useState, useCallback, useEffect } from "react"
 import { useTranslation } from "react-i18next"
-import { IconCheck, IconClipboard, IconCoffee, IconCode, IconCpu, IconFolderPlus, IconLoader2, IconServer, IconSettings, IconX, IconGauge } from "@tabler/icons-react"
+import { IconCheck, IconClipboard, IconCoffee, IconCode, IconCpu, IconFolderPlus, IconLoader2, IconServer, IconSettings, IconX } from "@tabler/icons-react"
 import type { McServerInfo, XnConnectState, XnConnectUsage, ServerHostSettings } from "@xnlc/types"
 import type { JavaInstallation } from "@/components/launcher/settings/types"
 import { cn } from "@/lib/utils"
@@ -222,6 +225,7 @@ export function SettingsTab({ server, onServerUpdated }: SettingsTabProps) {
     ? t("settings.java.automatic")
     : detectedJava.find(j => j.path === javaPath)?.label || javaPath.split(/[\\/]/).pop() || javaPath
 
+
   return (
     <div className={`flex min-h-0 flex-1 overflow-hidden rounded-2xl border border-border/70 bg-card p-2 ${CONTENT_ENTER_DELAYED}`}>
     <div data-ui="server-settings-tab-div-1" data-component="settings-tab" className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-2 pr-4 [scrollbar-gutter:stable] [&::-webkit-scrollbar]:w-3 [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-track]:bg-muted/50 [&::-webkit-scrollbar-track]:border [&::-webkit-scrollbar-track]:border-border/70 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:border-[3px] [&::-webkit-scrollbar-thumb]:border-solid [&::-webkit-scrollbar-thumb]:border-transparent [&::-webkit-scrollbar-thumb]:bg-muted-foreground/40 [&::-webkit-scrollbar-thumb]:bg-clip-padding [&::-webkit-scrollbar-thumb:hover]:bg-primary">
@@ -280,7 +284,7 @@ export function SettingsTab({ server, onServerUpdated }: SettingsTabProps) {
           {!remote && <button data-ui="server-settings-tab-button-2"
             type="button"
             onClick={handlePickJavaFile}
-            className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-muted/20 px-4 py-2.5 text-sm text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
+            className={serverActionClass}
           >
             <IconFolderPlus className="h-4 w-4" strokeWidth={1.75} />
             {t("servers.settings.file")}
@@ -342,41 +346,19 @@ export function SettingsTab({ server, onServerUpdated }: SettingsTabProps) {
       </SettingGroup>
 
       {/* XN Connect Relay */}
-      <SettingGroup
-        card
-        label={(
-          <span data-ui="server-settings-tab-span-8" className="flex items-center gap-2">
-            <XnConnectLogo className="w-5 h-5 text-primary" />
-            XN Connect
-          </span>
+      <XnConnectGroup usage={usage} relayEnabled={relayEnabled} disabled={relayToggling || !canEdit}
+        onChange={() => void handleToggleRelay()}>
+        {relayEnabled && !remote && (
+          <RelayNodeSelect
+            value={server.relayNodeId}
+            disabled={saving || !canEdit}
+            showHint={serverIsLive}
+            refreshKey={server.id + relayState.status}
+            onChange={id => void save({ relayNodeId: id || null })}
+          />
         )}
-        action={usage && (
-          <div data-ui="server-settings-tab-div-7"
-            className={cn(
-              "flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border",
-              usage.used >= usage.max
-                ? "border-destructive/30 bg-destructive/10 text-destructive"
-                : "border-border bg-muted/50 text-muted-foreground"
-            )}
-            title={t("servers.settings.xnconnect.usageHint")}
-          >
-            <IconGauge className="w-3.5 h-3.5" strokeWidth={1.75} />
-            <span data-ui="server-settings-tab-span-9" className="font-mono">{usage.used}/{usage.max}</span>
-            <span data-ui="server-settings-tab-span-10">·</span>
-            <span data-ui="server-settings-tab-span-11" className="capitalize">{usage.plan}</span>
-          </div>
-        )}
-      >
-        <div data-ui="server-settings-tab-div-8" className="flex items-center justify-between gap-4">
-          <div className="min-w-0 flex-1">
-              <p data-ui="server-settings-tab-p-1" className="text-sm text-muted-foreground">{t("servers.settings.xnconnect.desc")}</p>
-          </div>
-          <div className="shrink-0">
-            <SettingsSwitch label="XN Connect" checked={relayEnabled} disabled={relayToggling || !canEdit} onCheckedChange={() => void handleToggleRelay()} />
-          </div>
-        </div>
         {relayEnabled && (
-          <div data-ui="server-settings-tab-div-10" className="mt-3 rounded-xl border border-border bg-muted/30 p-4 text-xs text-muted-foreground space-y-2">
+          <div data-ui="server-settings-tab-div-10" className="w-full space-y-3 text-xs text-foreground/80">
             {(relayState.status === "running" ? relayState.publicAddress : tunnelAddress) && (
               <div data-ui="server-settings-tab-div-11" className="flex items-center gap-2">
                 <span data-ui="server-settings-tab-span-12" className="font-mono text-foreground/80">
@@ -436,7 +418,7 @@ export function SettingsTab({ server, onServerUpdated }: SettingsTabProps) {
             </div>
           </div>
         )}
-      </SettingGroup>
+      </XnConnectGroup>
       <SettingGroup card label={(
         <span className="flex items-center gap-2">
           <IconSettings className="w-5 h-5 text-primary" strokeWidth={1.75} />
@@ -624,18 +606,6 @@ export function SettingsTab({ server, onServerUpdated }: SettingsTabProps) {
         </ModalLayer>
       )}
     </div>
-    </div>
-  )
-}
-
-function SettingGroup({ label, action, children, card = false, externalLabel = false }: { label: React.ReactNode; action?: React.ReactNode; children: React.ReactNode; card?: boolean; externalLabel?: boolean }) {
-  return (
-    <div data-ui="server-settings-tab-div-34" data-component="setting-group" className={card && !externalLabel ? "space-y-4 rounded-2xl border border-border/70 bg-card/40 p-5" : "space-y-2"}>
-      <div data-ui="server-settings-tab-div-35" className="flex items-center gap-2">
-        <label data-ui="server-settings-tab-label-3" className="text-sm font-medium text-foreground">{label}</label>
-        {action}
-      </div>
-      {card && externalLabel ? <div className="rounded-2xl border border-border/70 bg-card/40 p-5">{children}</div> : children}
     </div>
   )
 }

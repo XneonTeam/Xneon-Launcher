@@ -1,4 +1,11 @@
 {
+  "servers.node": "Nodo de XN Connect",
+  "servers.nodeAuth": "Inicia sesión en XN Connect para elegir un nodo.",
+  "servers.nodeUnavailable": "Nodo no disponible. Actualiza la lista o usa el modo automático.",
+  "servers.nodeHint": "Se aplica en la próxima conexión de XN Connect.",
+  "servers.modFilter": "Filtro de mods",
+  "servers.requiredHint": "Copiar solo mods de servidor y compartidos.",
+  "servers.clientWarning": "Copiar todos los mods activos. Los de cliente pueden impedir que el servidor arranque.",
   "mods.filters": "Filtros",
   "mods.side.title": "Entorno",
   "mods.side.all": "Todos",

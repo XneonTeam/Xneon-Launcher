@@ -347,6 +347,7 @@ function migrateMcServers() {
   addColumnIfMissing("mc_servers", "description", "description TEXT NOT NULL DEFAULT ''")
   addColumnIfMissing("mc_servers", "javaPath", "javaPath TEXT DEFAULT NULL")
   addColumnIfMissing("mc_servers", "icon", "icon TEXT DEFAULT NULL")
+  addColumnIfMissing("mc_servers", "relayNodeId", "relayNodeId TEXT")
   addColumnIfMissing("mc_servers", "relayEnabled", "relayEnabled INTEGER NOT NULL DEFAULT 0")
   addColumnIfMissing("mc_servers", "onlineMode", "onlineMode INTEGER NOT NULL DEFAULT 1")
   addColumnIfMissing("mc_servers", "maxPlayers", "maxPlayers INTEGER NOT NULL DEFAULT 20")
@@ -418,7 +419,8 @@ export { DEFAULT_SETTINGS }
  * в общих настройках и полноэкранный режим сборки (`fullscreenOverride`,
  * `forceFullscreen`).
  */
-export const SCHEMA_VERSION = 19
+// v20 — выбор ноды XN Connect отдельно для каждого сервера.
+export const SCHEMA_VERSION = 20
 
 function readUserVersion(): number {
   const rows = queryAll<{ user_version?: number }>("PRAGMA user_version")

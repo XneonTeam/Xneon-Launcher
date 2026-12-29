@@ -1,4 +1,11 @@
 {
+  "servers.node": "XN Connect-Knoten",
+  "servers.nodeAuth": "Melde dich bei XN Connect an, um einen Knoten auszuwählen.",
+  "servers.nodeUnavailable": "Knoten nicht verfügbar. Liste aktualisieren oder automatisch auswählen.",
+  "servers.nodeHint": "Gilt ab der nächsten XN Connect-Verbindung.",
+  "servers.modFilter": "Mod-Filter",
+  "servers.requiredHint": "Nur Server-Mods und gemeinsame Mods kopieren.",
+  "servers.clientWarning": "Alle aktiven Mods kopieren. Client-Mods können den Serverstart verhindern.",
   "mods.filters": "Filter",
   "mods.side.title": "Umgebung",
   "mods.side.all": "Alle",

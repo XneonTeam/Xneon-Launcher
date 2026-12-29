@@ -39,7 +39,8 @@ import { copyCustomServerJar, createServerWithFiles, duplicateServerWithFiles } 
 import { getMainTranslator } from "./i18n"
 import { prepareServerRuntime } from "./mc-server-start"
 import { createModpackPathClaims, validateModpackPaths, writeModpackDownload } from "./builds/modpack-install"
-import { resolveSafeIntentFilePath } from "./builds/helpers"
+import { copyBuildMods } from "./mc-server-build-mods"
+import { getBuildIntentPath, resolveSafeIntentFilePath } from "./builds/helpers"
 
 // ── Push-метрики серверов ──────────────────────────────────────────────
 // Renderer раньше опрашивал getMetrics каждые 2 секунды из каждого компонента
@@ -154,6 +155,7 @@ function rowToInfo(row: McServerRow): McServerInfo {
     javaPath: row.javaPath ?? undefined,
     autoRestart: row.autoRestart === 1,
     icon: row.icon ?? undefined,
+    relayNodeId: row.relayNodeId || undefined,
     relayEnabled: row.relayEnabled === 1,
     onlineMode: row.onlineMode !== 0,
     maxPlayers: row.maxPlayers ?? 20,
@@ -311,7 +313,12 @@ export function registerMcServerHandlers() {
     return row ? rowToInfo(row) : null
   })
 
-  registerMcServerHandler("mc-server:create", async (_event, data: { name: string; description?: string; gameVersion: string; modloader?: string; modloaderVersion?: string; port?: number; javaPath?: string; relayEnabled?: boolean; xmx?: number; xms?: number; onlineMode?: boolean; maxPlayers?: number; customJarPath?: string; icon?: string; extraJavaArgs?: string }) => {
+  registerMcServerHandler("mc-server:create", async (_event, data: import("@xnlc/types").IpcInvokeMap["mc-server:create"]["args"][0]) => {
+    const build = data.sourceBuildId ? await dbHelpers.findBuildById(data.sourceBuildId) : null
+    if (data.sourceBuildId && (!build || data.customJarPath || !["fabric", "forge", "neoforge", "quilt"].includes(build.modLoader)
+      || data.gameVersion !== build.version || data.modloader !== build.modLoader || data.modloaderVersion !== (build.loaderVersion || undefined))) {
+      throw new Error("Invalid or outdated server source build")
+    }
     const id = randomUUID()
     const now = new Date().toISOString()
     const server: McServerRow = {
@@ -328,6 +335,7 @@ export function registerMcServerHandlers() {
       javaPath: data.javaPath ?? null,
       autoRestart: 0,
       icon: data.icon ?? null,
+      relayNodeId: data.relayNodeId || null,
       relayEnabled: data.relayEnabled ? 1 : 0,
       onlineMode: data.onlineMode !== false ? 1 : 0,
       maxPlayers: data.maxPlayers ?? 20,
@@ -337,6 +345,10 @@ export function registerMcServerHandlers() {
       source: "local",
     }
     const saved = await createServerWithFiles(server, { store: dbHelpers, directory: getServerDir }, async stage => {
+      if (build) {
+        const root = build.intentPath || getBuildIntentPath(build.name)
+        await copyBuildMods(root, stage, data.includeClientMods === true)
+      }
       if (!data.customJarPath) return
       await copyCustomServerJar(data.customJarPath, stage)
     })
@@ -357,7 +369,7 @@ export function registerMcServerHandlers() {
     // ([group]) обязано быть здесь, иначе назначение/переименование/удаление
     // категории молча теряется: UI обновляется оптимистично, а в БД ничего
     // не пишется, и после перезагрузки серверы снова «Без категории».
-    const allowed = ["name", "gameVersion", "modloader", "modloaderVersion", "port", "xmx", "xms", "extraJavaArgs", "javaPath", "autoRestart", "icon", "relayEnabled", "onlineMode", "maxPlayers", "group"]
+    const allowed = ["name", "gameVersion", "modloader", "modloaderVersion", "port", "xmx", "xms", "extraJavaArgs", "javaPath", "autoRestart", "icon", "relayNodeId", "relayEnabled", "onlineMode", "maxPlayers", "group"]
     const safe: Record<string, unknown> = {}
     for (const [key, value] of Object.entries(update)) {
       if (!allowed.includes(key)) continue

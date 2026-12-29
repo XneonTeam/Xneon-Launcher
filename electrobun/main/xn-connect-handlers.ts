@@ -9,6 +9,8 @@
 import { rpcRegistry } from "../platform/desktop"
 import { dbHelpers } from "../db"
 import { serverManager } from "@xnlc/servers"
+import { apiLoadToken, apiGetNodes, DEFAULT_API_URL } from "./xn-connect/api"
+import { availableNodes, measureNodePing } from "./xn-connect/nodes"
 import { xnConnectManager } from "./xn-connect-manager"
 import { logRuntime, sendToRenderer } from "./runtime"
 import type { XnConnectState } from "@xnlc/types" with { "resolution-mode": "import" }
@@ -44,6 +46,17 @@ rpcRegistry.handle("xn-connect:stop", async (_event, serverId: string) => {
 
 rpcRegistry.handle("xn-connect:status", async (_event, serverId: string) => {
   return xnConnectManager.getState(serverId)
+})
+
+rpcRegistry.handle("xn-connect:nodes", async (_event, nodeId?: string) => {
+  const token = await apiLoadToken()
+  if (!token) return null
+  const nodes = availableNodes(await apiGetNodes(token, DEFAULT_API_URL, true))
+    .filter(node => nodeId === undefined || node.id === nodeId)
+  return Promise.all(nodes.map(async node => ({
+    id: node.id, name: node.name, location: node.location, flag: node.flag,
+    pingMs: await measureNodePing(node),
+  })))
 })
 
 rpcRegistry.handle("xn-connect:usage", async () => {

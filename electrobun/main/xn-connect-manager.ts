@@ -1,3 +1,5 @@
+import { dbHelpers } from "../db"
+import { selectRelayNodes } from "./xn-connect/nodes"
 import {
   apiValidToken,
   apiLoadToken,
@@ -188,8 +190,9 @@ export class XnConnectManager {
 
       // 3. Load relay nodes
       logRuntime(`[XN-Connect] Loading relay nodes...`)
-      let nodes = await apiGetNodes(token, apiUrl)
-
+      const available = await apiGetNodes(token, apiUrl)
+      const selectedNode = (await dbHelpers.getMcServer(serverId))?.relayNodeId
+      let nodes = selectRelayNodes(available, selectedNode)
       if (nodes.length === 0) {
         logRuntime(`[XN-Connect] No relay nodes from API, using fallback`)
         nodes = [{

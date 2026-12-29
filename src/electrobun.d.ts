@@ -64,4 +64,4 @@ declare global {
   type LauncherNewsEntry = import('@xnlc/types').LauncherNewsEntry
 }
 
-// Серверные датапаки: mcServerDatapacksList/Install/Delete описаны в общем ElectrobunAPI.
+// Ноды xnConnectNodes и серверные датапаки описаны в общем ElectrobunAPI.

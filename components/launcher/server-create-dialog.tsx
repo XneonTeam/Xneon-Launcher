@@ -1,10 +1,11 @@
 import { IconFileCode } from "@tabler/icons-react"
+import { RelayNodeSelect } from "./server/relay-node-select"
 import { SERVICE_URLS } from "@xnlc/urls"
 import { IconPencil, IconPuzzle, IconVersions, IconSettings, IconCoffee, IconCpu, IconUsers, IconTerminal2, IconArrowRight, IconCreditCard } from "@tabler/icons-react"
 import { IconX as LauncherCancelIcon } from "@tabler/icons-react"
 import { useState, useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
-import { IconPlayerPlay, IconServer, IconArrowLeft, IconCheck, IconFolderPlus, IconLoader2, IconShield, IconRouter, IconUpload, IconClipboard, IconExternalLink, IconGauge, IconCamera, IconTrash } from "@tabler/icons-react"
+import { IconPlayerPlay, IconServer, IconArrowLeft, IconCheck, IconFolderPlus, IconLoader2, IconShield, IconRouter, IconUpload, IconClipboard, IconExternalLink, IconCamera, IconTrash } from "@tabler/icons-react"
 import type { XnConnectUsage } from "@xnlc/types"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -15,7 +16,7 @@ import { cn } from "@/lib/utils"
 import { useHomeVersions } from "@/src/hooks/use-home-versions"
 import { useLoaderVersionOptions } from "@/src/hooks/use-loader-version-options"
 import { LoaderIcon } from "./instance/loader-icon"
-import { XnConnectLogo } from "./server/xn-connect-logo"
+import { XnConnectGroup } from "./server/xn-connect-group"
 import { SettingsSwitch } from "./settings/settings-switch"
 import { IconPickerModal } from "./instance/icon-picker-modal"
 import { EntityIcon } from "./instance/entity-icon"
@@ -25,7 +26,7 @@ import { JAVA_ARGS_PRESETS, currentJavaFlagsPlatform, trimJavaArgsForPlatform } 
 interface ServerCreateDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  onCreate: (params: { name: string; description?: string; gameVersion: string; modloader: string; modloaderVersion?: string; port?: number; javaPath?: string; relayEnabled?: boolean; xmx?: number; xms?: number; onlineMode?: boolean; maxPlayers?: number; customJarPath?: string; icon?: string; extraJavaArgs?: string }) => Promise<unknown>
+  onCreate: (params: import("@xnlc/types").IpcInvokeMap["mc-server:create"]["args"][0]) => Promise<unknown>
 }
 
 const MODLOADERS = [
@@ -79,7 +80,21 @@ export function ServerCreateDialog({ open, onOpenChange, onCreate }: ServerCreat
   const [detectedJava, setDetectedJava] = useState<JavaInstallation[]>([])
   const [loadingJava, setLoadingJava] = useState(false)
   const [creating, setCreating] = useState(false)
+  const [builds, setBuilds] = useState<import("@xnlc/types").DbBuildLight[]>([])
+  const [sourceId, setSourceId] = useState("")
+  const [includeClient, setIncludeClient] = useState(false)
+  const [creationError, setCreationError] = useState("")
+  const source = builds.find(b => b.id === sourceId)
+  useEffect(() => {
+    if (!open) return
+    let active = true
+    void window.electrobunAPI?.loadBuildsLight().then(rows => {
+      if (active) setBuilds(rows.filter(b => ["forge", "fabric", "neoforge", "quilt"].includes(b.modLoader)))
+    }).catch(console.error)
+    return () => { active = false }
+  }, [open])
   const [relayEnabled, setRelayEnabled] = useState(false)
+  const [relayNodeId, setRelayNodeId] = useState("")
   const [authing, setAuthing] = useState(false)
   const [authUrl, setAuthUrl] = useState<string | null>(null)
   const [authDone, setAuthDone] = useState(false)
@@ -151,7 +166,7 @@ export function ServerCreateDialog({ open, onOpenChange, onCreate }: ServerCreat
     }
   }, [selectedVersion, spongeSupported, spongeType, modloader])
 
-  const steps = customJarPath ? STEPS_CUSTOM : STEPS_FULL
+  const steps = source ? STEPS_FULL.filter(s => s !== "modloader" && s !== "version") : customJarPath ? STEPS_CUSTOM : STEPS_FULL
   const platform = currentJavaFlagsPlatform()
   const availablePresets = JAVA_ARGS_PRESETS.filter(preset => !preset.platforms || preset.platforms.includes(platform))
   const activePreset = JAVA_ARGS_PRESETS.find(preset => preset.id === argsPreset)
@@ -162,6 +177,9 @@ export function ServerCreateDialog({ open, onOpenChange, onCreate }: ServerCreat
     if (!open) return
     setStep("name")
     setName("")
+    setSourceId("")
+    setIncludeClient(false)
+    setCreationError("")
     setDescription("")
     setIcon("")
     setShowIconPicker(false)
@@ -172,6 +190,7 @@ export function ServerCreateDialog({ open, onOpenChange, onCreate }: ServerCreat
     setJavaPath("auto")
     setCreating(false)
     setRelayEnabled(false)
+    setRelayNodeId("")
     setXmx(2048)
     setXms(1024)
     setExtraJavaArgs("")
@@ -197,9 +216,16 @@ export function ServerCreateDialog({ open, onOpenChange, onCreate }: ServerCreat
 
   useEffect(() => {
     if (!open) return
-    // Tunnel usage counter (used/max/plan) for the XN-Connect step
-    window.electrobunAPI?.xnConnectUsage().then(u => { if (u) setUsage(u) })
-    return window.electrobunAPI?.onXnConnectUsage((u) => setUsage(u))
+    let active = true
+    setUsage(null)
+    const acceptUsage = (u: XnConnectUsage) => {
+      if (!active) return
+      setUsage(u)
+      setAuthDone(true)
+    }
+    void window.electrobunAPI?.xnConnectUsage().then(u => { if (u) acceptUsage(u) }).catch(() => {})
+    const unsubscribe = window.electrobunAPI?.onXnConnectUsage(acceptUsage)
+    return () => { active = false; unsubscribe?.() }
   }, [open])
 
   useEffect(() => {
@@ -298,28 +324,34 @@ export function ServerCreateDialog({ open, onOpenChange, onCreate }: ServerCreat
   }
 
   const handleCreate = async () => {
-    if (!name.trim() || !selectedVersion || creating) return
+    if (!name.trim() || !(source?.version || selectedVersion) || creating) return
+    setCreationError("")
     setCreating(true)
     try {
       const finalLoader = modloader === "sponge" ? spongeType : modloader
       await onCreate({
         description: description.trim(),
         name: name.trim(),
-        gameVersion: selectedVersion,
-        modloader: finalLoader,
-        modloaderVersion: modloaderVersion || undefined,
+        sourceBuildId: source?.id,
+        includeClientMods: !!source && includeClient,
+        gameVersion: source?.version || selectedVersion,
+        modloader: source?.modLoader || finalLoader,
+        modloaderVersion: (source ? source.loaderVersion : modloaderVersion) || undefined,
         port: parseInt(port) || 25565,
         javaPath: javaPath && javaPath !== "auto" ? javaPath : undefined,
         relayEnabled,
+        relayNodeId: relayEnabled && relayNodeId ? relayNodeId : undefined,
         xmx,
         xms,
         extraJavaArgs: extraJavaArgs || undefined,
         onlineMode,
         maxPlayers,
-        customJarPath: customJarPath || undefined,
+        customJarPath: source ? undefined : customJarPath || undefined,
         icon: icon || undefined,
       })
       onOpenChange(false)
+    } catch (error) {
+      setCreationError(String(error))
     } finally {
       setCreating(false)
     }
@@ -342,6 +374,7 @@ export function ServerCreateDialog({ open, onOpenChange, onCreate }: ServerCreat
               {t("servers.addServer")}
             </DialogTitle>
           </DialogHeader>
+          {creationError && <p role="alert" className="text-sm text-destructive">{creationError}</p>}
 
           <div data-ui="server-create-dialog-div-3" className="grid gap-2 px-1" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
             {steps.map((item, index) => {
@@ -380,6 +413,28 @@ export function ServerCreateDialog({ open, onOpenChange, onCreate }: ServerCreat
                 onKeyDown={e => e.key === "Enter" && canNext() && handleNext()}
               />
               <input value={description} onChange={event => setDescription(event.target.value)} placeholder={t("builds.description")} aria-label={t("builds.description")} maxLength={2000} className="w-full rounded-xl border border-border bg-muted/50 px-4 py-3 text-sm text-foreground placeholder:text-muted-foreground outline-none transition-colors focus:border-primary" />
+              {builds.length > 0 && <Select value={sourceId || "none"} onValueChange={id => {
+                const next = builds.find(b => b.id === id)
+                setSourceId(next?.id ?? "")
+                setIcon(next?.icon ?? "")
+                setIncludeClient(false)
+                if (!name.trim() || name === source?.name) setName(next?.name ?? "")
+              }}>
+                <SelectTrigger className="w-full h-[42px] rounded-xl bg-muted/50 border border-border text-foreground text-sm"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none"><span className="flex items-center gap-2"><IconServer className="size-4 shrink-0 text-primary" strokeWidth={1.75} />{t("servers.noBuild")}</span></SelectItem>
+                  {builds.map(b => (
+                    <SelectItem key={b.id} value={b.id}>
+                      <span className="flex items-center gap-2">
+                        {b.icon ? (
+                          <EntityIcon src={b.icon} className="w-4 h-4 rounded-sm text-primary shrink-0" imgClassName="w-4 h-4 rounded-sm object-cover shrink-0" />
+                        ) : null}
+                        {b.name}
+                      </span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>}
             </div>
           )}
 
@@ -680,6 +735,18 @@ export function ServerCreateDialog({ open, onOpenChange, onCreate }: ServerCreat
                   </div>
                 </div>
               </div>
+              {source && (
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                    <IconPuzzle className="size-3.5 shrink-0 text-primary" strokeWidth={1.75} aria-hidden />
+                    {t("servers.modFilter")}
+                  </div>
+                  <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-card px-4 py-2.5">
+                    <span className="text-sm text-foreground">{t(includeClient ? "servers.clientWarning" : "servers.requiredHint")}</span>
+                    <SettingsSwitch label={t("servers.modFilter")} checked={!includeClient} onCheckedChange={enabled => setIncludeClient(!enabled)} />
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -857,73 +924,19 @@ export function ServerCreateDialog({ open, onOpenChange, onCreate }: ServerCreat
           {step === "connect" && (
             <div data-ui="server-create-dialog-div-76" className="flex flex-col gap-4 animate-in fade-in-0 slide-in-from-right-2 duration-200">
 
-              <div data-ui="server-create-dialog-div-78" className="p-4 rounded-xl border border-border bg-card/40">
-                <div data-ui="server-create-dialog-div-79" className="flex items-start gap-3 mb-3">
-                  <div data-ui="server-create-dialog-div-80" className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0">
-                    <XnConnectLogo className="w-5 h-5 text-primary" />
-                  </div>
-                  <div data-ui="server-create-dialog-div-81">
-                    <div data-ui="server-create-dialog-div-82" className="flex items-center gap-2">
-                      <h4 data-ui="server-create-dialog-h4-1" className="text-sm font-semibold text-foreground">XN Connect</h4>
-                      {usage && (
-                        <div data-ui="server-create-dialog-div-83"
-                          className={cn(
-                            "flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border",
-                            usage.used >= usage.max
-                              ? "border-destructive/30 bg-destructive/10 text-destructive"
-                              : "border-border bg-muted/50 text-muted-foreground"
-                          )}
-                          title={t("servers.settings.xnconnect.usageHint")}
-                        >
-                          <IconGauge className="w-3 h-3" strokeWidth={1.75} />
-                          <span data-ui="server-create-dialog-span-18" className="font-mono">{usage.used}/{usage.max}</span>
-                          <span data-ui="server-create-dialog-span-19">·</span>
-                          <span data-ui="server-create-dialog-span-20" className="capitalize">{usage.plan}</span>
-                        </div>
-                      )}
-                    </div>
-                    <p data-ui="server-create-dialog-p-16" className="text-xs text-muted-foreground mt-0.5">{t("servers.create.xnConnectDesc")}</p>
-                  </div>
-                </div>
-
-                <div data-ui="server-create-dialog-div-84" className="space-y-2.5 text-xs text-muted-foreground">
-                  <div data-ui="server-create-dialog-div-85" className="flex items-start gap-2">
-                    <IconRouter className="w-4 h-4 text-primary/60 mt-0.5 flex-shrink-0" strokeWidth={1.5} />
-                    <div data-ui="server-create-dialog-div-86">
-                      <span data-ui="server-create-dialog-span-21" className="font-medium text-foreground">{t("servers.create.xnConnectFeature1")}</span> — {t("servers.create.xnConnectFeature1Desc")}
-                      <span data-ui="server-create-dialog-span-22" className="font-mono text-primary ml-1">connect.xneon.org:PORT</span>
-                    </div>
-                  </div>
-                  <div data-ui="server-create-dialog-div-87" className="flex items-start gap-2">
-                    <IconShield className="w-4 h-4 text-primary/60 mt-0.5 flex-shrink-0" strokeWidth={1.5} />
-                    <div data-ui="server-create-dialog-div-88">
-                      <span data-ui="server-create-dialog-span-23" className="font-medium text-foreground">{t("servers.create.xnConnectFeature2")}</span> — {t("servers.create.xnConnectFeature2Desc")}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div data-ui="server-create-dialog-div-89" className="p-4 rounded-xl border border-border bg-card/40">
-                <div data-ui="server-create-dialog-div-90" className="flex items-center justify-between">
-                  <div data-ui="server-create-dialog-div-91">
-                    <p data-ui="server-create-dialog-p-17" className="text-sm font-medium text-foreground">{t("servers.create.enableXnConnect")}</p>
-                    <p data-ui="server-create-dialog-p-18" className="text-xs text-muted-foreground mt-0.5">{t("servers.create.enableXnConnectDesc")}</p>
-                  </div>
-                  <SettingsSwitch
-                    label={t("servers.create.xnConnect")}
-                    checked={relayEnabled}
-                    onCheckedChange={enabled => {
-                      if (enabled && usage && usage.used >= usage.max) {
-                        setUsageLimitShown(true)
-                        return
-                      }
-                      setUsageLimitShown(false)
-                      setRelayEnabled(enabled)
-                    }}
-                  />
-                </div>
+              <XnConnectGroup usage={usage} relayEnabled={relayEnabled}
+                onChange={enabled => {
+                  if (enabled && usage && usage.used >= usage.max) {
+                    setUsageLimitShown(true)
+                    return
+                  }
+                  setUsageLimitShown(false)
+                  setRelayEnabled(enabled)
+                }}
+              >
                 {relayEnabled && (
-                  <div data-ui="server-create-dialog-div-93" className="mt-3 p-3 rounded-lg bg-primary/5 border border-primary/10">
+                  <div data-ui="server-create-dialog-div-93" className="w-full space-y-3">
+                    {authDone && <RelayNodeSelect value={relayNodeId} onChange={setRelayNodeId} refreshKey="create" />}
                     {authDone ? (
                       <p data-ui="server-create-dialog-p-19" className="text-xs text-success flex items-center gap-1.5">
                         <IconCheck className="w-4 h-4" strokeWidth={1.75} />
@@ -1004,7 +1017,7 @@ export function ServerCreateDialog({ open, onOpenChange, onCreate }: ServerCreat
                     </div>
                   </div>
                 )}
-              </div>
+              </XnConnectGroup>
             </div>
           )}
         </div>
@@ -1052,6 +1065,7 @@ export function ServerCreateDialog({ open, onOpenChange, onCreate }: ServerCreat
           ) : (
             <button data-ui="server-create-dialog-button-19"
               onClick={handleCreate}
+              title={creationError || undefined}
               disabled={!canNext() || creating}
               className={cn(
                 "flex items-center gap-2 px-5 py-2 rounded-xl text-sm font-bold transition-all",

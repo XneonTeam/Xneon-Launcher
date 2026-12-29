@@ -513,13 +513,14 @@ export interface IpcInvokeMap {
   "xn-connect:start": { args: [serverId: string]; return: XnConnectState }
   "xn-connect:stop": { args: [serverId: string]; return: void }
   "xn-connect:status": { args: [serverId: string]; return: XnConnectState }
+  "xn-connect:nodes": { args: [nodeId?: string]; return: { id: string; name: string; location: string; flag: string; pingMs: number | null }[] | null }
   "xn-connect:usage": { args: []; return: XnConnectUsage | null }
 
   // ── MC Server (управление) ──
   "mc-server:list": { args: []; return: McServerInfo[] }
   "mc-server:get": { args: [id: string]; return: McServerInfo | null }
   "mc-server:host-settings": { args: [id: string, command: import("./remote-server-types.js").ServerHostSettingsCommand]; return: import("./remote-server-types.js").ServerHostSettings }
-  "mc-server:create": { args: [data: { name: string; description?: string; gameVersion: string; modloader?: string; modloaderVersion?: string; port?: number; javaPath?: string; relayEnabled?: boolean; xmx?: number; xms?: number; onlineMode?: boolean; maxPlayers?: number; customJarPath?: string; icon?: string; extraJavaArgs?: string }]; return: McServerInfo }
+  "mc-server:create": { args: [data: { relayNodeId?: string; sourceBuildId?: string; includeClientMods?: boolean; name: string; description?: string; gameVersion: string; modloader?: string; modloaderVersion?: string; port?: number; javaPath?: string; relayEnabled?: boolean; xmx?: number; xms?: number; onlineMode?: boolean; maxPlayers?: number; customJarPath?: string; icon?: string; extraJavaArgs?: string }]; return: McServerInfo }
   "mc-server:analyze-jar": { args: [jarPath: string]; return: { minecraftVersion: string | null; loaderId: string | null; loaderLabel: string | null; modId: string | null; mainClass: string | null; error?: string } }
   "mc-server:update": { args: [id: string, update: Record<string, unknown>]; return: void }
   "mc-server:delete": { args: [id: string]; return: void }
@@ -841,6 +842,7 @@ export interface ElectrobunAPIExplicit {
   skinsGetProfile: (accountId?: string) => Promise<McProfile | null>
   skinsDeleteSkin: (accountId?: string) => Promise<boolean>
   skinsSetCape: (capeId: string | null, accountId?: string) => Promise<boolean>
+  xnConnectNodes: (nodeId?: string) => Promise<IpcInvokeMap["xn-connect:nodes"]["return"]>
   xnConnectUsage: () => Promise<XnConnectUsage | null>
   onXnConnectUsage: (callback: (usage: XnConnectUsage) => void) => CleanupFn
 }
@@ -975,7 +977,7 @@ export interface ElectrobunAPIExtra {
   mcServerList: () => Promise<McServerInfo[]>
   mcServerGet: (id: string) => Promise<McServerInfo | null>
   mcServerHostSettings: (id: string, command: import("./remote-server-types.js").ServerHostSettingsCommand) => Promise<import("./remote-server-types.js").ServerHostSettings>
-  mcServerCreate: (data: { name: string; description?: string; gameVersion: string; modloader?: string; modloaderVersion?: string; port?: number; javaPath?: string; relayEnabled?: boolean; xmx?: number; xms?: number; onlineMode?: boolean; maxPlayers?: number; customJarPath?: string; icon?: string; extraJavaArgs?: string }) => Promise<McServerInfo>
+  mcServerCreate: (data: IpcInvokeMap["mc-server:create"]["args"][0]) => Promise<McServerInfo>
   mcServerInstallPack: (params: { source: "modrinth" | "curseforge"; projectSlug?: string; versionId?: string; modId?: number; fileId?: number; name?: string; icon?: string; port?: number; xmx?: number; xms?: number; extraJavaArgs?: string; javaPath?: string; relayEnabled?: boolean; onlineMode?: boolean; maxPlayers?: number }) => Promise<McServerInfo>
   mcServerAnalyzeJar: (jarPath: string) => Promise<{ minecraftVersion: string | null; loaderId: string | null; loaderLabel: string | null; modId: string | null; mainClass: string | null; error?: string }>
   mcServerUpdate: (id: string, update: Record<string, unknown>) => Promise<void>

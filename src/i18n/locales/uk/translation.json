@@ -1,4 +1,11 @@
 {
+  "servers.node": "Вузол XN Connect",
+  "servers.nodeAuth": "Увійдіть у XN Connect, щоб вибрати вузол.",
+  "servers.nodeUnavailable": "Вузол недоступний. Оновіть список або виберіть автоматичний режим.",
+  "servers.nodeHint": "Зміни діятимуть з наступного підключення XN Connect.",
+  "servers.modFilter": "Фільтрація модів",
+  "servers.requiredHint": "Копіювати лише серверні та спільні моди.",
+  "servers.clientWarning": "Копіювати всі активні моди. Клієнтські можуть завадити запуску сервера.",
   "mods.filters": "Фільтри",
   "mods.side.title": "Середовище",
   "mods.side.all": "Усі",

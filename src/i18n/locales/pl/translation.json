@@ -1,4 +1,11 @@
 {
+  "servers.node": "Węzeł XN Connect",
+  "servers.nodeAuth": "Zaloguj się do XN Connect, aby wybrać węzeł.",
+  "servers.nodeUnavailable": "Węzeł niedostępny. Odśwież listę lub wybierz tryb automatyczny.",
+  "servers.nodeHint": "Zmiana zadziała przy następnym połączeniu XN Connect.",
+  "servers.modFilter": "Filtrowanie modów",
+  "servers.requiredHint": "Kopiuj tylko mody serwerowe i wspólne.",
+  "servers.clientWarning": "Kopiuj wszystkie aktywne mody. Mody klienckie mogą uniemożliwić start serwera.",
   "mods.filters": "Filtry",
   "mods.side.title": "Środowisko",
   "mods.side.all": "Wszystkie",

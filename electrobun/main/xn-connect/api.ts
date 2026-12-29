@@ -271,8 +271,9 @@ export async function apiGetAccount(token: string, apiUrl: string): Promise<XnCo
   }
 }
 
-export async function apiGetNodes(token: string, apiUrl: string): Promise<Node[]> {
+export async function apiGetNodes(token: string, apiUrl: string, throwOnError = false): Promise<Node[]> {
   const res = await httpRequest("GET", `${apiUrl}/api/v1/nodes/available`, token, null)
+  if (res.status !== 200 && throwOnError) throw new Error(`XN Connect nodes: HTTP ${res.status}`)
   if (res.status !== 200) return []
   return splitObjects<Node>(res.body, "node")
 }
