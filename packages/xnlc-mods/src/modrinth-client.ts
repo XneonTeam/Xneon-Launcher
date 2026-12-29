@@ -143,8 +143,6 @@ export async function modrinthSearch(
 
 /** Размер страницы версий Modrinth (максимум, который принимает API). */
 const MR_VERSIONS_PAGE_SIZE = 100;
-/** Предохранитель от бесконечной пагинации: 10 страниц по 100 версий. */
-const MR_VERSIONS_MAX = 1000;
 
 /**
  * Все версии проекта.
@@ -156,14 +154,20 @@ const MR_VERSIONS_MAX = 1000;
  */
 async function fetchAllMrProjectVersions(slug: string): Promise<any[]> {
   const all: any[] = [];
-  while (all.length < MR_VERSIONS_MAX) {
+  const seen = new Set<string>();
+  for (let offset = 0; ; offset += MR_VERSIONS_PAGE_SIZE) {
     const page = (await mrFetch(
-      `/project/${slug}/version?limit=${MR_VERSIONS_PAGE_SIZE}&offset=${all.length}`,
+      `/project/${slug}/version?limit=${MR_VERSIONS_PAGE_SIZE}&offset=${offset}`,
     )) as any[];
     const batch = Array.isArray(page) ? page : [];
-    all.push(...batch);
-    // Неполная страница означает конец списка.
-    if (batch.length < MR_VERSIONS_PAGE_SIZE) break;
+    const previousSize = seen.size;
+    for (const version of batch) {
+      if (!version?.id || seen.has(version.id)) continue;
+      seen.add(version.id);
+      all.push(version);
+    }
+    // Если сервер игнорирует offset и повторяет страницу, останавливаемся.
+    if (batch.length < MR_VERSIONS_PAGE_SIZE || seen.size === previousSize) break;
   }
   return all;
 }

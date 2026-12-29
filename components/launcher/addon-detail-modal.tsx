@@ -532,7 +532,7 @@ export function AddonDetailModal({
               )}
 
               {displayedModalVersions.length > 0 ? (
-                displayedModalVersions.slice(0, 50).map((ver) => {
+                displayedModalVersions.map((ver) => {
                   const mismatch = versionsLoaderFiltered && activeBuild
                     ? !matchesBuildLoader(ver, activeBuild)
                     : false

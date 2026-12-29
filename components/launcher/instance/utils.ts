@@ -60,6 +60,17 @@ function parseVersionList(gameVersion: string) {
   return gameVersion.split(/[|,/]/).map(item => item.trim()).filter(Boolean)
 }
 
+export function groupModpackVersions<T extends Pick<ModVersion, "gameVersion" | "loaders">>(
+  all: T[], minecraft: string, loader: string,
+) {
+  const byLoader = loader === "all" ? all : all.filter(version =>
+    version.loaders?.some(value => value.trim().toLowerCase() === loader)
+    || (loader === "vanilla" && !version.loaders?.length))
+  const exact = minecraft === "all" ? byLoader : byLoader.filter(version =>
+    parseVersionList(version.gameVersion ?? "").includes(minecraft))
+  return { exact, byLoader, all }
+}
+
 /** Совпадает ли загрузчик версии с загрузчиком сборки (без учёта версии Minecraft) */
 export function matchesBuildLoader(version: ModVersion, build: Build): boolean {
   const buildLoader = (build.modLoader ?? "").toLowerCase().trim()
