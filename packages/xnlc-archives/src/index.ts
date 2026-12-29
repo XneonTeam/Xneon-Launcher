@@ -36,3 +36,5 @@ export { openArchiveReader, readZipDirectory, readEntryChunks, type ArchiveReade
 // воркеров и серверных проверок. @xnlc/parser оставляет только совместимые
 // реэкспорты и координацию сканирования.
 export * from "./minecraft/index.js"
+
+export { detectModSide, type ModSide } from "./minecraft/mod-side-api.js"

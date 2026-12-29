@@ -11,6 +11,7 @@
     "declarationMap": true,
     "sourceMap": true,
     "strict": true,
+    "allowJs": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
@@ -20,6 +21,6 @@
     "noUnusedLocals": false,
     "noUnusedParameters": false
   },
-  "include": ["src/**/*"],
+  "include": ["src/**/*", "src/**/*.mjs"],
   "exclude": ["node_modules", "lib"]
 }
