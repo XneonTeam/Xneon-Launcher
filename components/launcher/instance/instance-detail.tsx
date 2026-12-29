@@ -89,6 +89,8 @@ interface InstanceDetailProps {
   setModSearch: (value: string) => void
   modSource: SearchSource
   setModSource: (value: SearchSource) => void
+  modSide: "all" | "client" | "server"
+  setModSide: (side: "all" | "client" | "server") => void
   modSortBy: ModSort
   setModSortBy: (value: ModSort) => void
   modCategories: SelectedModCategory[]
@@ -141,6 +143,7 @@ export const InstanceDetail = memo(function InstanceDetail(props: InstanceDetail
     setModSearch,
     modSource,
     setModSource,
+    modSide, setModSide,
     modSortBy,
     setModSortBy,
     modCategories,
@@ -941,6 +944,7 @@ export const InstanceDetail = memo(function InstanceDetail(props: InstanceDetail
           setModSearch={setModSearch}
           modSource={modSource}
           setModSource={setModSource}
+          modSide={modSide} setModSide={setModSide}
           modSortBy={modSortBy}
           setModSortBy={setModSortBy}
           modCategories={modCategories}
@@ -982,6 +986,7 @@ export const InstanceDetail = memo(function InstanceDetail(props: InstanceDetail
           setModSearch={setModSearch}
           modSource={modSource}
           setModSource={setModSource}
+          modSide={modSide} setModSide={setModSide}
           modSortBy={modSortBy}
           setModSortBy={setModSortBy}
           modCategories={modCategories}
@@ -1023,6 +1028,7 @@ export const InstanceDetail = memo(function InstanceDetail(props: InstanceDetail
           setModSearch={setModSearch}
           modSource={modSource}
           setModSource={setModSource}
+          modSide={modSide} setModSide={setModSide}
           modSortBy={modSortBy}
           setModSortBy={setModSortBy}
           modCategories={modCategories}

@@ -321,7 +321,14 @@ export async function curseforgeSearch(
       pagination?: { totalCount?: number };
     };
     return {
-      results: (data.data ?? []).map(normalizeCFSearchItem),
+      results: (data.data ?? []).filter(project => {
+        if (!options?.environment) return true;
+        return project.latestFiles?.some((file: { gameVersions?: string[] }) => {
+          const tags = file.gameVersions ?? [];
+          return (!gameVersion || tags.includes(gameVersion))
+            && tags.some(tag => tag.toLowerCase() === options.environment);
+        });
+      }).map(normalizeCFSearchItem),
       totalCount: data.pagination?.totalCount ?? 0,
     };
   } catch (err) {

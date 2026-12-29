@@ -1,7 +1,9 @@
+import clientIcon from "./modrinth-icons/client.svg?raw"
+import serverIcon from "./modrinth-icons/server.svg?raw"
 import { IconX as LauncherCancelIcon } from "@tabler/icons-react"
 import { useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { IconChevronDown, IconChevronRight, IconList, IconSearch } from "@tabler/icons-react"
+import { IconChevronDown, IconChevronRight, IconList, IconSearch, IconAdjustmentsHorizontal } from "@tabler/icons-react"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { ModalTitleIcon } from "@/components/ui/modal-title-icon"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -13,11 +15,13 @@ import type { SelectedModCategory } from "./use-mod-search"
 /** Категория с площадкой-источником: у Modrinth и CurseForge списки объединяются. */
 export type CategoriesDialogCategory = ModCategory & { source?: "modrinth" | "curseforge" }
 
+type ModSide = "all" | "client" | "server"
 export type CategoriesDialogProps = {
   /** Категории, уже отфильтрованные по типу контента (mod / modpack / resourcepack / shader). */
   categories: CategoriesDialogCategory[]
   selected: SelectedModCategory[]
-  onApply: (value: SelectedModCategory[]) => void
+  side?: ModSide
+  onApply: (value: SelectedModCategory[], side: ModSide) => void
   /**
    * Классы кнопки-триггера: у вкладки сборки и у тулбара браузера модпаков свои
    * размеры, поэтому база общая, а высота/скругление приходят снаружи.
@@ -30,14 +34,16 @@ export type CategoriesDialogProps = {
  * модпаков: список категорий приходит снаружи (он зависит от площадки и типа проекта),
  * наружу отдаётся выбранное при нажатии «Искать».
  */
-export function CategoriesDialog({ categories, selected, onApply, triggerClassName }: CategoriesDialogProps) {
+export function CategoriesDialog({ categories, selected, side, onApply, triggerClassName }: CategoriesDialogProps) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<SelectedModCategory[]>(selected)
   /** Свёрнутые группы площадок, чтобы длинный список категорий не растягивался. */
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set())
 
-  const selectedCount = selected.length
+  const [draftSide, setDraftSide] = useState<ModSide>(side ?? "all")
+  const selectedCount = selected.length + Number(!!side && side !== "all")
+  const Icon = side ? IconAdjustmentsHorizontal : IconList
 
   const groups = useMemo(() => {
     const map = new Map<string, CategoriesDialogCategory[]>()
@@ -55,7 +61,10 @@ export function CategoriesDialog({ categories, selected, onApply, triggerClassNa
       open={open}
       onOpenChange={(next) => {
         // При открытии начинаем с уже применённого набора: отмена не должна менять фильтр.
-        if (next) setDraft(selected)
+        if (next) {
+          setDraft(selected)
+          setDraftSide(side ?? "all")
+        }
         setOpen(next)
       }}
     >
@@ -73,17 +82,50 @@ export function CategoriesDialog({ categories, selected, onApply, triggerClassNa
               : "bg-muted text-foreground hover:bg-muted/80",
           )}
         >
-          <IconList className="w-4 h-4" strokeWidth={1.75} />
-          {selectedCount > 0
+          <Icon className="w-4 h-4" strokeWidth={1.75} />
+          {side ? <>{t("mods.filters")}{selectedCount > 0 && ` (${selectedCount})`}</> : selectedCount > 0
             ? t("servers.addons.categoriesCount", { count: selectedCount })
             : t("servers.addons.categories")}
         </button>
       </DialogTrigger>
       <DialogContent data-window="instance-categories-dialog-window-1" className="max-w-md max-h-[70vh] flex flex-col">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><ModalTitleIcon><IconList className="h-4 w-4" strokeWidth={1.75} /></ModalTitleIcon>{t("servers.addons.categoriesTitle")}</DialogTitle>
-          <DialogDescription>{t("servers.addons.categoriesDesc")}</DialogDescription>
+          <DialogTitle className="flex items-center gap-2"><ModalTitleIcon><Icon className="h-4 w-4" strokeWidth={1.75} /></ModalTitleIcon>{t(side ? "mods.filters" : "servers.addons.categoriesTitle")}</DialogTitle>
+          <DialogDescription className={side ? "sr-only" : undefined}>{t("servers.addons.categoriesDesc")}</DialogDescription>
         </DialogHeader>
+        {side && (
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-semibold">{t("mods.side.title")}</legend>
+            <div className="grid w-full grid-cols-3 gap-0.5 rounded-xl border border-border/50 bg-muted/30 p-1">
+              {(["all", "client", "server"] as const).map(value => (
+                <button
+                  key={value}
+                  type="button"
+                  data-active={draftSide === value}
+                  aria-pressed={draftSide === value}
+                  onClick={() => setDraftSide(value)}
+                  className={cn(
+                    "flex items-center justify-center gap-2 rounded-lg px-2 py-1.5 text-[13px] font-medium transition-none animate-none focus-visible:ring-2 focus-visible:ring-ring",
+                    draftSide === value
+                      ? "bg-primary text-primary-foreground shadow-sm"
+                      : "text-muted-foreground hover:bg-muted/80 hover:text-foreground"
+                  )}
+                >
+                  {value === "all" ? (
+                    <svg aria-hidden className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <circle cx="12" cy="12" r="10" />
+                      <path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10" />
+                    </svg>
+                  ) : (
+                    <span aria-hidden className="size-4 [&_svg]:size-full" dangerouslySetInnerHTML={{ __html: value === "client" ? clientIcon : serverIcon }} />
+                  )}
+                  {t(`mods.side.${value}`)}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        )}
+        {side && <h3 className="text-sm font-semibold">{t("servers.addons.categories")}</h3>}
         <div data-ui="instance-categories-dialog-div-1" data-component="categories-dialog" className="flex flex-col gap-1 overflow-y-auto flex-1 min-h-0 pr-1">
           {categories.length === 0 && (
             <p data-ui="instance-categories-dialog-p-1" className="text-xs text-muted-foreground py-2">{t("servers.addons.noCategories")}</p>
@@ -99,6 +141,7 @@ export function CategoriesDialog({ categories, selected, onApply, triggerClassNa
             return (
               <div data-ui="instance-categories-dialog-div-2" key={key} className="flex flex-col gap-0.5">
                 <button data-ui="instance-categories-dialog-button-2"
+                  aria-expanded={!collapsed}
                   type="button"
                   onClick={() => setCollapsedGroups((prev) => {
                     const next = new Set(prev)
@@ -123,7 +166,7 @@ export function CategoriesDialog({ categories, selected, onApply, triggerClassNa
                   <span data-ui="instance-categories-dialog-span-3" className="rounded-full bg-background border border-border px-2 py-0.5 text-[10px] font-normal text-muted-foreground">{cats.length}</span>
                 </button>
                 {!collapsed && cats.map((cat) => {
-                  const checked = draft.some((c) => c.name === cat.name)
+                  const checked = draft.some((c) => c.name === cat.name && c.source === cat.source)
                   const hasSvg = cat.icon && cat.icon.trimStart().startsWith("<svg")
                   const hasImg = cat.icon && !hasSvg && cat.icon.startsWith("http")
                   return (
@@ -135,7 +178,7 @@ export function CategoriesDialog({ categories, selected, onApply, triggerClassNa
                         checked={checked}
                         onCheckedChange={(value) => {
                           if (value) setDraft((prev) => [...prev, { name: cat.name, source: cat.source }])
-                          else setDraft((prev) => prev.filter((c) => c.name !== cat.name))
+                          else setDraft((prev) => prev.filter((c) => c.name !== cat.name || c.source !== cat.source))
                         }}
                       />
                       {hasSvg && (
@@ -147,7 +190,7 @@ export function CategoriesDialog({ categories, selected, onApply, triggerClassNa
                       {hasImg && (
                         <img data-ui="instance-categories-dialog-img-1" src={cat.icon} alt="" className="w-4 h-4 shrink-0 rounded-sm object-contain" />
                       )}
-                      <span data-ui="instance-categories-dialog-span-5" className="flex-1">{cat.name}</span>
+                      <span data-ui="instance-categories-dialog-span-5" className="flex-1">{side && cat.source === "modrinth" ? cat.name.replace(/-/g, " ").replace(/\b\w/g, c => c.toUpperCase()) : cat.name}</span>
                       {cat.header !== "categories" && cat.header !== "FTB" && (
                         <span data-ui="instance-categories-dialog-span-6" className="text-[10px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded-full">{cat.header}</span>
                       )}
@@ -158,10 +201,10 @@ export function CategoriesDialog({ categories, selected, onApply, triggerClassNa
             )
           })}
         </div>
-        {draft.length > 0 && (
+        {(draft.length > 0 || draftSide !== "all") && (
           <button data-ui="instance-categories-dialog-button-3"
             type="button"
-            onClick={() => setDraft([])}
+            onClick={() => { setDraft([]); setDraftSide("all") }}
             className="text-xs text-muted-foreground hover:text-foreground transition-colors mt-1"
           >
             {t("buildDetail.resetAll")}
@@ -178,7 +221,7 @@ export function CategoriesDialog({ categories, selected, onApply, triggerClassNa
           <button data-ui="instance-categories-dialog-button-5"
             type="button"
             onClick={() => {
-              onApply(draft)
+              onApply(draft, draftSide)
               setOpen(false)
             }}
             className="flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90 transition-colors"

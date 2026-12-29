@@ -4,8 +4,9 @@ import type { Source, SearchSource, ModSort, ContentType, ModalTab, ModSearchRes
 import type { ModLoaderFilter, ModCategory } from "@xnlc/types"
 import { dataCache, STALE_SEARCH_MS, MOD_SEARCH_CACHE_TTL } from "@/lib/swr"
 import { SORT_OPTIONS_BY_SOURCE } from "./sort-options"
-import { groupVersionsByCompatibility, isProjectCompatibleWithBuild } from "./utils"
+import { groupModpackVersions, groupVersionsByCompatibility, isProjectCompatibleWithBuild } from "./utils"
 import { normalizeContentIdentity } from "./instance-content-tab"
+import { combinedModResults } from "./mod-search-results"
 import type { ProjectKind } from "@/lib/project-links"
 
 export type SelectedModCategory = { name: string; source?: "modrinth" | "curseforge" }
@@ -52,13 +53,16 @@ function mergeSortedResults(a: ModSearchResult[], b: ModSearchResult[], sortBy: 
   }
 }
 
-export function useModSearch(activeBuild: Build | null, detailTab: DetailTab, view: string, activeBuildId: string | null) {
+export function useModSearch(activeBuild: Build | null, detailTab: DetailTab, view: string, activeBuildId: string | null,
+  selectedVersion: string, selectedModLoader: string) {
   const catalogVisible = view === "detail" && Boolean(activeBuildId) && ["mods", "resourcepacks", "shaders"].includes(detailTab)
   const [modSearch, setModSearch] = useState("")
   const [debouncedSearch, setDebouncedSearch] = useState("")
   const [modLoading, setModLoading] = useState(false)
   const [installingModSlug, setInstallingModSlug] = useState<string | null>(null)
   const [modSource, setModSource] = useState<SearchSource>("modrinth")
+  const [modSide, setModSide] = useState<"all" | "client" | "server">("all")
+  const environment = detailTab === "mods" && modSide !== "all" ? modSide : undefined
   const [modSortBy, setModSortBy] = useState<ModSort>("downloads")
   const [modCategories, setModCategories] = useState<SelectedModCategory[]>([])
   const [modPage, setModPage] = useState(1)
@@ -84,7 +88,8 @@ export function useModSearch(activeBuild: Build | null, detailTab: DetailTab, vi
     if (!allowed.includes(modSortBy)) setModSortBy(allowed[0] ?? "downloads")
   }, [modSource, modSortBy])
 
-  const requireLoaderMatch = detailTab === "mods"
+  const packCatalog = view === "modrinth" || view === "curseforge"
+  const requireLoaderMatch = packCatalog ? selectedModLoader !== "all" : detailTab === "mods"
 
   // Группы совместимости для модального окна: точное совпадение → только загрузчик → все версии
   const modalVersionGroups = useMemo(() => {
@@ -95,13 +100,14 @@ export function useModSearch(activeBuild: Build | null, detailTab: DetailTab, vi
     const source = selectedDetails.source === "modrinth"
       ? projectVersions
       : (selectedDetails.versions ?? [])
+    if (packCatalog) return groupModpackVersions(source, selectedVersion, selectedModLoader)
     return groupVersionsByCompatibility(source, activeBuild, requireLoaderMatch)
-  }, [activeBuild, projectVersions, requireLoaderMatch, selectedDetails])
+  }, [activeBuild, projectVersions, requireLoaderMatch, selectedDetails, packCatalog, selectedVersion, selectedModLoader])
 
   // Показывать ли версии под другие загрузчики (только по явному запросу пользователя)
   const [showAllModalVersions, setShowAllModalVersions] = useState(false)
 
-  useEffect(() => { setShowAllModalVersions(false) }, [selectedDetails?.id, selectedDetails?.projectId, detailTab])
+  useEffect(() => { setShowAllModalVersions(false) }, [selectedDetails?.id, selectedDetails?.projectId, detailTab, selectedVersion, selectedModLoader, view])
 
   const displayedModalVersions = useMemo(() => {
     const { exact, byLoader, all } = modalVersionGroups
@@ -135,26 +141,26 @@ export function useModSearch(activeBuild: Build | null, detailTab: DetailTab, vi
     loader: ModLoaderFilter | undefined, sort: ModSort, page: number,
     cats?: string[],
   ) => {
-    const key = `modrinth:search:${type}:${query ?? ""}:${version ?? ""}:${loader ?? ""}:${sort}:${page}:${(cats ?? []).join(",")}`
+    const key = `modrinth:search:${environment ?? "all"}:${type}:${query ?? ""}:${version ?? ""}:${loader ?? ""}:${sort}:${page}:${(cats ?? []).join(",")}`
     return dataCache.getOrFetch(
       key,
-      () => window.electrobunAPI?.modsModrinthSearch(query, type, version, loader, sort, page, cats) ?? null,
+      () => window.electrobunAPI?.modsModrinthSearch(query, type, version, loader, sort, page, cats, environment) ?? null,
       { ttl: MOD_SEARCH_CACHE_TTL, persist: true },
     )
-  }, [])
+  }, [environment])
 
   const searchCurseforge = useCallback((
     query: string, type: ContentType, version: string | undefined,
     loader: string | undefined, sort: ModSort, page: number,
     cats?: string[],
   ) => {
-    const key = `curseforge:search:${type}:${query ?? ""}:${version ?? ""}:${loader ?? ""}:${sort}:${page}:${(cats ?? []).join(",")}`
+    const key = `curseforge:search:${environment ?? "all"}:${type}:${query ?? ""}:${version ?? ""}:${loader ?? ""}:${sort}:${page}:${(cats ?? []).join(",")}`
     return dataCache.getOrFetch(
       key,
-      () => window.electrobunAPI?.modsCurseforgeSearch(query, type, version, loader, sort, page, cats) ?? null,
+      () => window.electrobunAPI?.modsCurseforgeSearch(query, type, version, loader, sort, page, cats, environment) ?? null,
       { ttl: MOD_SEARCH_CACHE_TTL, persist: true },
     )
-  }, [])
+  }, [environment])
 
   const items = (detailTab === "mods" ? activeBuild?.mods
     : detailTab === "resourcepacks" ? activeBuild?.resourcepacks
@@ -168,13 +174,16 @@ export function useModSearch(activeBuild: Build | null, detailTab: DetailTab, vi
       || index.names.has(normalizeContentIdentity(project.name))
   }, [items])
 
+  const [combinedPages, setCombinedPages] = useState(1)
+  const loadedMods = useRef(new Map<number, ModSearchResult[]>())
   const modTotalPages = useMemo(() => {
+    if (modSource === "both" && detailTab === "mods") return combinedPages
     if (modTotalHits === 0) return 1
     const calculated = Math.ceil(modTotalHits / MODS_PER_PAGE)
     const maxOffsetPages = Math.floor(10000 / MODS_PER_PAGE) + 1
     if (modSource === "both") return calculated
     return Math.min(calculated, maxOffsetPages)
-  }, [modTotalHits, modSource])
+  }, [modTotalHits, modSource, detailTab, combinedPages])
 
   const mrTotalRef = useRef(0)
   const cfTotalRef = useRef(0)
@@ -205,7 +214,9 @@ export function useModSearch(activeBuild: Build | null, detailTab: DetailTab, vi
         const cfPages = cfTotalRef.current > 0 ? Math.ceil(cfTotalRef.current / MODS_PER_PAGE) : 0
         const isFirstPage = pageIndex === 0
         const mrPage = isFirstPage ? 0 : (pageIndex < mrPages ? pageIndex : undefined)
-        const cfPage = isFirstPage ? 0 : (pageIndex >= mrPages ? pageIndex - mrPages : undefined)
+        const cfPage = isFirstPage ? 0 : type === "mod"
+          ? (pageIndex < cfPages ? pageIndex : undefined)
+          : (pageIndex >= mrPages ? pageIndex - mrPages : undefined)
         const [mr, cf] = await Promise.all([
           mrPage !== undefined
             ? searchModrinth(debouncedSearch, type, gameVersion, modLoaderFilter, effectiveSort, mrPage, catsMr)
@@ -214,13 +225,25 @@ export function useModSearch(activeBuild: Build | null, detailTab: DetailTab, vi
             ? searchCurseforge(debouncedSearch, type, gameVersion, modLoaderFilter, effectiveSort, cfPage, catsCf)
             : Promise.resolve(null),
         ])
+        if (version !== searchVersionRef.current) return
         respMrTotal = mr?.totalCount ?? 0
         respCfTotal = cf?.totalCount ?? 0
         if (respMrTotal > 0) mrTotalRef.current = respMrTotal
         if (respCfTotal > 0) cfTotalRef.current = respCfTotal
-        resp = {
-          results: mergeSortedResults(mr?.results ?? [], cf?.results ?? [], effectiveSort).slice(0, MODS_PER_PAGE),
-          totalCount: mrTotalRef.current + cfTotalRef.current,
+        const total = mrTotalRef.current + cfTotalRef.current
+        if (type === "mod") {
+          const projects = [...(mr?.results ?? []), ...(cf?.results ?? [])]
+          loadedMods.current.set(page, activeBuild
+            ? projects.filter(project => isProjectCompatibleWithBuild(project, activeBuild, true))
+            : projects)
+          const { results, duplicates } = combinedModResults(loadedMods.current, page)
+          setCombinedPages(Math.max(1, Math.ceil(Math.max(mrTotalRef.current, cfTotalRef.current) / MODS_PER_PAGE)))
+          resp = { results: mergeSortedResults(results, [], effectiveSort), totalCount: Math.max(0, total - duplicates) }
+        } else {
+          resp = {
+            results: mergeSortedResults(mr?.results ?? [], cf?.results ?? [], effectiveSort).slice(0, MODS_PER_PAGE),
+            totalCount: total,
+          }
         }
       } else if (modSource === "curseforge") {
         resp = await searchCurseforge(debouncedSearch, type, gameVersion, modLoaderFilter, effectiveSort, apiPage, catsCf)
@@ -237,7 +260,7 @@ export function useModSearch(activeBuild: Build | null, detailTab: DetailTab, vi
       if (version !== searchVersionRef.current) return
       const rawResults = resp?.results ?? []
       // Жёстко отсекаем проекты, у которых нет версии под текущую сборку
-      const filteredResults = activeBuild
+      const filteredResults = activeBuild && !(modSource === "both" && type === "mod")
         ? rawResults.filter(project => isProjectCompatibleWithBuild(project, activeBuild, detailTab === "mods"))
         : rawResults
       setDisplayResults(filteredResults)
@@ -263,7 +286,7 @@ export function useModSearch(activeBuild: Build | null, detailTab: DetailTab, vi
       return
     }
     const catsKey = modCategories.map(c => `${c.source ?? "both"}:${c.name}`).join(",")
-    const searchKey = `${debouncedSearch}|${modSource}|${modSortBy}|${catsKey}|${detailTab}|${activeBuildId}`
+    const searchKey = `${environment}|${debouncedSearch}|${modSource}|${modSortBy}|${catsKey}|${detailTab}|${activeBuildId}`
     const changed = lastSearchKeyRef.current !== searchKey
     lastSearchKeyRef.current = searchKey
 
@@ -272,6 +295,8 @@ export function useModSearch(activeBuild: Build | null, detailTab: DetailTab, vi
       setDisplayResults([])
       setModTotalHits(0)
       mrTotalRef.current = 0
+      loadedMods.current.clear()
+      setCombinedPages(1)
       cfTotalRef.current = 0
       ++searchVersionRef.current
     }
@@ -281,7 +306,7 @@ export function useModSearch(activeBuild: Build | null, detailTab: DetailTab, vi
     if (lastRequestKeyRef.current === requestKey) return
     lastRequestKeyRef.current = requestKey
     void refreshPage(targetPage)
-  }, [debouncedSearch, modSource, modSortBy, modCategories, detailTab, view, activeBuildId, modPage, refreshPage, catalogVisible])
+  }, [environment, debouncedSearch, modSource, modSortBy, modCategories, detailTab, view, activeBuildId, modPage, refreshPage, catalogVisible])
 
   useEffect(() => {
     if (!catalogVisible) return
@@ -344,12 +369,12 @@ export function useModSearch(activeBuild: Build | null, detailTab: DetailTab, vi
   }, [])
 
   const closeModal = useCallback(() => { setSelectedDetails(null); setProjectVersions([]) }, [])
-  const resetModSearch = useCallback(() => { setModSearch(""); setModPage(1); setModCategories([]); setDisplayResults([]) }, [])
+  const resetModSearch = useCallback(() => { setModSearch(""); setModPage(1); setModCategories([]); setModSide("all"); setDisplayResults([]) }, [])
 
   return {
     modSearch, setModSearch, modLoading,
     installingModSlug, setInstallingModSlug,
-    modSource, setModSource, modSortBy, setModSortBy,
+    modSide, setModSide, modSource, setModSource, modSortBy, setModSortBy,
     modCategories, setModCategories,
     modPage, setModPage, modTotalHits, modTotalPages,
     categories,

@@ -1,4 +1,9 @@
 {
+  "mods.filters": "Фильтры",
+  "mods.side.title": "Среда",
+  "mods.side.all": "Все",
+  "mods.side.client": "Клиент",
+  "mods.side.server": "Сервер",
   "worlds.datapack.installing": "Установка датапака",
   "worlds.datapack.installed": "Датапак установлен",
   "worlds.datapack.failed": "Не удалось установить датапак",

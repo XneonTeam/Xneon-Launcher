@@ -1,4 +1,9 @@
 {
+  "mods.filters": "Filters",
+  "mods.side.title": "Environment",
+  "mods.side.all": "All",
+  "mods.side.client": "Client",
+  "mods.side.server": "Server",
   "worlds.datapack.installing": "Installing datapack",
   "worlds.datapack.installed": "Datapack installed",
   "worlds.datapack.failed": "Failed to install datapack",

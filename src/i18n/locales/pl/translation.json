@@ -1,4 +1,9 @@
 {
+  "mods.filters": "Filtry",
+  "mods.side.title": "Środowisko",
+  "mods.side.all": "Wszystkie",
+  "mods.side.client": "Klient",
+  "mods.side.server": "Serwer",
   "worlds.datapack.installing": "Instalowanie pakietu danych",
   "worlds.datapack.installed": "Pakiet danych zainstalowany",
   "worlds.datapack.failed": "Nie udało się zainstalować pakietu danych",

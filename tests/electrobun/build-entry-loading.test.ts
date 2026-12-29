@@ -3,6 +3,21 @@ import fs from "node:fs"
 import vm from "node:vm"
 import { transformSync } from "esbuild"
 import { PNG } from "pngjs"
+import { combinedModResults } from "../../components/launcher/instance/mod-search-results"
+
+test("общий поиск предпочитает Modrinth по названию или slug и сохраняет уникальные моды", () => {
+  const mr = { source: "modrinth", id: "1", name: "Example Mod", slug: "example", downloadCount: 1,
+    summary: "", iconUrl: "", categories: [] } as const
+  const cf = { ...mr, source: "curseforge" as const, id: "2", name: "EXAMPLE_MOD", slug: "other", downloadCount: 999 }
+  const unique = { ...cf, id: "3", name: "Example Mod+", slug: "plus" }
+  const pages = new Map([
+    [1, [{ ...mr, categories: [] }, { ...cf, categories: [] }, { ...unique, categories: [] }]],
+    [2, [{ ...cf, categories: [], slug: "example", name: "Different" }]],
+  ])
+  expect(combinedModResults(pages, 1).results.map(p => p.id)).toEqual(["1", "3"])
+  expect(combinedModResults(pages, 2).results).toEqual([])
+  expect(combinedModResults(pages, 1).duplicates).toBe(2)
+})
 
 async function catalogRequests(tab: string) {
   const effects: (()=>void|(()=>void))[]=[]
@@ -11,14 +26,20 @@ async function catalogRequests(tab: string) {
   const module={exports:{} as any}
   const source=fs.readFileSync(new URL("../../components/launcher/instance/use-mod-search.ts",import.meta.url),"utf8")
   const react={useState:(initial:any)=>[typeof initial==="function"?initial():initial,()=>{}],useRef:(current:any)=>({current}),useCallback:(fn:any)=>fn,useMemo:(fn:any)=>fn(),useEffect:(fn:any)=>effects.push(fn)}
-  const api={modsModrinthSearch:async()=>{calls.push("search");return{results:[],totalCount:0}},modsModrinthCategories:async()=>{calls.push("categories");return[]}}
+  const api={
+    modsModrinthSearch:async()=>{calls.push("search");return{results:[],totalCount:0}},
+    modsModrinthCategories:async()=>{calls.push("categories");return[]},
+    modsCurseforgeSearch:async()=>{calls.push("cfSearch");return{results:[],totalCount:0}},
+    modsCurseforgeCategories:async()=>{calls.push("cfCategories");return[]},
+  }
   vm.runInNewContext(transformSync(source,{loader:"ts",format:"cjs"}).code,{
     module,exports:module.exports,window:{electrobunAPI:api},setTimeout,clearTimeout,console,
     require:(name:string)=>{
       if(name==="react")return react
+      if(name==="./mod-search-results")return{combinedModResults}
       if(name==="./constants")return{MODS_PER_PAGE:20}
       if(name==="@/lib/swr")return{dataCache:{getOrFetch:(_key:string,fetcher:Function)=>fetcher()},MOD_SEARCH_CACHE_TTL:600000}
-      if(name==="./sort-options")return{SORT_OPTIONS_BY_SOURCE:{modrinth:["downloads"]}}
+      if(name==="./sort-options")return{SORT_OPTIONS_BY_SOURCE:{both:["downloads"],modrinth:["downloads"]}}
       if(name==="./utils")return{groupVersionsByCompatibility:()=>({exact:[],byLoader:[],all:[]}),isProjectCompatibleWithBuild:()=>true}
       if(name==="./instance-content-tab")return{normalizeContentIdentity:(value:string)=>value}
       throw new Error("Unexpected import "+name)
@@ -39,7 +60,7 @@ test("миры/скриншоты/настройки сборки не подн�
   for(const tab of ["worlds","screenshots","servers","settings"])expect(await catalogRequests(tab)).toEqual([])
 })
 
-test("открытие контентных вкладок сохраняет загрузку поиска и категорий",async()=>{
+test("контентные вкладки по умолчанию загружают поиск и категории только Modrinth",async()=>{
   for(const tab of ["mods","resourcepacks","shaders"])expect((await catalogRequests(tab)).sort()).toEqual(["categories","search"])
 })
 

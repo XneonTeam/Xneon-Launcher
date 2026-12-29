@@ -118,7 +118,7 @@ export function InstancePage({ active = true, rootResetToken }: { active?: boole
   const {
     modSearch, setModSearch, modLoading,
     installingModSlug, setInstallingModSlug,
-    modSource, setModSource, modSortBy, setModSortBy,
+    modSide, setModSide, modSource, setModSource, modSortBy, setModSortBy,
     modCategories, setModCategories,
     modPage, setModPage, modTotalHits, modTotalPages,
     categories,
@@ -128,7 +128,7 @@ export function InstancePage({ active = true, rootResetToken }: { active?: boole
     modalVersionsLoaderFiltered,
     modFileInputRef, openProjectModal, closeModal, resetModSearch, detailsKind,
     isInstalledFn,
-  } = useModSearch(activeBuild, detailTab, view, activeBuildId)
+  } = useModSearch(activeBuild, detailTab, view, activeBuildId, selectedVersion, selectedModLoader)
 
   const {
     importProgress, importError, isCancellingImport, downloadingSlug, cfDownloadingId, ftbDownloadingId,
@@ -431,6 +431,7 @@ export function InstancePage({ active = true, rootResetToken }: { active?: boole
         setModSearch={setModSearch}
         modSource={modSource}
         setModSource={setModSource}
+        modSide={modSide} setModSide={setModSide}
         modSortBy={modSortBy}
         setModSortBy={setModSortBy}
         modCategories={modCategories}

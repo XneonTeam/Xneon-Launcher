@@ -6,7 +6,7 @@ import { memo, useEffect, useMemo, useRef, useState, useDeferredValue, useCallba
 import { useTranslation } from "react-i18next"
 import { useActivityCenter } from "@/src/ActivityCenterContext"
 import { EmptyState } from "@/components/ui/empty-state"
-import { IconSearch, IconUpload, IconTrash, IconRefresh, IconPower, IconCheck, IconDownload, IconArrowRight, IconX, IconRefreshDot, IconLock, IconAlertTriangle, IconPuzzle, IconPhoto, IconSparkles, IconLoader2 } from "@tabler/icons-react"
+import { IconSearch, IconUpload, IconTrash, IconVersions, IconPower, IconCheck, IconDownload, IconArrowRight, IconX, IconRefreshDot, IconLock, IconAlertTriangle, IconPuzzle, IconPhoto, IconSparkles, IconLoader2 } from "@tabler/icons-react"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import rehypeRaw from "rehype-raw"
@@ -78,6 +78,8 @@ interface InstanceContentTabProps {
   setModSearch: (value: string) => void
   modSource: SearchSource
   setModSource: (value: SearchSource) => void
+  modSide: "all" | "client" | "server"
+  setModSide: (side: "all" | "client" | "server") => void
   modSortBy: ModSort
   setModSortBy: (value: ModSort) => void
   modCategories?: SelectedModCategory[]
@@ -116,6 +118,7 @@ export const InstanceContentTab = memo(function InstanceContentTab({
   setModSearch,
   modSource,
   setModSource,
+  modSide, setModSide,
   modSortBy,
   setModSortBy,
   modCategories,
@@ -520,7 +523,6 @@ export const InstanceContentTab = memo(function InstanceContentTab({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {/* Порядок пунктов: Modrinth → CurseForge → обе платформы (и Modrinth по умолчанию). */}
               <SelectItem value="modrinth">
                 <span data-ui="instance-instance-content-tab-span-2" className="flex items-center gap-1.5"><SourceMark source="modrinth" />Modrinth</span>
               </SelectItem>
@@ -549,7 +551,11 @@ export const InstanceContentTab = memo(function InstanceContentTab({
           <CategoriesDialog
             categories={filteredCategories}
             selected={modCategories ?? []}
-            onApply={(value) => setModCategories?.(value)}
+            side={type === "mods" ? modSide : undefined}
+            onApply={(value, side) => {
+              setModCategories?.(value)
+              if (type === "mods") setModSide(side)
+            }}
             triggerClassName="px-4 py-2.5 rounded-xl text-sm"
           />
           <button data-ui="instance-instance-content-tab-button-1"
@@ -727,10 +733,10 @@ export const InstanceContentTab = memo(function InstanceContentTab({
                           }).finally(() => setVersionPickerLoading(false))
                         }}
                         className="rounded-lg border border-border p-2 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary"
-                        aria-label={t("common.refresh")}
-                        title={t("common.refresh")}
+                        aria-label={t("buildDetail.changeVersion")}
+                        title={t("buildDetail.changeVersion")}
                       >
-                        <IconRefresh className="h-4 w-4" strokeWidth={1.75} />
+                        <IconVersions className="h-4 w-4" strokeWidth={1.75} />
                       </button>
                       <DeleteButton data-ui="instance-instance-content-tab-button-7"
                         size="sm"
@@ -1013,18 +1019,12 @@ export const InstanceContentTab = memo(function InstanceContentTab({
                               return <p data-ui="instance-instance-content-tab-p-6" className="text-sm text-muted-foreground">{t("addon.changelog.emptyDescription")}</p>
                             })()}
 
-                            <div data-ui="instance-instance-content-tab-div-44" className="flex items-center gap-3 mt-4">
-                              {ver.files && ver.files.length > 0 && (
-                                <span data-ui="instance-instance-content-tab-span-17" className="text-xs text-muted-foreground">
-                                  {t("addon.filesCount", { count: ver.files.length })}
-                                </span>
-                              )}
-                              {ver.downloadCount !== undefined && (
-                                <span data-ui="instance-instance-content-tab-span-18" className="text-xs text-muted-foreground">
-                                  {t("addon.downloadsCount", { count: ver.downloadCount.toLocaleString() })}
-                                </span>
-                              )}
-                            </div>
+                            {ver.downloadCount !== undefined && (
+                              <div data-ui="instance-instance-content-tab-div-44" className="mt-4 flex items-center gap-1.5 text-xs text-muted-foreground">
+                                <IconDownload className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+                                {t("addon.downloadsCount", { count: ver.downloadCount.toLocaleString() })}
+                              </div>
+                            )}
 
                             {!isCurrent && (
                               <button data-ui="instance-instance-content-tab-button-10"

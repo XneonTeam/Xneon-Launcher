@@ -209,10 +209,11 @@ export function AddonsTab({ server, datapacks = false, canReload = false }: Addo
     query: string, type: ModContentType, version: string | undefined,
     sort: ModSort, page: number, cats?: string[],
   ) => {
-    const key = `modrinth:server-search:${type}:${query ?? ""}:${version ?? ""}:${sort}:${page}:${(cats ?? []).join(",")}`
+    const environment = type === "mod" ? "server" : undefined
+    const key = `modrinth:server-search:${type}:${environment ?? "all"}:${query ?? ""}:${version ?? ""}:${sort}:${page}:${(cats ?? []).join(",")}`
     return dataCache.getOrFetch(
       key,
-      () => window.electrobunAPI?.modsModrinthSearch(query, type, version, undefined, sort, page, cats) ?? null,
+      () => window.electrobunAPI?.modsModrinthSearch(query, type, version, undefined, sort, page, cats, environment) ?? null,
       { ttl: MOD_SEARCH_CACHE_TTL, persist: true },
     )
   }, [])
@@ -221,10 +222,11 @@ export function AddonsTab({ server, datapacks = false, canReload = false }: Addo
     query: string, type: ModContentType, version: string | undefined,
     sort: ModSort, page: number, cats?: string[],
   ) => {
-    const key = `curseforge:server-search:${type}:${query ?? ""}:${version ?? ""}:${sort}:${page}:${(cats ?? []).join(",")}`
+    const environment = type === "mod" ? "server" : undefined
+    const key = `curseforge:server-search:${type}:${environment ?? "all"}:${query ?? ""}:${version ?? ""}:${sort}:${page}:${(cats ?? []).join(",")}`
     return dataCache.getOrFetch(
       key,
-      () => window.electrobunAPI?.modsCurseforgeSearch(query, type, version, undefined, sort, page, cats) ?? null,
+      () => window.electrobunAPI?.modsCurseforgeSearch(query, type, version, undefined, sort, page, cats, environment) ?? null,
       { ttl: MOD_SEARCH_CACHE_TTL, persist: true },
     )
   }, [])
