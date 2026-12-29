@@ -6,6 +6,7 @@ import { IconCheck, IconLoader2, IconSearch, IconChevronDown, IconChevronRight, 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import type { McServerInfo } from "@xnlc/types"
 import { SettingsSwitch } from "../settings/settings-switch"
+import { ResourcePackForm } from "./resource-pack-form"
 
 type PropType = "boolean" | "string" | "integer" | "enum"
 
@@ -245,6 +246,7 @@ export function PropertiesTab({ server, flushRef, onServerUpdated }: PropertiesT
     if (!search.trim()) return PROP_DEFS
     const q = search.toLowerCase()
     return PROP_DEFS.filter(def =>
+      (def.group === "resourcepack" && t("properties.group.resourcepack").toLowerCase().includes(q)) ||
       def.key.toLowerCase().includes(q) ||
       def.description.toLowerCase().includes(q)
     )
@@ -329,7 +331,18 @@ export function PropertiesTab({ server, flushRef, onServerUpdated }: PropertiesT
 
               {isExpanded && (
                 <div data-ui="server-properties-tab-div-8" className="divide-y divide-border">
-                  {defs.map(def => (
+                  {groupKey === "resourcepack" && properties && (
+                    <ResourcePackForm
+                      key={server.id}
+                      properties={properties}
+                      onChange={patch => {
+                        const next = { ...properties, ...patch }
+                        setProperties(next)
+                        scheduleSave(next)
+                      }}
+                    />
+                  )}
+                  {defs.filter(def => groupKey !== "resourcepack" || ["resource-pack-id", "resource-pack-prompt"].includes(def.key)).map(def => (
                     <PropertyRow
                       key={def.key}
                       def={def}
