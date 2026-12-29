@@ -284,7 +284,16 @@ export function registerModsHandlers(): void {
   const categories = (provider: "modrinth" | "curseforge") => {
     const cached = categoryCache.get(provider)
     if (cached && cached.expires > Date.now()) return cached.request
-    const request = loadModsModule().then(mods => provider === "modrinth" ? mods.modrinthGetCategories() : mods.curseforgeGetCategories()).then(items => {
+    const request = loadModsModule().then(async mods => {
+      const load = provider === "modrinth" ? mods.modrinthGetCategories : mods.curseforgeGetCategories
+      // При сетевом сбое оба клиента возвращают пустой список.
+      let items = await load()
+      for (const delay of [750, 2000]) {
+        if (items.length) break
+        await new Promise(resolve => setTimeout(resolve, delay))
+        items = await load()
+      }
+      if (!items.length) categoryCache.delete(provider)
       console.log(`[mods] Loaded ${items.length} ${provider} categories`)
       return items
     }).catch(error => {

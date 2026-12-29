@@ -441,7 +441,7 @@ export async function modrinthCheckUpdates(
 let modrinthCategoriesCache: ModCategory[] | null = null;
 
 export async function modrinthGetCategories(): Promise<ModCategory[]> {
-  if (modrinthCategoriesCache) return modrinthCategoriesCache;
+  if (modrinthCategoriesCache?.length) return modrinthCategoriesCache;
   try {
     const data = (await mrFetch("/tag/category")) as any[];
     const categories: ModCategory[] = [];

@@ -678,7 +678,7 @@ export async function curseforgeGetLatestVersionsByIds(modIds: number[]): Promis
   return result
 }
 
-export async function curseforgeGetCategories(): Promise<ModCategory[]> {  if (cfCategoriesFullCache) return cfCategoriesFullCache;
+export async function curseforgeGetCategories(): Promise<ModCategory[]> {  if (cfCategoriesFullCache?.length) return cfCategoriesFullCache;
   try {
     const data = (await cfFetch("/categories", { gameId: String(CF_GAME_ID_MINECRAFT) })) as {
       data?: Array<{ id: number; name: string; slug: string; classId: number; parentId: number; url: string; iconUrl: string }>;
