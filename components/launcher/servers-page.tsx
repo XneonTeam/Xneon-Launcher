@@ -873,7 +873,7 @@ function ServerListRow({ server, onClick, onDelete, onDuplicate, onAssignGroup, 
         onClick={onClick}
         onContextMenu={handleContextMenu}
       >
-        <div data-ui="servers-page-div-29" className="w-10 h-10 rounded-xl overflow-hidden flex-shrink-0">
+        <div data-ui="servers-page-div-29" className="pointer-events-none w-10 h-10 rounded-xl overflow-hidden flex-shrink-0">
           {server.icon ? (
             <EntityIcon src={server.icon} className="w-full h-full p-1 text-primary" imgClassName="w-full h-full object-cover" />
           ) : (

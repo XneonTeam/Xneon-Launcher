@@ -524,7 +524,7 @@ export const InstanceList = memo(function InstanceList({
                           onContextMenu={e => { e.preventDefault(); e.stopPropagation(); clearDragState(); setBuildContextMenu({ id: build.id, x: e.clientX, y: e.clientY }); setModlistMenuFor(null); setExportMenuFor(null) }}
                         >
                           <div data-ui="instance-instance-list-div-14" className="relative w-full" style={{ paddingBottom: "100%" }}>
-                            <div data-ui="instance-instance-list-div-15" className="absolute inset-0">
+                            <div data-ui="instance-instance-list-div-15" className="pointer-events-none absolute inset-0">
                               {hasImage ? (
                                 <EntityIcon src={build.icon} className="w-full h-full p-[6%] text-primary" imgClassName="w-full h-full object-cover" />
                               ) : (
@@ -627,7 +627,7 @@ export const InstanceList = memo(function InstanceList({
                           onClick={() => { if (!isTrashing) onOpen(build.id) }}
                           onContextMenu={e => { e.preventDefault(); e.stopPropagation(); clearDragState(); setBuildContextMenu({ id: build.id, x: e.clientX, y: e.clientY }); setModlistMenuFor(null); setExportMenuFor(null) }}
                         >
-                          <div data-ui="instance-instance-list-div-26" className="w-10 h-10 rounded-xl overflow-hidden flex-shrink-0">
+                          <div data-ui="instance-instance-list-div-26" className="pointer-events-none w-10 h-10 rounded-xl overflow-hidden flex-shrink-0">
                             {hasImage ? (
                               <EntityIcon src={build.icon} className="w-full h-full p-0.5 text-primary" imgClassName="w-full h-full object-cover" />
                             ) : (

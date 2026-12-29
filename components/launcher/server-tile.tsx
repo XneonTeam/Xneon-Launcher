@@ -64,7 +64,7 @@ export function ServerTile({ server, state, onClick, onStart, onStop, onDelete, 
       >
         {/* Square image area */}
         <div data-ui="server-tile-div-2" className="relative w-full" style={{ paddingBottom: "100%" }}>
-          <div data-ui="server-tile-div-3" className="absolute inset-0">
+          <div data-ui="server-tile-div-3" className="pointer-events-none absolute inset-0">
             {server.icon ? (
               <EntityIcon src={server.icon} className="w-full h-full p-2 text-primary" imgClassName="w-full h-full object-cover" />
             ) : (
