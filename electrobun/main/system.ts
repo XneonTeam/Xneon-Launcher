@@ -54,7 +54,10 @@ async function runLauncherImport(sourceInstances: Awaited<ReturnType<typeof disc
     const importName = uniqueImportedName(entry.name, usedNames)
     usedNames.add(importName.toLowerCase())
     const adjusted = importName === entry.name ? entry : { ...entry, name: importName }
-    sendImportProgress(current, sourceInstances.length, "import.phase.preparing", adjusted.name)
+    sendImportProgress(current, sourceInstances.length, "import.phase.preparing", adjusted.name, {
+      operation: "launcher", source: "local", launcherInstanceId: entry.id,
+      title: importName, iconUrl: entry.icon || "",
+    })
     try {
       const result = await importLauncherInstance(adjusted)
       if (result) importedBuilds.push(result)

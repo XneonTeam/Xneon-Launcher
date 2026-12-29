@@ -39,7 +39,7 @@ export function ImportProgressPanel({ progress, compact = false, error, cancelli
       </div>
       <div className="min-w-0 flex-1">
         <h3 className="truncate text-base font-semibold text-foreground">{progress.title || t("import.loadingBuild")}</h3>
-        <p className="mt-0.5 text-xs text-muted-foreground">{t(`import.operation.${operation}`)}{progress.source && progress.source !== "local" ? ` · ${t(`import.platform.${progress.source}`)}` : ""}</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">{t(`import.operation.${operation}`)}</p>
       </div>
     </div>
 

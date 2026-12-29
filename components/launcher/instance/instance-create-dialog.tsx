@@ -158,7 +158,7 @@ export function InstanceCreateDialog({ open, setOpen, onCreate, onImported, onIm
     if (!selectedImportIds.length) return
     setImporting(true)
     setImportError(null)
-    const selectedNames = filteredImportableInstances.filter(item => selectedImportIds.includes(item.id)).map(item => item.name)
+    const firstSelected = filteredImportableInstances.find(item => selectedImportIds.includes(item.id))
     setImportProgress({
       current: 0,
       total: selectedImportIds.length,
@@ -166,7 +166,9 @@ export function InstanceCreateDialog({ open, setOpen, onCreate, onImported, onIm
       phase: "preparing",
       operation: "launcher",
       source: "local",
-      title: selectedNames[0],
+      title: firstSelected?.name,
+      launcherInstanceId: firstSelected?.id,
+      iconUrl: firstSelected?.icon ?? "",
     })
     try {
       const result = await window.electrobunAPI?.importLauncherInstances(selectedImportIds)
@@ -394,7 +396,15 @@ export function InstanceCreateDialog({ open, setOpen, onCreate, onImported, onIm
                   </div>
 
                   {importing && importProgress && (
-                    <ImportProgressPanel progress={{ ...importProgress, operation: "launcher" }} compact />
+                    <ImportProgressPanel
+                      key={importProgress.launcherInstanceId}
+                      progress={{
+                        ...importProgress,
+                        operation: "launcher",
+                        iconUrl: importableInstances.find(item => item.id === importProgress.launcherInstanceId)?.icon ?? importProgress.iconUrl,
+                      }}
+                      compact
+                    />
                   )}
 
                   {importError && (

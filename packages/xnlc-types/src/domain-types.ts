@@ -465,6 +465,7 @@ export type ImportProgressFile = {
 }
 
 export type ImportProgress = {
+  launcherInstanceId?: string
   messageKey?: string
   messageParams?: Record<string, string | number>
   operation?: "modpack" | "archive" | "launcher" | "update"

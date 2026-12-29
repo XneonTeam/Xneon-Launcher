@@ -122,10 +122,11 @@ export async function importLauncherInstance(instance: LauncherInstance) {
 
     // При повторном импорте старой сборки снимаем только управляемые ссылки.
     if (process.env.XNLC_RESOURCE_DIR) prepareInstanceStorageSync(intentPath)
+    const iconDataUrl = await readIconAsDataUrl(instance.icon)
     const srcRoot = await resolveMcDir(instance.path)
     if (!samePath(srcRoot, intentPath)) {
       // Copy the entire minecraft directory contents into the intent (like Ctrl+C / Ctrl+V).
-      sendImportProgress(0, 100, "import.phase.copying", instance.name, { operation: "launcher", source: "local", title: instance.name, phase: "copying" })
+      sendImportProgress(0, 100, "import.phase.copying", instance.name, { phase: "copying" })
       const copyOptions = instance.source === "xlauncher"
         ? { skipTopLevelNames: XLAUNCHER_SHARED_DIRS, skipSymlinks: true }
         : {}
@@ -146,9 +147,6 @@ export async function importLauncherInstance(instance: LauncherInstance) {
     })))!
 
     sendImportProgress(100, 100, "import.phase.complete", instance.name)
-
-    // Read icon
-    const iconDataUrl = await readIconAsDataUrl(instance.icon)
 
     const sourceNames: Record<string, string> = {
       gdlauncher: "GDLauncher",
