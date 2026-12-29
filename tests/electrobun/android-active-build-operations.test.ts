@@ -33,7 +33,9 @@ const scenario = `
   mock.module("./electrobun/main/shared-game-cache.ts", () => ({ prepareInstanceStorageSync: value => value }))
   mock.module("./electrobun/main/stats.ts", () => ({ notifyStatsUpdated: () => {} }))
   mock.module("./electrobun/main/i18n.ts", () => ({ getMainTranslator: async () => key => key }))
-  mock.module("./electrobun/db/index.ts", () => ({ dbHelpers: { findBuildById: async () => ({ id: "build", name: "Pack", intentPath: directory }), getSetting: async () => undefined } }))
+  const deleted = []
+  let storedName = "Pack"
+  mock.module("./electrobun/db/index.ts", () => ({ dbHelpers: { findBuildById: async () => ({ id: "build", name: storedName, intentPath: directory }), loadBuildsLight: async () => [], deleteBuild: async id => deleted.push(id), getSetting: async () => undefined } }))
   mock.module("./electrobun/main/share/auth.ts", () => ({
     shareConfiguration: async () => ({ url: "https://example.invalid", token: "fixture" }),
     shareRequest: async () => ({ id: "user" }),
@@ -79,6 +81,22 @@ const scenario = `
 
   await assert.rejects(executeShare({ action: "apply", buildId: "build", previewId: "preview" }, () => {}), error => error.code === "RUNNING")
   await unchanged()
+
+  running = false
+  for (const legacy of [false, true]) {
+    storedName = legacy ? "Pack 3" : "Pack 2"
+    if (!legacy) {
+      const renamed = await invoke("build:rename-intent", "Pack", storedName)
+      assert.equal(renamed.success, true)
+      await assert.rejects(fs.access(directory))
+    }
+    const result = await invoke("build:move-intent-to-trash", storedName, { id: "build", name: storedName })
+    assert.equal(result.success, true, result.error)
+    const trashed = path.join(root, "intents", ".trash", result.trashName)
+    assert.equal(await fs.readFile(path.join(trashed, "config.txt"), "utf8"), "original")
+    await fs.rename(trashed, directory)
+  }
+  assert.deepEqual(deleted, ["build", "build"])
 `
 
 test("активная Android-игра блокирует реальные операции сборки, модпака и Share", async () => {

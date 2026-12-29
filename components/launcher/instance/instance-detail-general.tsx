@@ -1,5 +1,5 @@
 import { CONTENT_ENTER_DELAYED } from "../content-motion"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { cn } from "@/lib/utils"
 import { useTranslation } from "react-i18next"
 import { useAlertDialog } from "@/lib/use-alert-dialog"
@@ -44,7 +44,8 @@ interface InstanceDetailGeneralProps {
 export function InstanceDetailGeneral({ activeBuild, updateBuild, renameBuild, onTrash }: InstanceDetailGeneralProps) {
   const { t } = useTranslation()
   const { pushNotification } = useActivityCenter()
-  const savedNameRef = useRef(activeBuild.name)
+  const [nameDraft, setNameDraft] = useState(activeBuild.name)
+  useEffect(() => setNameDraft(activeBuild.name), [activeBuild.id, activeBuild.name])
   const [showIconPicker, setShowIconPicker] = useState(false)
   const { versions: visibleVersions, versionsLoaded } = useHomeVersions(activeBuild.modLoader === "instance" ? "vanilla" : activeBuild.modLoader, activeBuild.version)
   const { loaderVersions, loaderVersionsLoaded, defaultLoaderVersion } = useLoaderVersionOptions(activeBuild.modLoader, activeBuild.version)
@@ -133,15 +134,12 @@ export function InstanceDetailGeneral({ activeBuild, updateBuild, renameBuild, o
   }
 
   const handleNameBlur = async () => {
-    const current = activeBuild.name.trim()
-    const saved = savedNameRef.current
-    if (current === saved) return
+    const current = nameDraft.trim()
+    setNameDraft(current)
+    if (current === activeBuild.name) return
     const result = await renameBuild(activeBuild.id, current)
-    if (result.success) {
-      savedNameRef.current = current
-    } else {
-      // Revert to the last saved name if the folder could not be renamed.
-      updateBuild(activeBuild.id, { name: saved })
+    if (!result.success) {
+      setNameDraft(activeBuild.name)
       showAlert(result.error ?? t("buildDetail.rename.error"))
     }
   }
@@ -237,8 +235,8 @@ export function InstanceDetailGeneral({ activeBuild, updateBuild, renameBuild, o
               <label data-ui="instance-instance-detail-general-label-2" className="mb-1.5 block text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground">{t("builds.name")}</label>
               <input data-ui="instance-instance-detail-general-input-1"
                 type="text"
-                value={activeBuild.name}
-                onChange={e => updateBuild(activeBuild.id, { name: e.target.value })}
+                value={nameDraft}
+                onChange={e => setNameDraft(e.target.value)}
                 onBlur={handleNameBlur}
                 onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLInputElement).blur() }}
                 className="h-10 w-full rounded-xl border border-border bg-muted/40 px-3.5 text-sm text-foreground focus:outline-none focus:border-primary"

@@ -595,8 +595,27 @@ export function registerBuildHandlers() {
     const t = await getMainTranslator()
     try {
       const baseDataRoot = getInstancesRoot()
+      const intents = path.join(baseDataRoot, "intents")
       const safeName = getBuildIntentDirName(dirName)
-      const intentPath = path.join(baseDataRoot, "intents", safeName)
+      let intentPath = path.join(intents, safeName)
+      // Старый редактор менял имя в БД, оставляя каталог по прежнему пути.
+      if (typeof metadata?.id === "string" && !(await fs.stat(intentPath).catch(error => {
+        if (error.code !== "ENOENT") throw error
+        return null
+      }))) {
+        const build = await dbHelpers.findBuildById(metadata.id)
+        if (build?.name === dirName && build.intentPath) {
+          const saved = path.resolve(build.intentPath)
+          const folder = path.basename(saved)
+          if (path.dirname(saved) === intents && !folder.startsWith(".")
+            && !(await dbHelpers.loadBuildsLight()).some(other => other.id !== build.id && (
+              getBuildIntentDirName(other.name).toLowerCase() === folder.toLowerCase()
+              || other.intentPath && path.resolve(other.intentPath).toLowerCase() === saved.toLowerCase()
+            ))) {
+            intentPath = saved
+          }
+        }
+      }
       if (isImportInProgress()) {
         return { success: false, error: t("runtime.build.busy") }
       }
