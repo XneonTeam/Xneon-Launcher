@@ -39,6 +39,24 @@ function baseVersion(partial: Partial<VersionJson> = {}): VersionJson {
 }
 
 describe("LaunchBuilder", () => {
+  test("запускает смешанный профиль Forge без повторов базовых параметров", () => {
+    const dir = gameDir()
+    const version = baseVersion({
+      minecraftArguments: "--username ${auth_player_name} --gameDir ${game_directory} --launchTarget forgeclient",
+      arguments: { jvm: [], game: [
+        "--username", "${auth_player_name}", "--gameDir", "${game_directory}",
+        "--clientId", "client", "--tweakClass", "A", "--tweakClass", "B",
+      ] },
+    })
+    const command = new LaunchBuilder(dir, windows, "testlauncher", "1").build(
+      version, [], auth, { javaPath: "java", javaMajorVersion: 17, memoryMin: "512M", memoryMax: "2G" },
+    )
+    expect(command.slice(command.indexOf(version.mainClass) + 1)).toEqual([
+      "--username", "Steve", "--gameDir", dir, "--launchTarget", "forgeclient",
+      "--clientId", "client", "--tweakClass", "A", "--tweakClass", "B",
+    ])
+  })
+
   test("подставляет выбранный размер окна в аргументы версии", () => {
     const version = baseVersion({
       arguments: {

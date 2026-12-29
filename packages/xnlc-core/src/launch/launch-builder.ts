@@ -195,8 +195,22 @@ export class LaunchBuilder {
       // Размер окна добавляется только когда он известен: в полноэкранном
       // режиме лаунчер не навязывает ни окно, ни разрешение экрана —
       // клиент открывается на весь дисплей сам.
-      args.push(...flattenVersionJsonArguments(versionJson.arguments.game,
-        { has_custom_resolution: Boolean(context.width || context.height) }, this.osInfo));
+      const game = flattenVersionJsonArguments(versionJson.arguments.game,
+        { has_custom_resolution: Boolean(context.width || context.height) }, this.osInfo);
+      // Профиль Forge может содержать полную строку запуска и базовые
+      // аргументы Minecraft одновременно. Сохраняем дополнения и все tweaker'ы.
+      if (args.includes("--gameDir") && game.includes("--gameDir")) {
+        const shared = new Set([
+          "--username", "--version", "--gameDir", "--assetsDir", "--assetIndex",
+          "--uuid", "--accessToken", "--clientId", "--xuid", "--userType", "--versionType",
+        ].filter(key => args.includes(key)));
+        for (let i = 0; i < game.length; i++) {
+          if (shared.has(game[i])) i++;
+          else args.push(game[i]);
+        }
+      } else {
+        args.push(...game);
+      }
     }
 
     const placeholders = this.getPlaceholders(versionJson, auth, context);
