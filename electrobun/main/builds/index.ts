@@ -1,3 +1,4 @@
+import { readModlistIcons } from "./modlist-icons"
 import { watchBuildContent } from "./content-watcher"
 import { embeddedContentIcon, publicContentIcon, publicContentIcons, storedContentIcons } from "./content-icon-assets"
 import { createContentDelta } from "../../../lib/content-delta"
@@ -901,18 +902,21 @@ export function registerBuildHandlers() {
         // Аватары есть только у Modrinth — CurseForge отдаёт лишь имя автора.
         const isModrinth = (m: ModlistRow) => m.source === "modrinth" || /modrinth/i.test(m.iconUrl ?? "")
         const authorNames = [...new Set(mods.filter(m => isModrinth(m) && m.author && !m.author.includes(",")).map(m => m.author!.trim()))]
-        const avatars = await resolveModrinthAvatars(authorNames)
-        const htmlRows = rows.map((row, i) => {
+        const [avatars, icons] = await Promise.all([
+          resolveModrinthAvatars(authorNames),
+          readModlistIcons(getBuildIntentPath(dirName), mods),
+        ])
+        const htmlRows = await Promise.all(rows.map(async (row, i) => {
           const mod = mods[i]
           const fallbackIcon = mod?.source === "modrinth" && mod.projectId
             ? `https://cdn.modrinth.com/data/${mod.projectId}/icon.png`
             : ""
           return {
             ...row,
-            iconUrl: mod?.iconUrl || fallbackIcon,
+            iconUrl: icons[i] || (mod?.iconUrl && await embeddedContentIcon(mod.iconUrl).catch(() => "")) || fallbackIcon,
             authorAvatarUrl: row.author ? avatars.get(row.author.toLowerCase()) : undefined,
           }
-        })
+        }))
         // Иконку сборки кладём прямо в файл: HTML открывают и без сети.
         const buildIcon = build?.icon ? await embeddedContentIcon(build.icon).catch(() => "") : ""
         content = renderModlistPage(label, htmlRows, theme, {

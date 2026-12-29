@@ -683,6 +683,7 @@ export const InstanceList = memo(function InstanceList({
       {exportingId && (
         <InstanceExportModal
           buildName={builds.find(b => b.id === exportingId)?.name ?? ""}
+          buildIcon={builds.find(b => b.id === exportingId)?.icon}
           current={exportProgress?.current ?? null}
           total={exportProgress?.total ?? null}
         />
@@ -692,6 +693,7 @@ export const InstanceList = memo(function InstanceList({
         <BuildExportDialog
           windowId="instance-instance-list-window-2"
           buildName={builds.find(b => b.id === exportDialogFor)?.name ?? ""}
+          buildIcon={builds.find(b => b.id === exportDialogFor)?.icon}
           tab={exportTab}
           onTabChange={setExportTab}
           categories={exportCategoryOptions}

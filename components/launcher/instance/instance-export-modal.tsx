@@ -1,15 +1,17 @@
+import { EntityIcon } from "./entity-icon"
 import { IconLoader2, IconPackageExport } from "@tabler/icons-react"
 import { useTranslation } from "react-i18next"
 import { ModalTitleIcon } from "@/components/ui/modal-title-icon"
 
 interface InstanceExportModalProps {
   buildName: string
+  buildIcon?: string
   current: number | null
   total: number | null
 }
 
 /** Прогресс экспорта сборки: та же карточка, что у окна выбора формата. */
-export function InstanceExportModal({ buildName, current, total }: InstanceExportModalProps) {
+export function InstanceExportModal({ buildName, buildIcon, current, total }: InstanceExportModalProps) {
   const { t } = useTranslation()
   const percent = current !== null && total !== null && total > 0
     ? Math.min(100, Math.round((current / total) * 100))
@@ -19,7 +21,11 @@ export function InstanceExportModal({ buildName, current, total }: InstanceExpor
     <div data-ui="instance-instance-export-modal-div-1" data-component="instance-export-modal" className="launcher-modal-overlay fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
       <div data-ui="instance-instance-export-modal-div-2" className="w-full max-w-[460px] rounded-2xl border border-border bg-card p-5 shadow-2xl">
         <div className="flex min-w-0 items-center gap-2.5">
-          <ModalTitleIcon><IconPackageExport className="h-4 w-4" strokeWidth={1.75} /></ModalTitleIcon>
+          {buildIcon ? (
+              <div className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-primary/10 text-primary">
+                <EntityIcon src={buildIcon} className="size-full p-1" imgClassName="size-full object-cover" />
+              </div>
+            ) : <ModalTitleIcon><IconPackageExport className="h-4 w-4" strokeWidth={1.75} /></ModalTitleIcon>}
           <div className="min-w-0">
             <p className="text-base font-semibold text-foreground">{t("instanceList.exportZip")}</p>
             <p data-ui="instance-instance-export-modal-h3-1" className="mt-0.5 truncate text-xs text-muted-foreground" title={buildName}>{buildName}</p>

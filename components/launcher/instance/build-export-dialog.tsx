@@ -1,3 +1,4 @@
+import { EntityIcon } from "./entity-icon"
 import { useTranslation } from "react-i18next"
 import { IconCategory, IconChevronRight, IconDownload, IconFile, IconFileCode, IconFileText, IconFileZip, IconFolder, IconJson, IconListTree, IconLoader2, IconMusic, IconPackageExport, IconPhoto, IconX } from "@tabler/icons-react"
 import { ModalLayer } from "@/components/ui/modal-layer"
@@ -13,6 +14,7 @@ export type BuildExportTab = "categories" | "folders"
 type BuildExportDialogProps = {
   windowId: string
   buildName: string
+  buildIcon?: string
   tab: BuildExportTab
   onTabChange: (tab: BuildExportTab) => void
   categories: ExportCategoryOption<BuildExportCategory>[]
@@ -75,7 +77,7 @@ function hasBlockedInside(path: string, blocked: ReadonlySet<string>): boolean {
  * `.packignore` и переживает перезапуск.
  */
 export function BuildExportDialog({
-  windowId, buildName, tab, onTabChange, categories, selectedCategories, onCategoriesChange,
+  windowId, buildName, buildIcon, tab, onTabChange, categories, selectedCategories, onCategoriesChange,
   entries, entriesLoading, blocked, onBlockedChange, expanded, onExpandedChange, onClose, onExport,
 }: BuildExportDialogProps) {
   const { t } = useTranslation()
@@ -155,7 +157,11 @@ export function BuildExportDialog({
       <div data-component="build-export-dialog" className="w-full max-w-[460px] rounded-2xl border border-border bg-card p-5 shadow-2xl">
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2.5">
-            <ModalTitleIcon><IconPackageExport className="h-4 w-4" strokeWidth={1.75} /></ModalTitleIcon>
+            {buildIcon ? (
+              <div className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-primary/10 text-primary">
+                <EntityIcon src={buildIcon} className="size-full p-1" imgClassName="size-full object-cover" />
+              </div>
+            ) : <ModalTitleIcon><IconPackageExport className="h-4 w-4" strokeWidth={1.75} /></ModalTitleIcon>}
             <div className="min-w-0">
               <p className="text-base font-semibold text-foreground">{t("instanceList.exportBuild")}</p>
               <p className="mt-0.5 text-xs text-muted-foreground">{t("instanceList.exportBuildDesc", { name: buildName })}</p>
