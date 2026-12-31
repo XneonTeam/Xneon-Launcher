@@ -190,7 +190,7 @@ export function TrashView<T>({
   ) : null
 
   return (
-    <div data-ui="trash-view-div-2" data-component="trash-view" className={`flex-1 space-y-3 ${CONTENT_ENTER_DELAYED}`}>
+    <div data-ui="trash-view-div-2" data-component="trash-view" className={`min-h-0 flex-1 space-y-3 overflow-y-auto pr-1 ${CONTENT_ENTER_DELAYED}`}>
       <div data-ui="trash-view-div-3" className="flex items-center justify-between mb-2">
         <p data-ui="trash-view-p-1" className="text-xs text-muted-foreground">{labels.itemCount(items.length)}</p>
         <DeleteButton data-ui="trash-view-button-2" size="sm" label={labels.purgeAll} onClick={() => { setExtraChecked(confirmExtra?.defaultChecked ?? true); setPurgeOpen(true) }} />
