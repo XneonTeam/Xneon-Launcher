@@ -765,8 +765,9 @@ export function FilesTab({ serverId, canWrite = true, canWriteProperties = true 
                   <button type="button" data-ui="server-files-tab-button-clear-selection"
                     disabled={batchDeleting}
                     onClick={() => setSelectedNames(new Set())}
-                    className="rounded-lg bg-muted px-3 py-1.5 text-xs text-foreground transition-colors hover:bg-muted/80 disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-muted px-3 py-1.5 text-xs text-foreground transition-colors hover:bg-muted/80 disabled:opacity-50"
                   >
+                    <IconX className="w-3.5 h-3.5" />
                     {t("addon.batch.clear")}
                   </button>
                   <DeleteButton data-ui="server-files-tab-button-delete-selected"

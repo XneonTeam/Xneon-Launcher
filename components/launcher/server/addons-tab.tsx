@@ -587,7 +587,7 @@ export function AddonsTab({ server, datapacks = false, canReload = false }: Addo
             </label>
             <span className="text-xs text-muted-foreground">{t("addon.batch.selected", { count: Object.keys(selectedProjects).length })}</span>
             <div className="flex items-center gap-2">
-              <button type="button" disabled={batchInstalling} onClick={() => setSelectedProjects({})} className="rounded-lg bg-muted px-3 py-2 text-xs disabled:opacity-50">{t("addon.batch.clear")}</button>
+              <button type="button" disabled={batchInstalling} onClick={() => setSelectedProjects({})} className="inline-flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-xs disabled:opacity-50"><IconX className="size-4" />{t("addon.batch.clear")}</button>
               {batchInstalling ? <button type="button" onClick={() => { batchGeneration.current++; if (datapacks) cancelAttempt() }} className="flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-xs"><IconX className="size-4 text-primary" />{t("common.cancel")}</button>
                 : <button type="button" disabled={installingSlug !== null} onClick={() => void installSelected()} className="flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-foreground disabled:opacity-50"><IconDownload className="size-4" />{t("addon.batch.install")}</button>}
             </div>
