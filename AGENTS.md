@@ -140,4 +140,4 @@ Android UI и настройки платформы сохранены: `electro
 
 ## Package manager
 
-Bun 1.5.0 uses the workspace definitions and overrides in `package.json`, the scoped registry in `.npmrc`, and the canonical `bun.lock`. Install with `bun install --frozen-lockfile`. Electrobun Extended 2.0.9-beta.54 uses Bun 1.5.0 for the bundled desktop runtime.
+Bun 1.5.0 uses the workspace definitions and overrides in `package.json`, the scoped registry in `.npmrc`, and the canonical `bun.lock`. Install with `bun install --frozen-lockfile`. Electrobun Extended 2.0.9-beta.63 uses Bun 1.5.0 for the bundled desktop runtime.

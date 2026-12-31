@@ -19,7 +19,7 @@ env:
   XNLC_SKIP_LOCAL_DOTENV: '1'
   XNLC_PARSER_LIVE_TESTS: '0'
   CHANNEL: stable
-  ELECTROBUN_DEVKIT_TAG: 'v2.0.9-beta.54'
+  ELECTROBUN_DEVKIT_TAG: 'v2.0.9-beta.63'
 
 defaults:
   run:
@@ -382,7 +382,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           repository: Pocketboardsh-Technologies-inc/electrobun-extended
-          ref: 947cf6997436c639e8e630dc8dadbc7700a57cd6
+          ref: 0e0ccba6a67d4f7c0090be2f6ae33148a0eddf9b
           path: .local-research/electrobun-android
           persist-credentials: false
           submodules: recursive

@@ -20,7 +20,7 @@ env:
   BUN_OPTIONS: --no-env-file
   XNLC_SKIP_LOCAL_DOTENV: '1'
   XNLC_PARSER_LIVE_TESTS: '0'
-  ELECTROBUN_DEVKIT_TAG: 'v2.0.9-beta.54'
+  ELECTROBUN_DEVKIT_TAG: 'v2.0.9-beta.63'
 
 defaults:
   run:

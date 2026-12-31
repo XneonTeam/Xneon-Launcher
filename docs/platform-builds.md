@@ -1,6 +1,6 @@
 # Native production builds
 
-Инструменты разработки используют Bun **1.5.0**, Hutch **0.30.0**, единый форк Electrobun **2.0.9-beta.54** (`Pocketboardsh-Technologies-inc/electrobun-extended`, `main`), React 19. Desktop runtime — Bun **1.5.0**; Android runtime — Bun **1.5.0**.
+Инструменты разработки используют Bun **1.5.0**, Hutch **0.30.0**, единый форк Electrobun **2.0.9-beta.63** (`Pocketboardsh-Technologies-inc/electrobun-extended`, `main`), React 19. Desktop runtime — Bun **1.5.0**; Android runtime — Bun **1.5.0**.
 Сборка выполняется на целевой ОС/архитектуре: renderer/typecheck не заменяют native build.
 
 | Цель | Предпосылки / статус конфигурации |
