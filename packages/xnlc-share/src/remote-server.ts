@@ -70,6 +70,11 @@ export function assertRemoteServerOperation(permissions: ServerPermissions, chan
   if (["get", "status", "logs", "install-state", "get-addresses", "check-eula", "read-properties"].includes(operation)) { if (args.length) throw new ShareError("INPUT", "Unexpected arguments"); return }
   if (["start", "accept-eula"].includes(operation)) { require("start"); if (args.length) throw new ShareError("INPUT", "Unexpected arguments"); return }
   if (["stop", "kill"].includes(operation)) { require("stop"); if (args.length) throw new ShareError("INPUT", "Unexpected arguments"); return }
+  if (operation === "command-paths") {
+    require("console")
+    if (args.length) throw new ShareError("INPUT", "Unexpected arguments")
+    return
+  }
   if (operation === "send-command") {
     require("console")
     if (args.length !== 1 || typeof args[0] !== "string" || !args[0].trim() || args[0].length > 2000 || /[\x00\r\n]/.test(args[0])) throw new ShareError("INPUT", "Invalid console command")

@@ -533,6 +533,7 @@ export interface IpcInvokeMap {
   "mc-server:start": { args: [id: string]; return: void }
   "mc-server:stop": { args: [id: string]; return: void }
   "mc-server:kill": { args: [id: string]; return: void }
+  "mc-server:command-paths": { args: [id: string]; return: string[] }
   "mc-server:send-command": { args: [id: string, command: string]; return: void }
   "mc-server:status": { args: [id: string]; return: McServerState }
   "mc-server:metrics-subscribe": { args: [id: string]; return: void }
@@ -992,6 +993,7 @@ export interface ElectrobunAPIExtra {
   mcServerStart: (id: string) => Promise<void>
   mcServerStop: (id: string) => Promise<void>
   mcServerKill: (id: string) => Promise<void>
+  mcServerCommandPaths: (id: string) => Promise<string[]>
   mcServerSendCommand: (id: string, command: string) => Promise<void>
   mcServerStatus: (id: string) => Promise<McServerState>
   /** Подписка на push-метрики сервера (вместо поллинга из renderer). */

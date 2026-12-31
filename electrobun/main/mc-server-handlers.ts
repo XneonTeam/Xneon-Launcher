@@ -2,6 +2,7 @@ import { APP_USER_AGENT } from "../../lib/app-meta"
 import { CONTENT_URLS } from "@xnlc/urls"
 import type { IpcInvokeMap } from "@xnlc/types"
 import { serverDatapackDirectory, installServerDatapack, deleteServerDatapack, downloadDatapack } from "./server-datapacks"
+import { serverCommandPaths, livePluginCommands, collectHelpLine, forgetHelp } from "./server-command-paths"
 import { registerMcServerHandler } from "./remote-servers/handlers"
 import { getMinecraftResourceRoot } from "./shared-game-cache"
 import { opFailure } from "./errors"
@@ -613,7 +614,10 @@ export function registerMcServerHandlers() {
         serverInfo,
         javaPath,
         serverDir,
-        (line) => sendToRenderer("mc-server:log", { id, line }),
+        (line) => {
+          collectHelpLine(id, line)
+          sendToRenderer("mc-server:log", { id, line })
+        },
         attachServerUptimeTracking(id, serverInfo, (state) => {
           sendToRenderer("mc-server:state-change", { id, state })
           // Туннель поднимаем только когда сервер действительно запустился
@@ -633,6 +637,7 @@ export function registerMcServerHandlers() {
             }
           }
           if (state.status === "stopped" || state.status === "stopping") {
+            forgetHelp(id)
             xnConnectManager.stop(id).catch(() => {})
           }
         }),
@@ -685,6 +690,19 @@ export function registerMcServerHandlers() {
     xnConnectManager.stop(id).catch(() => {})
     await serverManager.kill(id)
     sendToRenderer("mc-server:state-change", { id, state: { status: "stopped" } satisfies McServerState })
+  })
+
+  registerMcServerHandler("mc-server:command-paths", async (_event, id) => {
+    const row = await dbHelpers.getMcServer(id)
+    if (!row) return []
+    const bukkit = ["paper", "spigot", "bukkit", "purpur", "folia"].includes(row.modloader)
+    const [files, live] = await Promise.all([
+      serverCommandPaths(getServerDir(id)).catch(() => []),
+      bukkit && serverManager.isStarted(id)
+        ? livePluginCommands(id, command => serverManager.sendCommand(id, command))
+        : [],
+    ])
+    return [...new Set([...files, ...live])]
   })
 
   registerMcServerHandler("mc-server:send-command", async (_event, id: string, command: string) => {

@@ -483,6 +483,7 @@ installDesktopApi({
   mcServerStart: (id: string) => desktopRpc.invoke('mc-server:start', id) as Promise<void>,
   mcServerStop: (id: string) => desktopRpc.invoke('mc-server:stop', id) as Promise<void>,
   mcServerKill: (id: string) => desktopRpc.invoke('mc-server:kill', id) as Promise<void>,
+  mcServerCommandPaths: (id: string) => desktopRpc.invoke('mc-server:command-paths', id) as Promise<string[]>,
   mcServerSendCommand: (id: string, command: string) => desktopRpc.invoke('mc-server:send-command', id, command) as Promise<void>,
   mcServerStatus: (id: string) => desktopRpc.invoke('mc-server:status', id) as Promise<McServerState>,
   mcServerMetricsSubscribe: (id: string) => desktopRpc.invoke('mc-server:metrics-subscribe', id) as Promise<void>,

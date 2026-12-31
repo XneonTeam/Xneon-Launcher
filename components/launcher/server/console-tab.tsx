@@ -1,3 +1,4 @@
+import { browseHistory, commandSuggestions } from "./console-commands"
 import { CONTENT_ENTER_DELAYED } from "../content-motion"
 import { SERVICE_URLS } from "@xnlc/urls"
 import { useEffect, useRef, useState, useCallback } from "react"
@@ -30,7 +31,27 @@ export function ConsoleTab({ serverId, serverName, logs, isRunning, command, onC
   const [shareState, setShareState] = useState<"idle" | "loading" | "done" | "error">("idle")
 
   const commandHistoryRef = useRef<string[]>([])
-  const historyIndexRef = useRef<number>(-1)
+  const [pluginPaths, setPluginPaths] = useState<string[]>([])
+  useEffect(() => {
+    let cancelled = false
+    setPluginPaths([])
+    if (!isRunning || !canCommand) return
+    window.electrobunAPI?.mcServerCommandPaths?.(serverId).then(paths => {
+      if (!cancelled) setPluginPaths(paths)
+    }).catch(() => {})
+    return () => { cancelled = true }
+  }, [serverId, isRunning, canCommand])
+  const historyIndexRef = useRef(0)
+  const draftRef = useRef("")
+  const [focused, setFocused] = useState(false)
+  const [dismissed, setDismissed] = useState(false)
+  const [cycle, setCycle] = useState<{ items: string[]; index: number } | null>(null)
+  useEffect(() => {
+    commandHistoryRef.current = []
+    historyIndexRef.current = 0
+    draftRef.current = ""
+    setCycle(null)
+  }, [serverId])
 
   // Автоскролл включён — всегда держим низ консоли. Проверять «были ли мы у низа»
   // здесь нельзя: к моменту эффекта контейнер уже вырос на всю новую порцию строк,
@@ -84,38 +105,62 @@ export function ConsoleTab({ serverId, serverName, logs, isRunning, command, onC
     }
   }, [logs])
 
-  const handleKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
+  const matches = cycle?.items ?? commandSuggestions(command, pluginPaths)
+  const start = Math.max(0, (cycle?.index ?? 0) - 4)
+  const showMatches = focused && !dismissed && (command.length > 0 || cycle) && matches.length > 0
+
+  function edit(value: string) {
+    historyIndexRef.current = commandHistoryRef.current.length
+    setCycle(null)
+    setDismissed(false)
+    onCommandChange(value)
+  }
+
+  function send() {
+    const value = command.trim()
+    if (!value) return
+    const history = commandHistoryRef.current
+    if (history.at(-1) !== value) history.push(value)
+    if (history.length > 100) history.shift()
+    historyIndexRef.current = history.length
+    setCycle(null)
+    setDismissed(true)
+    onSendCommand()
+    inputRef.current?.focus()
+  }
+
+  function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.nativeEvent.isComposing || e.altKey || e.metaKey) return
     if (e.key === "Enter") {
       e.preventDefault()
-      if (command.trim()) {
-        commandHistoryRef.current.push(command.trim())
-        if (commandHistoryRef.current.length > 100) commandHistoryRef.current.shift()
-        historyIndexRef.current = commandHistoryRef.current.length
-        onSendCommand()
-      }
-    } else if (e.key === "ArrowUp") {
+      if (!e.repeat) send()
+    } else if (e.key === "Escape" && showMatches) {
       e.preventDefault()
-      const hist = commandHistoryRef.current
-      if (hist.length === 0) return
-      if (historyIndexRef.current <= 0) historyIndexRef.current = hist.length
-      historyIndexRef.current--
-      onCommandChange(hist[historyIndexRef.current] ?? "")
-    } else if (e.key === "ArrowDown") {
+      e.stopPropagation()
+      setCycle(null)
+      setDismissed(true)
+    } else if (e.key === "Tab" && !e.ctrlKey && !dismissed && command.length > 0 && matches.length &&
+      e.currentTarget.selectionStart === command.length && (!e.shiftKey || cycle || command)) {
       e.preventDefault()
-      const hist = commandHistoryRef.current
-      if (hist.length === 0) return
-      historyIndexRef.current++
-      if (historyIndexRef.current >= hist.length) {
-        historyIndexRef.current = hist.length
-        onCommandChange("")
-      } else {
-        onCommandChange(hist[historyIndexRef.current] ?? "")
-      }
+      const index = ((cycle?.index ?? (e.shiftKey ? 0 : -1)) + (e.shiftKey ? -1 : 1) + matches.length) % matches.length
+      historyIndexRef.current = commandHistoryRef.current.length
+      setCycle(matches.length > 1 ? { items: matches, index } : null)
+      onCommandChange(matches[index] + (matches.length === 1 ? " " : ""))
+    } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+      const history = commandHistoryRef.current
+      if (!history.length) return
+      e.preventDefault()
+      const next = browseHistory(history, historyIndexRef.current, draftRef.current, command, e.key === "ArrowUp" ? -1 : 1)
+      historyIndexRef.current = next.cursor
+      draftRef.current = next.draft
+      setCycle(null)
+      setDismissed(false)
+      onCommandChange(next.value)
     } else if (e.key === "l" && e.ctrlKey) {
       e.preventDefault()
       onClearLogs()
     }
-  }, [command, onCommandChange, onSendCommand, onClearLogs])
+  }
 
   const handleContainerClick = useCallback(() => {
     inputRef.current?.focus()
@@ -215,10 +260,27 @@ export function ConsoleTab({ serverId, serverName, logs, isRunning, command, onC
         <div data-ui="server-console-tab-div-9" className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
           <div data-ui="server-console-tab-div-10" className="relative flex-1">
             <IconTerminal2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            {showMatches && (
+              <div className="absolute bottom-full left-0 z-20 mb-2 w-fit max-w-full rounded-xl border border-border bg-card p-1 shadow-xl">
+                {matches.slice(start, start + 5).map((value, i) => (
+                  <button type="button" key={value} tabIndex={-1}
+                    onMouseDown={event => event.preventDefault()}
+                    onClick={() => { edit(value + " "); inputRef.current?.focus() }}
+                    className={cn("flex w-full items-center gap-4 rounded-lg px-3 py-1.5 text-left font-mono text-xs hover:bg-muted",
+                      start + i === (cycle?.index ?? 0) && "bg-primary/10 text-primary")}>
+                    <span className="truncate">{value}</span>
+                    {start + i === (cycle?.index ?? 0) && <kbd className="ml-auto text-[10px]">Tab</kbd>}
+                  </button>
+                ))}
+              </div>
+            )}
             <input data-ui="server-console-tab-input-1"
+              autoComplete="off"
+              onFocus={() => { setFocused(true); setDismissed(false) }}
+              onBlur={() => { setFocused(false); setCycle(null) }}
               data-slot="console-command" ref={inputRef}
               value={command}
-              onChange={e => onCommandChange(e.target.value)}
+              onChange={e => edit(e.target.value)}
               onKeyDown={handleKeyDown}
               placeholder="Enter command..."
               className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-muted/50 border border-border text-foreground text-sm font-mono placeholder:text-muted-foreground focus:outline-none focus:border-primary transition-colors"
@@ -226,7 +288,7 @@ export function ConsoleTab({ serverId, serverName, logs, isRunning, command, onC
             />
           </div>
           <button data-ui="server-console-tab-button-6"
-            onClick={onSendCommand}
+            onClick={send}
             disabled={!command.trim()}
             className="p-2.5 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-[0_0_15px_var(--glow-primary)] active:scale-[0.98]"
           >
