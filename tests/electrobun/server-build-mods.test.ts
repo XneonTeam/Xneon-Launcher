@@ -22,6 +22,40 @@ test("повреждённый архив и JAR без мода различа�
   expect((await detectModSide(zipSync({ "note.txt": Buffer.from("ok") }))).verdict).toBe("NOT_MOD")
 })
 
+test("JAR-обёртка с вложенными Fabric-модулями классифицируется по ним и попадает на сервер", async () => {
+  const nestedJar = (environment: string) => zipSync({
+    "fabric.mod.json": Buffer.from(JSON.stringify({ id: "nested", environment })),
+  })
+  const wrapperJar = (modules: Array<[string, string]>) => {
+    const entry: Record<string, Uint8Array> = {
+      "fabric.mod.json": Buffer.from(JSON.stringify({
+        schemaVersion: 1,
+        id: "wrapper",
+        environment: "*",
+        jars: modules.map(([name]) => ({ file: `META-INF/jars/${name}.jar` })),
+      })),
+    }
+    for (const [name, environment] of modules) entry[`META-INF/jars/${name}.jar`] = nestedJar(environment)
+    return zipSync(entry)
+  }
+
+  const serverCapable = wrapperJar([["server-mod", "*"], ["client-mod", "client"]])
+  expect((await detectModSide(serverCapable)).verdict).toBe("BOTH")
+  const clientOnly = wrapperJar([["client-mod", "client"]])
+  expect((await detectModSide(clientOnly)).verdict).toBe("CLIENT_ONLY")
+
+  const root = await mkdtemp(join(tmpdir(), "xnlc-wrapper-"))
+  try {
+    await mkdir(join(root, "mods"))
+    await writeFile(join(root, "mods", "wrapper.jar"), serverCapable)
+    const stage = join(root, "stage")
+    await copyBuildMods(root, stage, false)
+    expect(await readdir(join(stage, "mods"))).toEqual(["wrapper.jar"])
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 test("сервер получает обязательные или все активные JAR без отключённых файлов", async () => {
   const root = await mkdtemp(join(tmpdir(), "xnlc-copy-"))
   try {

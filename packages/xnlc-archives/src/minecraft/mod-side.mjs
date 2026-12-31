@@ -860,6 +860,29 @@ function decide(a) {
         (nestedServer ? ', server-only: ' + nestedServer : '') + ' (их классы не входят в статистику сторон внешнего jar)');
     }
 
+    // Jar-обёртка (Fabric API, fabric-language-kotlin и т.п.): у внешнего jar нет
+    // собственных entrypoints, ссылок на классы MC и миксинов, только вложенные
+    // Fabric-модули. Сторону определяют сами модули: загрузчик грузит на
+    // dedicated-сервере все, чей environment не "client". Иначе обёртка
+    // оставалась UNCERTAIN и пропадала при отборе модов для сервера.
+    if (nestedFabric.length > 0 && keys.length === 0
+      && s.clientRefs === 0 && s.serverRefs === 0
+      && s.dynClientRefs === 0 && s.dynServerRefs === 0
+      && mixinClientEntries + mixinServerEntries + mixinCommonEntries === 0) {
+      const nestedServerCapable = nestedFabric.filter((x) => {
+        const env = x.fabric.environment || '*';
+        return env === '*' || env === 'server';
+      }).length;
+      if (nestedServerCapable > 0) {
+        reasons.push('jar-обёртка без собственных entrypoints, ссылок на MC и миксинов: ' + nestedServerCapable + ' из ' + nestedFabric.length +
+          ' вложенных Fabric-модулей загружаются и на dedicated-сервере');
+        return { verdict: 'BOTH', confidence: 'medium', reasons, warnings, stats: s };
+      }
+      reasons.push('jar-обёртка без собственных entrypoints, ссылок на MC и миксинов: все ' + nestedFabric.length +
+        ' вложенных Fabric-модулей client-only — на dedicated-сервере мод не загружается');
+      return { verdict: 'CLIENT_ONLY', confidence: 'medium', reasons, warnings, stats: s };
+    }
+
     const serverStaticRefs = Math.max(0, s.serverRefs - s.dynServerRefs);
     const clientStaticRefs = Math.max(0, s.clientRefs - s.dynClientRefs);
     const serverEvidence = refServerEvidence || serverMixinEvidence || serverEps > 0;
