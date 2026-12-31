@@ -1025,6 +1025,24 @@ export function registerMcServerHandlers() {
     fs.writeFileSync(filePath, content, "utf-8")
   })
 
+  registerMcServerHandler("mc-server:fs-upload", async (_event, id: string, relativePath: string, name: string, base64: string) => {
+    if (typeof name !== "string" || !name.trim()) throw new Error("Invalid file name")
+    if (typeof base64 !== "string" || base64.length > 45 * 1024 * 1024 || !/^[A-Za-z0-9+/]*={0,2}$/.test(base64)) throw new Error("File exceeds 32 MiB")
+    const buffer = Buffer.from(base64, "base64")
+    if (buffer.length > 32 * 1024 * 1024) throw new Error("File exceeds 32 MiB")
+    const serverDir = getServerDir(id)
+    const safeName = sanitizeFileName(name)
+    const targetDir = resolveInsideServer(serverDir, relativePath)
+    const targetPath = resolveInsideServer(serverDir, path.join(relativePath || "", safeName))
+    const existing = await fs.promises.stat(targetPath).catch(error => {
+      if (error.code === "ENOENT") return null
+      throw error
+    })
+    if (existing?.isDirectory()) throw new Error("Target is a directory")
+    await fs.promises.mkdir(targetDir, { recursive: true })
+    await fs.promises.writeFile(targetPath, buffer)
+  })
+
   registerMcServerHandler("mc-server:fs-delete", async (_event, id: string, relativePath: string) => {
     const targetPath = resolveInsideServer(getServerDir(id), relativePath)
     if (!fs.existsSync(targetPath)) return

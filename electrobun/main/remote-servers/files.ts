@@ -6,9 +6,10 @@ import { remoteFilePath, ShareError, assertRemoteServerOperation, serverPermissi
 export async function assertRemoteServerPaths(root: string, channel: string, args: unknown[]): Promise<void> {
   const fixed: Record<string, string> = { "mc-server:read-properties": "server.properties", "mc-server:write-properties": "server.properties", "mc-server:update": "server.properties", "mc-server:check-eula": "eula.txt", "mc-server:accept-eula": "eula.txt", "mc-server:get-whitelist": "whitelist.json", "mc-server:add-whitelist": "whitelist.json", "mc-server:remove-whitelist": "whitelist.json", "mc-server:get-ops": "ops.json", "mc-server:add-op": "ops.json", "mc-server:remove-op": "ops.json", "mc-server:get-banned": "banned-players.json", "mc-server:ban-player": "banned-players.json", "mc-server:unban-player": "banned-players.json", "mc-server:get-banned-ips": "banned-ips.json", "mc-server:ban-ip": "banned-ips.json", "mc-server:unban-ip": "banned-ips.json" }
   if (!fixed[channel] && !channel.startsWith("mc-server:fs-") && channel !== "mc-server:resolve-installed") return
-  const paths = [fixed[channel] ?? remoteFilePath(args[0], ["mc-server:fs-list", "mc-server:fs-download", "mc-server:resolve-installed"].includes(channel))]
+  const paths = [fixed[channel] ?? remoteFilePath(args[0], ["mc-server:fs-list", "mc-server:fs-download", "mc-server:fs-upload", "mc-server:resolve-installed"].includes(channel))]
   if (channel === "mc-server:fs-rename") paths.push(remoteFilePath(args[1]))
   if (channel === "mc-server:fs-download") paths.push([paths[0], remoteFilePath(args[2])].filter(Boolean).join("/"))
+  if (channel === "mc-server:fs-upload") paths.push([paths[0], remoteFilePath(args[1])].filter(Boolean).join("/"))
   await fs.mkdir(root, { recursive: true })
   const base = await fs.realpath(root)
   for (const relative of paths) {

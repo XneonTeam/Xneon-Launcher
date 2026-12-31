@@ -9,6 +9,8 @@ test('права сервера независимы; свойства и ост
   for (const channel of ['mc-server:start', 'mc-server:stop', 'mc-server:kill']) assert.throws(() => check(view, channel, []), { code: 'FORBIDDEN' })
   const editor = { ...view, writeFiles: true, readFiles: true, console: true }
   check(editor, 'mc-server:fs-write', ['config/test.yml', 'enabled: true'])
+  check(editor, 'mc-server:fs-upload', ['config', 'test.yml', 'aGVsbG8='])
+  for (const args of [['', 'SERVER.PROPERTIES', 'aGVsbG8='], ['config', 'nested/test.yml', 'aGVsbG8='], ['', 'test.yml', 'not base64!'], ['..', 'test.yml', 'aGVsbG8='], ['', 'test.yml', 'aGVsbG8=', 'extra']]) assert.throws(() => check(editor, 'mc-server:fs-upload', args))
   for (const operation of [['mc-server:fs-write', ['SERVER.PROPERTIES', 'motd=x']], ['mc-server:fs-delete', ['server.properties']], ['mc-server:fs-rename', ['config/test.yml', 'server.properties']], ['mc-server:send-command', ['stop']], ['mc-server:send-command', ['/minecraft:stop']], ['mc-server:write-properties', [{ motd: 'x' }]]]) assert.throws(() => check(editor, ...operation), { code: 'FORBIDDEN' })
   for (const channel of ['mc-server:delete', 'mc-server:export-zip', 'settings:set', 'mc-server:install-pack']) assert.throws(() => check(full, channel, []))
   assert.throws(() => check(full, 'mc-server:fs-download', ['', 'https://cdn.modrinth.com/test.jar', 'nested/server.properties']), { code: 'PATH' })

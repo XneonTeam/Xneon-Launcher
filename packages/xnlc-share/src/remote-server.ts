@@ -100,6 +100,16 @@ export function assertRemoteServerOperation(permissions: ServerPermissions, chan
     if (!operation.startsWith("get-") && (args.length !== 1 || typeof args[0] !== "string" || args[0].length > 100 || /[\x00\r\n]/.test(args[0]))) throw new ShareError("INPUT", "Invalid player")
     return
   }
+  if (operation === "fs-upload") {
+    require("writeFiles")
+    if (args.length !== 3 || typeof args[0] !== "string" || typeof args[1] !== "string" || typeof args[2] !== "string") throw new ShareError("INPUT", "Invalid upload")
+    const directory = remoteFilePath(args[0], true)
+    const filename = remoteFilePath(args[1])
+    if (filename.includes("/")) throw new ShareError("PATH", "Upload filename must be a basename")
+    if ([directory, filename].filter(Boolean).join("/").toLowerCase() === "server.properties") require("properties")
+    if (args[2].length > 45 * 1024 * 1024 || !/^[A-Za-z0-9+/]*={0,2}$/.test(args[2])) throw new ShareError("SIZE", "Uploaded file exceeds 32 MiB")
+    return
+  }
   if (["fs-list", "fs-read", "resolve-installed", "fs-write", "fs-delete", "fs-rename", "fs-mkdir", "fs-download"].includes(operation)) {
     const read = ["fs-list", "fs-read", "resolve-installed"].includes(operation)
     require(read ? "readFiles" : "writeFiles")

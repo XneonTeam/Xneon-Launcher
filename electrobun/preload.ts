@@ -513,6 +513,7 @@ installDesktopApi({
   mcServerFsList: (id: string, relativePath: string) => desktopRpc.invoke('mc-server:fs-list', id, relativePath) as Promise<Array<{ name: string; isDir: boolean; size: number; lastModified: number }>>,
   mcServerFsRead: (id: string, relativePath: string) => desktopRpc.invoke('mc-server:fs-read', id, relativePath) as Promise<string | null>,
   mcServerFsWrite: (id: string, relativePath: string, content: string) => desktopRpc.invoke('mc-server:fs-write', id, relativePath, content) as Promise<void>,
+  mcServerFsUpload: (id: string, relativePath: string, name: string, base64: string) => desktopRpc.invoke('mc-server:fs-upload', id, relativePath, name, base64) as Promise<void>,
   mcServerFsDelete: (id: string, relativePath: string) => desktopRpc.invoke('mc-server:fs-delete', id, relativePath) as Promise<void>,
   mcServerFsRename: (id: string, oldPath: string, newPath: string) => desktopRpc.invoke('mc-server:fs-rename', id, oldPath, newPath) as Promise<void>,
   mcServerFsMkdir: (id: string, relativePath: string) => desktopRpc.invoke('mc-server:fs-mkdir', id, relativePath) as Promise<void>,

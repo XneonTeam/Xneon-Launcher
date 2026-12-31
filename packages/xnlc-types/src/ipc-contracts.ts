@@ -562,6 +562,7 @@ export interface IpcInvokeMap {
   "mc-server:fs-list": { args: [id: string, relativePath: string]; return: McFsEntry[] }
   "mc-server:fs-read": { args: [id: string, relativePath: string]; return: string | null }
   "mc-server:fs-write": { args: [id: string, relativePath: string, content: string]; return: void }
+  "mc-server:fs-upload": { args: [id: string, relativePath: string, name: string, base64: string]; return: void }
   "mc-server:fs-delete": { args: [id: string, relativePath: string]; return: void }
   "mc-server:fs-rename": { args: [id: string, oldPath: string, newPath: string]; return: void }
   "mc-server:fs-mkdir": { args: [id: string, relativePath: string]; return: void }
@@ -1022,6 +1023,7 @@ export interface ElectrobunAPIExtra {
   mcServerFsList: (id: string, relativePath: string) => Promise<McFsEntry[]>
   mcServerFsRead: (id: string, relativePath: string) => Promise<string | null>
   mcServerFsWrite: (id: string, relativePath: string, content: string) => Promise<void>
+  mcServerFsUpload: (id: string, relativePath: string, name: string, base64: string) => Promise<void>
   mcServerFsDelete: (id: string, relativePath: string) => Promise<void>
   mcServerFsRename: (id: string, oldPath: string, newPath: string) => Promise<void>
   mcServerFsMkdir: (id: string, relativePath: string) => Promise<void>

@@ -6,11 +6,13 @@ import {
   IconFolder, IconFile, IconFileCode, IconFileText,
   IconArrowLeft, IconHome, IconRefresh, IconPlus,
   IconPencil, IconTrash, IconCheck, IconX, IconSearch,
-  IconLoader2, IconChevronRight,
+  IconLoader2, IconChevronRight, IconUpload,
 } from "@tabler/icons-react"
 import type { McFsEntry } from "@xnlc/types"
+import { Checkbox } from "@/components/ui/checkbox"
 import { DeleteButton } from "@/components/ui/delete-button"
 import { EmptyState } from "@/components/ui/empty-state"
+import { useConfirmDialog } from "@/lib/use-confirm-dialog"
 import { cn } from "@/lib/utils"
 import Editor from "react-simple-code-editor"
 import Prism from "prismjs"
@@ -139,6 +141,11 @@ export function FilesTab({ serverId, canWrite = true, canWriteProperties = true 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState("")
+  const [uploading, setUploading] = useState(false)
+  const uploadInputRef = useRef<HTMLInputElement>(null)
+  const [selectedNames, setSelectedNames] = useState<Set<string>>(() => new Set())
+  const [batchDeleting, setBatchDeleting] = useState(false)
+  const { ask, dialog: confirmationDialog } = useConfirmDialog()
 
   // Editor tabs
   const [tabs, setTabs] = useState<EditorTab[]>([])
@@ -198,6 +205,19 @@ export function FilesTab({ serverId, canWrite = true, canWriteProperties = true 
   useEffect(() => {
     loadDirectory(currentPath)
   }, [currentPath, loadDirectory])
+
+  useEffect(() => {
+    setSelectedNames(new Set())
+  }, [currentPath])
+
+  useEffect(() => {
+    setSelectedNames(current => {
+      if (!current.size) return current
+      const names = new Set(entries.map(e => e.name))
+      const next = new Set([...current].filter(name => names.has(name)))
+      return next.size === current.size ? current : next
+    })
+  }, [entries])
 
   useEffect(() => {
     if (renamingEntry !== null) {
@@ -335,6 +355,32 @@ export function FilesTab({ serverId, canWrite = true, canWriteProperties = true 
     setCreatingType(null)
   }, [serverId, currentPath, creatingType, creatingName, loadDirectory, canChange])
 
+  const handleUploadFiles = useCallback(async (files: File[]) => {
+    if (!files.length || !canWrite) return
+    setUploading(true)
+    setError(null)
+    const failures: string[] = []
+    try {
+      for (const file of files) {
+        try {
+          const base64 = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader()
+            reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "")
+            reader.onerror = () => reject(reader.error ?? new Error("Failed to read file"))
+            reader.readAsDataURL(file)
+          })
+          await window.electrobunAPI?.mcServerFsUpload(serverId, currentPath, file.name, base64)
+        } catch (err: any) {
+          failures.push(`${file.name}: ${err?.message ?? String(err)}`)
+        }
+      }
+    } finally {
+      await loadDirectory(currentPath)
+      setUploading(false)
+    }
+    if (failures.length) setError(failures.join("; "))
+  }, [serverId, currentPath, canWrite, loadDirectory])
+
   const handleEntryClick = useCallback((entry: McFsEntry) => {
     if (entry.isDir) {
       const newPath = currentPath ? `${currentPath}/${entry.name}` : entry.name
@@ -349,6 +395,56 @@ export function FilesTab({ serverId, canWrite = true, canWriteProperties = true 
     const q = search.toLowerCase()
     return entries.filter(e => e.name.toLowerCase().includes(q))
   }, [entries, search])
+
+  const entryPath = useCallback((name: string) => currentPath ? `${currentPath}/${name}` : name, [currentPath])
+
+  const selectableEntries = useMemo(
+    () => filteredEntries.filter(e => canChange(entryPath(e.name))),
+    [filteredEntries, canChange, entryPath],
+  )
+  const allSelected = selectableEntries.length > 0 && selectableEntries.every(e => selectedNames.has(e.name))
+  const someSelected = selectableEntries.some(e => selectedNames.has(e.name))
+
+  const toggleSelected = useCallback((name: string, checked: boolean) => {
+    setSelectedNames(current => {
+      const next = new Set(current)
+      if (checked) next.add(name)
+      else next.delete(name)
+      return next
+    })
+  }, [])
+
+  const handleDeleteSelected = useCallback(async () => {
+    const selected = entries.filter(e => selectedNames.has(e.name) && canChange(entryPath(e.name)))
+    if (!selected.length || batchDeleting) return
+    if (!(await ask(t("addon.batch.confirmDelete", { count: selected.length })))) return
+    setBatchDeleting(true)
+    setError(null)
+    const failures: string[] = []
+    const deleted = new Set<string>()
+    try {
+      for (const entry of selected) {
+        const filePath = entryPath(entry.name)
+        try {
+          await window.electrobunAPI?.mcServerFsDelete(serverId, filePath)
+          closeTab(filePath)
+          deleted.add(entry.name)
+        } catch (err: any) {
+          failures.push(`${entry.name}: ${err?.message ?? String(err)}`)
+        }
+      }
+    } finally {
+      setSelectedNames(current => {
+        const next = new Set(current)
+        for (const name of deleted) next.delete(name)
+        return next
+      })
+      await loadDirectory(currentPath)
+      setBatchDeleting(false)
+    }
+    if (failures.length) setError(failures.join("; "))
+    setContextMenu(null)
+  }, [entries, selectedNames, canChange, entryPath, batchDeleting, ask, t, serverId, closeTab, loadDirectory, currentPath])
 
   const sortedEntries = useMemo(() => {
     return [...filteredEntries].sort((a, b) => {
@@ -460,6 +556,25 @@ export function FilesTab({ serverId, canWrite = true, canWriteProperties = true 
           </div>
 
           <div data-ui="server-files-tab-div-6" className="flex items-center gap-1 flex-shrink-0">
+            <button data-ui="server-files-tab-button-upload"
+              disabled={!canWrite || uploading}
+              onClick={() => uploadInputRef.current?.click()}
+              className="p-1.5 rounded-lg bg-muted/50 hover:bg-muted text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50"
+              title={t("files.upload")}
+            >
+              {uploading ? <IconLoader2 className="w-4 h-4 animate-spin" /> : <IconUpload className="w-4 h-4" />}
+            </button>
+            <input data-ui="server-files-tab-input-upload"
+              ref={uploadInputRef}
+              type="file"
+              multiple
+              className="hidden"
+              onChange={async e => {
+                const files = Array.from(e.target.files ?? [])
+                e.target.value = ""
+                await handleUploadFiles(files)
+              }}
+            />
             <button data-ui="server-files-tab-button-6"
               disabled={!canWrite}
               onClick={() => { setCreatingType("folder"); setCreatingName("") }}
@@ -533,6 +648,7 @@ export function FilesTab({ serverId, canWrite = true, canWriteProperties = true 
                 const isRenaming = renamingEntry === entry.name
                 const isTabOpen = tabs.some(t => t.path === entryPath)
                 const isActive = activeTab === entryPath
+                const isSelected = selectedNames.has(entry.name)
 
                 return (
                   <div data-ui="server-files-tab-div-13"
@@ -540,14 +656,27 @@ export function FilesTab({ serverId, canWrite = true, canWriteProperties = true 
                     className={cn(
                       "flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-muted/30 hover:shadow-[inset_0_0_0_1px_var(--primary)] transition-[background-color,box-shadow] duration-150 group cursor-pointer",
                       isActive && "bg-primary/5",
+                      isSelected && "bg-primary/5",
                       isTabOpen && !isActive && "bg-muted/20"
                     )}
                     onClick={() => !isRenaming && handleEntryClick(entry)}
                     onContextMenu={e => {
                       e.preventDefault()
-                      if (!isRenaming && canChange(currentPath ? `${currentPath}/${entry.name}` : entry.name)) setContextMenu({ x: e.clientX, y: e.clientY, entry })
+                      if (!isRenaming && canChange(entryPath)) setContextMenu({ x: e.clientX, y: e.clientY, entry })
                     }}
                   >
+                    <span data-ui="server-files-tab-span-select"
+                      className="flex shrink-0 items-center"
+                      onClick={e => e.stopPropagation()}
+                    >
+                      <Checkbox
+                        data-ui="server-files-tab-checkbox-1"
+                        checked={isSelected}
+                        disabled={batchDeleting || !canChange(entryPath)}
+                        onCheckedChange={checked => toggleSelected(entry.name, checked === true)}
+                        aria-label={t("addon.batch.select", { name: entry.name })}
+                      />
+                    </span>
                     <Icon
                       className={cn("w-5 h-5 flex-shrink-0", iconColor)}
                       strokeWidth={1.5}
@@ -610,9 +739,53 @@ export function FilesTab({ serverId, canWrite = true, canWriteProperties = true 
             </div>
           )}
         </div>
+
+        {sortedEntries.length > 0 && (
+          <div data-ui="server-files-tab-div-29" className="shrink-0 border-t border-border bg-muted/20 px-3 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                <Checkbox
+                  data-ui="server-files-tab-checkbox-2"
+                  checked={allSelected ? true : someSelected ? "indeterminate" : false}
+                  disabled={batchDeleting || selectableEntries.length === 0}
+                  onCheckedChange={checked => setSelectedNames(current => {
+                    const next = new Set(current)
+                    for (const entry of selectableEntries) {
+                      if (checked === true) next.add(entry.name)
+                      else next.delete(entry.name)
+                    }
+                    return next
+                  })}
+                />
+                {t("addon.batch.selectAll")}
+              </label>
+              {selectedNames.size > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs tabular-nums text-muted-foreground">{t("addon.batch.selected", { count: selectedNames.size })}</span>
+                  <button type="button" data-ui="server-files-tab-button-clear-selection"
+                    disabled={batchDeleting}
+                    onClick={() => setSelectedNames(new Set())}
+                    className="rounded-lg bg-muted px-3 py-1.5 text-xs text-foreground transition-colors hover:bg-muted/80 disabled:opacity-50"
+                  >
+                    {t("addon.batch.clear")}
+                  </button>
+                  <DeleteButton data-ui="server-files-tab-button-delete-selected"
+                    size="sm"
+                    label={t("addon.batch.delete")}
+                    busy={batchDeleting}
+                    disabled={batchDeleting}
+                    onClick={() => void handleDeleteSelected()}
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       </div>
+
+      {confirmationDialog}
 
       {/* Editor panel */}
       {hasTabs && (
