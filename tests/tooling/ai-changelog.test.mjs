@@ -56,6 +56,7 @@ test('конфиг AI-changelog берётся из env, ключ не обяз�
   assert.equal(config.baseUrl, 'https://relay.fast/v1')
   assert.equal(config.model, 'deepseek-v4.1-flash-1017')
   assert.equal(config.retries, 2)
+  assert.equal(config.maxTokens, 32_000)
   assert.ok(config.timeoutMs > 0)
 
   const custom = aiChangelogConfig({

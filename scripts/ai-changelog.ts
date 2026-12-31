@@ -117,8 +117,9 @@ const DEFAULT_BASE_URL = "https://relay.fast/v1"
 const DEFAULT_MODEL = "deepseek-v4.1-flash-1017"
 const DEFAULT_TIMEOUT_MS = 180_000
 // Модель — reasoning-модель: токены уходят и на рассуждение, и на ответ.
-// При лимите 4000 ответ обрезался до пустого content, поэтому запас больше.
-const DEFAULT_MAX_TOKENS = 12_000
+// На большом диапазоне релиза reasoning занимает ~19k токенов, поэтому
+// дефолт с запасом: иначе ответ обрезается до пустого content и срабатывает fallback.
+const DEFAULT_MAX_TOKENS = 32_000
 const MAX_COMMITS = 500
 const MAX_SUBJECT = 300
 const MAX_BODY = 900

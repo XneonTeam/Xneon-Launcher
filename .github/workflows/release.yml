@@ -555,10 +555,11 @@ jobs:
         run: bun scripts/ci-release.ts assemble release-candidates verified
       - name: Generate changelog
         env:
-          # Ключ модели — единственный секрет этого шага; URL и модель можно переопределить в variables.
+          # Ключ модели — единственный секрет этого шага; URL, модель и лимит токенов можно переопределить в variables.
           XNLC_AI_CHANGELOG_API_KEY: ${{ secrets.XNLC_AI_CHANGELOG_API_KEY }}
           XNLC_AI_CHANGELOG_BASE_URL: ${{ vars.XNLC_AI_CHANGELOG_BASE_URL }}
           XNLC_AI_CHANGELOG_MODEL: ${{ vars.XNLC_AI_CHANGELOG_MODEL }}
+          XNLC_AI_CHANGELOG_MAX_TOKENS: ${{ vars.XNLC_AI_CHANGELOG_MAX_TOKENS }}
         run: |
           set -euo pipefail
           version="$(bun -p 'require("./package.json").version')"
