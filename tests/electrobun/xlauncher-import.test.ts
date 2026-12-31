@@ -11,11 +11,16 @@ const scenario = `
 
   const root = process.env.XMCL_IMPORT_TEST_ROOT
   const home = path.join(root, "home")
-  const appData = path.join(root, "appdata")
+  const appData = process.platform === "win32"
+    ? path.join(root, "appdata")
+    : process.platform === "darwin"
+      ? path.join(home, "Library", "Application Support")
+      : path.join(root, "config")
   const dataRoot = path.join(root, "data-root")
   const linkedRoot = path.join(root, "linked")
   const legacyRoot = path.join(home, ".minecraftx")
-  process.env.APPDATA = appData
+  if (process.platform === "win32") process.env.APPDATA = appData
+  else if (process.platform !== "darwin") process.env.XDG_CONFIG_HOME = appData
   mock.module("./electrobun/platform/desktop.ts", () => ({
     app: { getPath: () => home },
     rpcRegistry: { handle() {} },

@@ -323,6 +323,7 @@ import * as sharedUrls from "../../packages/xnlc-urls/src/index.ts"
         './paths': { getLauncherDataRoot: () => { throw new Error('Unexpected paths call') } },
         '../platform/desktop': { rpcRegistry: { handle: (name, handler) => handlers.set(name, handler) } },
         '../platform/android': { isAndroidPlatform: false, androidLimitations: {} },
+        './builds/update-checker': { invalidateBuildUpdatesCache: async () => {} },
         './builds/helpers': { isLoaderSelectionFieldChange: () => true, cleanupReplacedLoaderArtifacts: async () => {}, cleanupReplacedLoaderArtifactsForBuilds: async () => {} },
         '../db': { dbHelpers: {
           findBuildById: async () => { busy = true; return { id: 'build', name: 'Pack' } },

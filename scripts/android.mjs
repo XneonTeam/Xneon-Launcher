@@ -13,7 +13,7 @@
 // `<temp>/opencode/electrobun-android` и печатает путь для ELECTROBUN_ANDROID_REPO.
 // ============================================================
 
-import { existsSync, readFileSync, rmSync } from "node:fs"
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { spawnSync } from "node:child_process"
 import os from "node:os"
 import path from "node:path"
@@ -55,6 +55,121 @@ if (!repo) {
   )
   process.exit(2)
 }
+
+// Electrobun sidecar_spawn.c uses posix_spawn, которого нет в bionic до API 28,
+// и glibc-расширения addchdir_np/addclosefrom_np. Для Android-сборки
+// подменяем spawn на fork/exec с тем же контрактом (три pipe + errno при
+// ошибке exec). Патч идемпотентен и применяется к pinned checkout.
+function patchAndroidSidecarSpawn(repoRoot) {
+  const file = path.join(repoRoot, "package", "src", "core", "sidecar_spawn.c")
+  if (!existsSync(file)) return
+  const source = readFileSync(file, "utf8")
+  if (source.includes("ELECTROBUN_ANDROID_SIDECAR_SPAWN")) return
+  const include = "#include <unistd.h>"
+  if (!source.includes(include)) throw new Error("Unexpected sidecar_spawn.c layout")
+  const android = `
+#if defined(__ANDROID__)
+// ELECTROBUN_ANDROID_SIDECAR_SPAWN: bionic API 26 has no posix_spawn and no
+// glibc *_np file actions, so implement the same contract with fork/exec.
+#include <stdlib.h>
+#include <sys/resource.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+
+static int make_pipe(int pair[2]) {
+    if (pipe2(pair, O_CLOEXEC) < 0) return errno;
+    for (int i = 0; i < 2; ++i) {
+        if (pair[i] < 3) {
+            int moved = fcntl(pair[i], F_DUPFD_CLOEXEC, 3);
+            if (moved < 0) return errno;
+            close(pair[i]);
+            pair[i] = moved;
+        }
+    }
+    return 0;
+}
+
+__attribute__((visibility("hidden")))
+int electrobun_sidecar_spawn(char *const argv[], char *const envp[], const char *cwd,
+                             pid_t *pid, int parent[3]) {
+    int pipes[3][2] = {{-1, -1}, {-1, -1}, {-1, -1}};
+    int errpipe[2] = {-1, -1};
+    int result = make_pipe(errpipe);
+    if (result) return result;
+    const int child_end[3] = {0, 1, 1};
+    for (int i = 0; i < 3; ++i) {
+        result = make_pipe(pipes[i]);
+        if (result) goto cleanup;
+    }
+
+    int max_fd = 65536;
+    struct rlimit limit;
+    if (getrlimit(RLIMIT_NOFILE, &limit) == 0 && limit.rlim_cur != RLIM_INFINITY && limit.rlim_cur > 0) {
+        if (limit.rlim_cur < (rlim_t)max_fd) max_fd = (int)limit.rlim_cur;
+    }
+
+    pid_t child = fork();
+    if (child < 0) {
+        result = errno;
+        goto cleanup;
+    }
+    if (child == 0) {
+        int err = 0;
+        if (setpgid(0, 0) < 0) err = errno;
+        if (!err && chdir(cwd) != 0) err = errno;
+        for (int i = 0; !err && i < 3; ++i) {
+            if (dup2(pipes[i][child_end[i]], i) < 0) err = errno;
+        }
+        if (err) {
+            (void)!write(errpipe[1], &err, sizeof err);
+            _exit(127);
+        }
+        for (int fd = 3; fd < max_fd; ++fd) {
+            if (fd != errpipe[1]) close(fd);
+        }
+        execve(argv[0], argv, envp);
+        err = errno;
+        (void)!write(errpipe[1], &err, sizeof err);
+        _exit(127);
+    }
+
+    close(errpipe[1]);
+    errpipe[1] = -1;
+    int child_errno = 0;
+    ssize_t read_bytes;
+    do {
+        read_bytes = read(errpipe[0], &child_errno, sizeof child_errno);
+    } while (read_bytes < 0 && errno == EINTR);
+    if (read_bytes == (ssize_t)sizeof child_errno) {
+        int status;
+        while (waitpid(child, &status, 0) < 0 && errno == EINTR) {}
+        result = child_errno;
+        goto cleanup;
+    }
+
+    result = 0;
+    *pid = child;
+    for (int i = 0; i < 3; ++i) {
+        int end = 1 - child_end[i];
+        parent[i] = pipes[i][end];
+        pipes[i][end] = -1;
+    }
+
+cleanup:
+    if (errpipe[0] >= 0) close(errpipe[0]);
+    if (errpipe[1] >= 0) close(errpipe[1]);
+    for (int i = 0; i < 3; ++i)
+        for (int j = 0; j < 2; ++j)
+            if (pipes[i][j] >= 0) close(pipes[i][j]);
+    return result;
+}
+#else
+`
+  const patched = source.replace(include, include + android) + "\n#endif\n"
+  writeFileSync(file, patched)
+}
+
+patchAndroidSidecarSpawn(repo)
 
 const cli = path.join(repo, "package", "src", "mobile", "cli.ts")
 const withSources = args.includes('--sources')

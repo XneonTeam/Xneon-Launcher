@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs"
 import path from "node:path"
 import packageJson from "../package.json"
 import { setWindowsExecutableVersion } from "./windows-version-resource"
@@ -17,7 +18,14 @@ async function setWindowsExecutableIdentity() {
   if (mode && mode !== "runtime") {
     const devkit = process.env.HUTCH_ELECTROBUN_DEVKIT_ROOT
     if (!devkit || !path.isAbsolute(devkit)) throw new Error("Expected absolute local Electrobun devkit root")
-    const compiler = path.resolve(devkit, "../scripts/compile-windows-bun.ts")
+    const candidates = [
+      process.env.XNEON_COMPILE_WINDOWS_BUN,
+      path.resolve(devkit, "../scripts/compile-windows-bun.ts"),
+      path.resolve(import.meta.dir, "../.local-research/electrobun-android/package/scripts/compile-windows-bun.ts"),
+      path.resolve(import.meta.dir, "../.local-research/electrobun-windows/package/scripts/compile-windows-bun.ts"),
+    ].filter((value): value is string => Boolean(value))
+    const compiler = candidates.find(candidate => existsSync(candidate))
+    if (!compiler) throw new Error("Electrobun Windows compiler is missing; set XNEON_COMPILE_WINDOWS_BUN")
     const result = Bun.spawnSync([process.env.XNEON_BUILD_BUN || process.execPath, compiler, path.resolve(wrapper), mode, "minecraft-launch-worker.js"], { stdout: "inherit", stderr: "inherit" })
     if (result.exitCode !== 0) throw new Error("Failed to compile Electrobun bootstrap: " + mode)
     console.log("Compiled Electrobun bootstrap:", mode)

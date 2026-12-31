@@ -65,7 +65,9 @@ jobs:
           root="$RUNNER_TEMP/electrobun-devkit"
           rm -rf "$root"
           mkdir -p "$root"
-          tar -xzf "$download/$archive" -C "$root"
+          tar_root="$root"
+          if command -v cygpath >/dev/null 2>&1; then tar_root="$(cygpath -u "$root")"; fi
+          tar -xzf - -C "$tar_root" < "$download/$archive"
           test -f "$root/native-devkit.json"
           echo "HUTCH_ELECTROBUN_DEVKIT_ROOT=$root" >> "$GITHUB_ENV"
       - run: bun scripts/gen-agent-ipc-catalog.mjs --check

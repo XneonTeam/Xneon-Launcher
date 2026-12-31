@@ -66,7 +66,9 @@ jobs:
           root="$RUNNER_TEMP/electrobun-devkit"
           rm -rf "$root"
           mkdir -p "$root"
-          tar -xzf "$download/$archive" -C "$root"
+          tar_root="$root"
+          if command -v cygpath >/dev/null 2>&1; then tar_root="$(cygpath -u "$root")"; fi
+          tar -xzf - -C "$tar_root" < "$download/$archive"
           test -f "$root/native-devkit.json"
           echo "HUTCH_ELECTROBUN_DEVKIT_ROOT=$root" >> "$GITHUB_ENV"
       - name: Check release channel
@@ -124,6 +126,18 @@ jobs:
         with:
           desktop: 'true'
       - *electrobun-devkit
+      - uses: actions/checkout@v5
+        with:
+          repository: Pocketboardsh-Technologies-inc/electrobun-extended
+          ref: 0e0ccba6a67d4f7c0090be2f6ae33148a0eddf9b
+          path: .local-research/electrobun-windows
+          persist-credentials: false
+          sparse-checkout: |
+            package/scripts
+            package/src/shared
+      - name: Prepare Electrobun Windows compiler
+        shell: bash
+        run: echo "XNEON_COMPILE_WINDOWS_BUN=$GITHUB_WORKSPACE/.local-research/electrobun-windows/package/scripts/compile-windows-bun.ts" >> "$GITHUB_ENV"
       - name: Check release tag and package version before building
         if: startsWith(github.ref, 'refs/tags/v')
         run: bun scripts/ci-pre-release.ts identity
@@ -414,7 +428,9 @@ jobs:
           root="$RUNNER_TEMP/electrobun-devkit"
           rm -rf "$root"
           mkdir -p "$root"
-          tar -xzf "$download/$archive" -C "$root"
+          tar_root="$root"
+          if command -v cygpath >/dev/null 2>&1; then tar_root="$(cygpath -u "$root")"; fi
+          tar -xzf - -C "$tar_root" < "$download/$archive"
           test -f "$root/native-devkit.json"
           echo "HUTCH_ELECTROBUN_DEVKIT_ROOT=$root" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v4
@@ -430,6 +446,10 @@ jobs:
       - name: Prepare Android SDK and Bun runtime
         run: |
           set -euo pipefail
+          export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          command -v sdkmanager
           sdkmanager 'platforms;android-36' 'build-tools;34.0.0' 'build-tools;36.0.0' 'ndk;25.2.9519653' 'ndk;28.2.13676358'
           curl --fail --silent --show-error --location --retry 3 \
             https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/bun-linux-aarch64-android.zip \
