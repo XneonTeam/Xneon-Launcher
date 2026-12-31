@@ -69,7 +69,7 @@
     },
     "packages/xnlc-archives": {
       "name": "@xnlc/archives",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "dependencies": {
         "fflate": "^0.8.3",
       },
@@ -91,7 +91,7 @@
     },
     "packages/xnlc-mods": {
       "name": "@xnlc/mods",
-      "version": "1.0.5",
+      "version": "1.0.6",
       "dependencies": {
         "@xnlc/urls": "workspace:*",
       },
@@ -128,7 +128,7 @@
     },
     "packages/xnlc-share": {
       "name": "@xnlc/share",
-      "version": "0.1.2",
+      "version": "1.0.1",
       "dependencies": {
         "@xnlc/archives": "workspace:*",
         "@xnlc/types": "workspace:*",
